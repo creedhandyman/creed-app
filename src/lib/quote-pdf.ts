@@ -74,6 +74,7 @@ function jobQuotePdfOptions(job: Job, org: QuotePdfOrg | null, statusUrl: string
   // The lines as saved — what an approval signature was recorded against.
   let scopeRooms: Room[] = [];
   let flatPricing = org?.flat_pricing === true;
+  let assumptions: string[] = [];
   try {
     const data = readBlob(job.rooms);
     flatPricing = flatPricingFor(data, org);
@@ -105,6 +106,7 @@ function jobQuotePdfOptions(job: Job, org: QuotePdfOrg | null, statusUrl: string
     crewSize = q.crewSize;
     estDays = q.estDays;
     tierNames = q.tierNames;
+    assumptions = q.assumptions;
     // Sent as ONE tier and not yet signed: the customer's PDF is that tier
     // alone, one price, like their quote page (a signed quote prints as
     // before — export-pdf marks the accepted tier).
@@ -148,6 +150,7 @@ function jobQuotePdfOptions(job: Job, org: QuotePdfOrg | null, statusUrl: string
     tierNames,
     scopeRooms,
     flatPricing,
+    assumptions,
     crewSize,
     estDays,
     orgPhone: org?.phone,

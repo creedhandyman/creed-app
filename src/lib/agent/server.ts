@@ -27,6 +27,8 @@ import { READ_HANDLERS } from "./tools-read";
 import { explainDays, isYmd, slotsHeadline, WEEKDAYS, type LabeledVisit } from "./read";
 import { parseSchedTime } from "../day-plan";
 import { isAccessToken } from "../oauth/core";
+import { applyAnswers, readAssumptions, readQuestions, type QuestionAnswer, type QuoteQuestion } from "../quote-questions";
+import { askQuoteQuestions } from "../quote-questions-server";
 
 export interface AgentCtx {
   supabase: SupabaseClient;
@@ -227,8 +229,22 @@ export const TOOLS: ToolDef[] = [
   {
     name: "draft_quote",
     scope: "quotes:draft",
-    description: "Run Creed's AI quote engine on a LEAD and save the result as a DRAFT for the owner to review (nothing is sent). Uses the business's rates, minimum charge, trip fee, tax, Good/Better/Best and flat-price settings. Returns total, hours, a short line list, a link to the quote in Creed and a PDF link. Takes up to a minute or two; 25 AI drafts per business per day.",
-    inputSchema: { type: "object", required: ["job_id"], properties: { job_id: prop("string", "The lead's job id (from add_work_order, or list_jobs with status lead)") } },
+    description: "Run Creed's AI quote engine on a LEAD and save the result as a DRAFT for the owner to review (nothing is sent). FIRST CALL: when the request leaves unknowns that change the price (sizes or counts, who supplies materials, access or height, haul-away, occupied or vacant, finish level), it returns status \"needs_answers\" with 3-5 questions instead of guessing. Ask the person, then call again with answers ([{id, answer}] or [{id, skip: true}]); skipped questions become assumptions printed on the quote. skip_questions: true drafts on every assumption. Uses the business's rates, minimum charge, trip fee, tax, Good/Better/Best and flat-price settings. Returns total, hours, a short line list, the assumptions, a link to the quote in Creed and a PDF link. Takes up to a minute or two; 25 AI drafts per business per day.",
+    inputSchema: {
+      type: "object",
+      required: ["job_id"],
+      properties: {
+        job_id: prop("string", "The lead's job id (from add_work_order, or list_jobs with status lead)"),
+        answers: prop("array", "Answers to the questions a previous call returned. Each: {id, answer} or {id, skip: true}. A question left out counts as skipped.", {
+          items: {
+            type: "object",
+            required: ["id"],
+            properties: { id: prop("string", "The question id"), answer: prop("string", "The answer: one of its options or free text"), skip: prop("boolean", "Skip it (the quote states its assumption)") },
+          },
+        }),
+        skip_questions: prop("boolean", "Draft now without asking: every open question becomes an assumption on the quote"),
+      },
+    },
   },
 ];
 
@@ -424,6 +440,34 @@ async function agentDraftsToday(ctx: AgentCtx): Promise<number> {
 
 const ORG_PRICING = "default_rate, trade_rates, markup_pct, tax_pct, tax_mode, trip_fee, min_labor_hours, material_tax_pct, material_tax_by_zip";
 
+/** The caller's answers, kept only for known question ids (last one wins). */
+function readAgentAnswers(raw: unknown[], questions: QuoteQuestion[]): QuestionAnswer[] {
+  const ids = new Set(questions.map((q) => q.id));
+  const out = new Map<string, QuestionAnswer>();
+  for (const x of raw) {
+    if (!x || typeof x !== "object") continue;
+    const r = x as Record<string, unknown>;
+    const id = typeof r.id === "string" ? r.id.trim() : "";
+    if (!ids.has(id)) continue;
+    const answer = typeof r.answer === "string" ? r.answer : typeof r.answer === "number" ? String(r.answer) : "";
+    out.set(id, { id, answer, skipped: r.skip === true || r.skipped === true });
+  }
+  return [...out.values()];
+}
+
+/** "Ask these first": returned instead of a guessed draft. */
+function needsAnswers(jobId: string, questions: QuoteQuestion[]) {
+  return {
+    result: { ok: true as const, data: {
+      job_id: jobId,
+      status: "needs_answers",
+      note: "Nothing was drafted yet. These unknowns change the price: ask them, then call draft_quote again with answers [{id, answer}] or [{id, skip: true}]. Skipped questions become assumptions printed on the quote; skip_questions: true drafts on all of them.",
+      questions: questions.map((q) => ({ id: q.id, question: q.question, topic: q.topic, options: q.options, if_skipped: q.assume })),
+    } },
+    summary: `asked ${questions.length} question${questions.length === 1 ? "" : "s"}`,
+  };
+}
+
 const draftQuote: Handler = async (ctx, a) => {
   if (!isUuid(a.job_id)) return fail(400, "job_id must be a job id");
   const sb = ctx.supabase;
@@ -434,7 +478,8 @@ const draftQuote: Handler = async (ctx, a) => {
   let rooms: Room[] | null = null;
   let estDays: number | null = null;
   let ranAi = false;
-  const prior = blob.leadDraft as { rooms?: Room[]; estDays?: number | null } | undefined;
+  const prior = blob.leadDraft as { rooms?: Room[]; estDays?: number | null; assumptions?: unknown } | undefined;
+  let assumptions: string[] = readAssumptions(prior?.assumptions);
   if (job.status !== "lead") return fail(409, `job is ${job.status}, not a lead — open it in Creed`);
   if (Array.isArray(blob.rooms) && blob.rooms.length) return fail(409, "this lead already has a quote — open it in Creed");
   if (prior && Array.isArray(prior.rooms) && prior.rooms.length) {
@@ -442,12 +487,40 @@ const draftQuote: Handler = async (ctx, a) => {
   } else {
     if (await agentDraftsToday(ctx) >= DRAFTS_PER_DAY) return fail(429, `daily limit of ${DRAFTS_PER_DAY} AI drafts reached`);
     const src = SOURCE_LABEL[job.source as keyof typeof SOURCE_LABEL];
+    const description = typeof blob.leadDescription === "string" ? blob.leadDescription : "";
+    const photos = Array.isArray(blob.leadPhotos) ? (blob.leadPhotos as unknown[]).filter((p): p is string => typeof p === "string") : [];
+
+    // Clarifying questions before pricing: asked once per lead (kept on the
+    // blob as leadQuestions, so a repeat call returns the same ids), answered
+    // by the caller. Too little to quote -> straight to draftLeadQuote's refusal.
+    const enough = description.trim().length >= 8 || photos.some((p) => /^https:\/\//.test(p));
+    const skipAll = a.skip_questions === true;
+    const lq = blob.leadQuestions as { questions?: unknown } | undefined;
+    let questions = readQuestions(lq?.questions);
+    if (enough && !lq && !skipAll) {
+      const asked = await askQuoteQuestions(ctx.orgId, description, photos);
+      if (asked) {
+        // Stored even when empty, so the next call doesn't ask again.
+        const next = { ...blob, leadQuestions: { v: 1, at: new Date().toISOString(), questions: asked } };
+        await sb.from("jobs").update({ rooms: JSON.stringify(next) }).eq("id", job.id).eq("org_id", ctx.orgId).eq("status", "lead");
+        questions = asked;
+      }
+    }
+    const answersIn = Array.isArray(a.answers) ? (a.answers as unknown[]) : null;
+    if (questions.length && !skipAll && !answersIn) return needsAnswers(job.id, questions);
+    const answers = readAgentAnswers(answersIn || [], questions);
+    if (answersIn && answersIn.length && questions.length && !answers.length) {
+      return fail(400, `answers don't match the open questions (ids: ${questions.map((q) => q.id).join(", ")}); call draft_quote without answers to see them`);
+    }
+    const applied = applyAnswers(description, questions, answers);
+    assumptions = applied.assumptions;
     const r = await draftLeadQuote(sb, {
       orgId: ctx.orgId, jobId: job.id,
-      description: typeof blob.leadDescription === "string" ? blob.leadDescription : "",
-      photos: Array.isArray(blob.leadPhotos) ? (blob.leadPhotos as unknown[]).filter((p): p is string => typeof p === "string") : [],
+      description: applied.text,
+      photos,
       property: job.property || "", client: job.client || "",
       requestFrom: src ? `a ${src} work order` : "a work order",
+      assumptions,
     });
     ranAi = true;
     if (!r.ok || !r.rooms) {
@@ -473,6 +546,8 @@ const draftQuote: Handler = async (ctx, a) => {
       hours: totals.hours,
       est_days: estDays,
       flat_pricing: flat,
+      // Skipped clarifying questions: printed on the quote as what the price assumes.
+      assumptions,
       options: sum.tiers,
       lines: sum.lines.slice(0, 15).map((l) => (flat ? { detail: l.detail, price: l.price } : { detail: l.detail, price: l.price, hours: l.hours })),
       more_lines: Math.max(0, sum.lines.length - 15),

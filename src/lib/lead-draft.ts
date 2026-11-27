@@ -135,6 +135,9 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   orgId: string; jobId: string; description: string; photos: string[]; property: string; client: string;
   /** Where the request came from, for the AI ("the website quote form"). */
   requestFrom?: string;
+  /** What the price assumes (skipped clarifying questions): saved on the
+   *  draft and carried onto the quote when the owner opens it. */
+  assumptions?: string[];
 }): Promise<{ ok: boolean; reason?: string; total?: number; rooms?: Room[]; estDays?: number | null }> {
   const { orgId, jobId } = lead;
   const images = lead.photos.filter((p) => /^https:\/\//.test(p)).slice(0, 10);
@@ -226,6 +229,7 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
     // What the AI flagged (sub work, adjusted hours, possible double-charge)
     // — the editor shows it when the owner opens the draft.
     notes: (result.notes || []).slice(0, 12),
+    ...(lead.assumptions?.length ? { assumptions: lead.assumptions.slice(0, 10) } : {}),
   };
   const { error } = await supabase.from("jobs").update({ rooms: JSON.stringify(blob) }).eq("id", jobId).eq("status", "lead");
   if (error) return { ok: false, reason: error.message };

@@ -93,6 +93,16 @@ describe("editing", () => {
     expect(blob.crewSize).toBeNull();
   });
 
+  it("writes the quote's assumptions (an empty list clears them; omitted keeps the saved ones)", () => {
+    const base = input();
+    const withA = buildQuoteSave(input({ settings: { ...base.settings, assumptions: ["Customer supplies the doors."] } })).blob;
+    expect(withA.assumptions).toEqual(["Customer supplies the doors."]);
+    const cleared = buildQuoteSave(input({ prev: prev("quoted", { assumptions: ["old"] }), identity: editing, settings: { ...base.settings, assumptions: [] } })).blob;
+    expect(cleared.assumptions).toEqual([]);
+    const kept = buildQuoteSave(input({ prev: prev("quoted", { assumptions: ["old"] }), identity: editing })).blob;
+    expect(kept.assumptions).toEqual(["old"]);
+  });
+
   it("keeps the saved inspection unless the Inspector ran this session", () => {
     const saved = { type: "move-out", rooms: [], property: "old", client: "old" };
     expect(buildQuoteSave(input({ prev: prev("quoted", { inspection: saved }), identity: editing })).blob.inspection).toEqual(saved);

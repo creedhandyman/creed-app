@@ -60,6 +60,8 @@ function StatusContent() {
   const [laborRate, setLaborRate] = useState<number | null>(null);
   // The quote's own flat-price choice (null = follow the org's default).
   const [flatChoice, setFlatChoice] = useState<boolean | null>(null);
+  // What the price assumes (skipped clarifying questions on the quote).
+  const [assumptions, setAssumptions] = useState<string[]>([]);
   // Materials purchase tax this quote was priced with (none on older quotes).
   const [matTaxPct, setMatTaxPct] = useState(0);
   // Drives the status-timeline reveal (steps light up + bar fills on load).
@@ -106,6 +108,7 @@ function StatusContent() {
             }
             if (q.laborRate) setLaborRate(q.laborRate);
             setFlatChoice(q.flatPricing);
+            setAssumptions(q.assumptions);
             setMatTaxPct(q.materialTax && q.materialTax.pct > 0 ? q.materialTax.pct : 0);
             // Three-tier options (computed totals live on the blob).
             const tt = blob?.tierTotals;
@@ -693,6 +696,19 @@ function StatusContent() {
               )}
             </div>
             <span className="chip" style={{ background: "rgba(0,204,102,.16)", color: "#3ee08f" }}>{paidUp ? "Paid" : "Quote"}</span>
+          </div>
+        )}
+
+        {/* What the price assumes — questions the handyman couldn't confirm. */}
+        {job.total > 0 && assumptions.length > 0 && !paidUp && (
+          <div className="card">
+            <div className="lbl">This price assumes</div>
+            {assumptions.map((a, i) => (
+              <div className="wo" key={i}><span style={{ color: "#cfd2da" }}>{a}</span></div>
+            ))}
+            <div style={{ fontSize: 12, color: "#8a8a99", marginTop: 8 }}>
+              If any of these is different, let us know and we&apos;ll update the price before work starts.
+            </div>
           </div>
         )}
 

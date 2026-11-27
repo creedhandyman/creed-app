@@ -38,6 +38,8 @@ import { exportQuotePdf } from "@/lib/export-pdf";
 import { quoteApprovalFromJob } from "@/lib/approval";
 import { resolveTaxMode, type TaxMode } from "@/lib/tax";
 import { priceCascade, rateForRoom, billedMaterial, pricingInputs, parseTradeRates, type PricedRates } from "@/lib/pricing";
+import { aiClarifyQuestions } from "@/lib/quote-questions-client";
+import { applyAnswers, readAssumptions, type QuoteQuestion } from "@/lib/quote-questions";
 import { readQuoteSettings, readEstDays, readSentTier, readPricedRates, readTierRooms, readFlatPricing } from "@/lib/quote-blob";
 import { buildQuoteSave, dominantTrade } from "@/lib/quote-save";
 import { materialTaxFor, zipTaxMap } from "@/lib/material-tax";
@@ -569,6 +571,18 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   // adjusted from job history, a possible double-charge, a cut-off report).
   // Shown once above the lines until dismissed; not saved with the quote.
   const [aiNotes, setAiNotes] = useState<string[]>([]);
+  // What the price assumes: clarifying questions skipped before pricing
+  // (quote-questions.ts). Saved with the quote (blob.assumptions) and printed
+  // on the PDF + the customer's quote page; the owner can remove any.
+  const [assumptions, setAssumptions] = useState<string[]>([]);
+  // The clarifying-questions step on the Quick Quote screen: after Generate the
+  // AI asks 3-5 price-changing questions; answers (tap / typed / Skip) feed the
+  // pricing. null = not asked yet. `asking` = the questions call is running.
+  const [clarify, setClarify] = useState<{
+    questions: QuoteQuestion[];
+    answers: Record<string, { pick?: string; text?: string; skipped?: boolean }>;
+  } | null>(null);
+  const [asking, setAsking] = useState(false);
   // Which tier you're currently organizing in the editor (UI-only, not saved).
   // The 3 total tiles double as this switch; each line item then shows ONE
   // include checkbox for the active tier, so tagging an item never overwrites
@@ -625,7 +639,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     v: 1, savedAt: Date.now(),
     mode, prop, client, customerId, addressId, text, quickDesc, quickPhotos,
     rooms, workers, jobPhotos, customWorkOrder,
-    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice,
+    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions,
     customTools, customShop, checkedTools, checkedShop, removedGuideShop, tab,
     templateEdit,
     contactSource, residentPatch,
@@ -656,6 +670,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       setTieredQuote(!!d.tieredQuote); tierChoiceRef.current = true; cancelTierBuild(); setFlatChoice(readFlatPricing(d.flatChoice));
       setCrewSize(typeof d.crewSize === "number" && d.crewSize > 0 ? d.crewSize : null);
       setAiEstDays(typeof d.aiEstDays === "number" && d.aiEstDays > 0 ? d.aiEstDays : null);
+      setAssumptions(readAssumptions(d.assumptions));
       setCustomTools(d.customTools || []); setCustomShop(d.customShop || []);
       setCheckedTools(d.checkedTools || []); setCheckedShop(d.checkedShop || []);
       setRemovedGuideShop(d.removedGuideShop || []);
@@ -692,7 +707,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     prop, client, customerId, addressId, rooms, workers, jobPhotos,
     // `src` is the sync's session-only baseline, not an edit.
     customWorkOrder: customWorkOrder ? customWorkOrder.map(({ src: _src, ...s }) => s) : null,
-    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice,
+    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions,
     customTools, customShop, checkedTools, checkedShop, removedGuideShop,
     residentPatch,
   });
@@ -719,6 +734,8 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         setTieredQuote(!!d.tieredQuote); tierChoiceRef.current = true; cancelTierBuild(); setFlatChoice(readFlatPricing(d.flatChoice));
         setCrewSize(typeof d.crewSize === "number" && d.crewSize > 0 ? d.crewSize : null);
         setAiEstDays(typeof d.aiEstDays === "number" && d.aiEstDays > 0 ? d.aiEstDays : null);
+        // Older edit drafts have no assumptions key: keep what the quote loaded.
+        if (Array.isArray(d.assumptions)) setAssumptions(readAssumptions(d.assumptions));
         setCustomTools(d.customTools || []); setCustomShop(d.customShop || []);
         setCheckedTools(d.checkedTools || []); setCheckedShop(d.checkedShop || []);
         setRemovedGuideShop(d.removedGuideShop || []);
@@ -757,7 +774,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     const t = setTimeout(() => writeEditDraft(id, snap), 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, prop, client, customerId, addressId, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, customTools, customShop, checkedTools, checkedShop, removedGuideShop, residentPatch, editingId, editDraftOffer]);
+  }, [mode, prop, client, customerId, addressId, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, customTools, customShop, checkedTools, checkedShop, removedGuideShop, residentPatch, editingId, editDraftOffer]);
 
   // Show the "resume" card whenever we land on the hub with a saved draft.
   useEffect(() => {
@@ -776,7 +793,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     const t = setTimeout(() => { try { localStorage.setItem(DRAFT_KEY, snapshot); } catch { /* */ } }, 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, prop, client, customerId, addressId, text, quickDesc, quickPhotos, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, customTools, customShop, checkedTools, checkedShop, removedGuideShop, contactSource, residentPatch, tab, editJobId, editingId]);
+  }, [mode, prop, client, customerId, addressId, text, quickDesc, quickPhotos, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, customTools, customShop, checkedTools, checkedShop, removedGuideShop, contactSource, residentPatch, tab, editJobId, editingId]);
 
   // Flush immediately when the app is backgrounded/closed — the 600ms debounce
   // may not fire if the user leaves right after typing. Ref keeps the latest
@@ -933,6 +950,9 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
           ? (data.leadDraft.notes as unknown[]).filter((n): n is string => typeof n === "string")
           : [],
       );
+      // Saved assumptions; a lead's AI draft carries its own until the first save.
+      setAssumptions(q.assumptions.length || !leadDraftRooms ? q.assumptions : readAssumptions(data?.leadDraft?.assumptions));
+      setClarify(null);
       // Restore the photo gallery so the Photos tab + AI Render get the quote's
       // photos back — including the inspection photos collected when the quote
       // was first built. Without this, re-opening a saved quote dropped them and
@@ -1100,7 +1120,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     setEditingId(null);
     setProp(""); setClient(""); setCustomerId(undefined); setAddressId(undefined); resetContact();
     setCustomWorkOrder(null); setDiscount(null); setLaborRate(null); setPricedRates(null); setMinLaborHours(null); setTaxMode(null); setQuoteMatTax(null);
-    setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild(); setCrewSize(null); setAiEstDays(null); setAiNotes([]);
+    setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild(); setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setClarify(null);
     setCustomTools([]); setCustomShop([]); setCheckedTools([]); setCheckedShop([]);
     setJobPhotos([]); setWorkers([]);
     setRooms(validateQuote(parsed));
@@ -1410,7 +1430,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     await runInspectionAiParse(data);
   };
 
-  const doAiParse = async (rawText: string, file: File | null) => {
+  const doAiParse = async (rawText: string, file: File | null, pendingAssumptions: string[] = []) => {
     setParsing(true);
     setParseStatus("Analyzing with AI...");
 
@@ -1507,10 +1527,11 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         autoTiers(built);
         setAiEstDays(result.estDays > 0 ? result.estDays : null);
         setAiNotes(result.notes || []);
+        setAssumptions(pendingAssumptions);
         setParsing(false);
         setParseStatus("");
         setMode("edit");
-        return;
+        return true;
       }
     } catch (e) {
       console.error("AI parse error:", e);
@@ -1535,6 +1556,39 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         : t("qf.aiFailed") + (aiErr && isPlatformAdmin(user.email) ? ` (${aiErr.slice(0, 140)})` : ""),
       "error",
     );
+  };
+
+  /* ── Clarifying questions (Quick Quote / lead review) ──
+     Generate asks the AI for the 3-5 unknowns that would change the price
+     first. No questions, or the call failed → price right away, as before. */
+  const quickBaseText = () => quickDesc.trim() || "Analyze these photos and quote all repairs needed.";
+  const askQuickQuestions = async () => {
+    if (!quickDesc.trim() && !quickPhotos.length) {
+      useStore.getState().showToast("Add a description or photos", "warning");
+      return;
+    }
+    setAsking(true);
+    const qs = await aiClarifyQuestions(quickDesc, quickPhotos.filter((u) => /^https?:\/\//.test(u)));
+    setAsking(false);
+    if (qs && qs.length) { setClarify({ questions: qs, answers: {} }); return; }
+    doAiParse(quickBaseText(), null);
+  };
+  const setClarifyAnswer = (id: string, patch: { pick?: string; text?: string; skipped?: boolean }) =>
+    setClarify((c) => (c ? { ...c, answers: { ...c.answers, [id]: { ...c.answers[id], ...patch } } } : c));
+  const priceWithAnswers = async (skipAll: boolean) => {
+    if (!clarify) return;
+    const answers = clarify.questions.map((q) => {
+      const a = clarify.answers[q.id] || {};
+      const answer = [a.pick, a.text?.trim()].filter(Boolean).join(" — ");
+      return { id: q.id, answer, skipped: skipAll || !!a.skipped };
+    });
+    const r = applyAnswers(quickDesc.trim(), clarify.questions, answers);
+    const ok = await doAiParse(r.text || quickBaseText(), null, r.assumptions);
+    if (!ok) return; // keep the questions + answers for the retry
+    // The answers become part of the job description (a rebuild keeps them,
+    // and the questions step won't ask them again).
+    if (r.answered.length) setQuickDesc(r.description);
+    setClarify(null);
   };
 
   /* ── Regex fallback parse ── */
@@ -2070,7 +2124,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       steps: syncedSteps,
       guideSteps: guide.steps,
       guideState: { customTools, customShop, checkedTools, checkedShop, removedGuideShop },
-      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates } },
+      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates }, assumptions },
       pricing: { gt, tl, tm, th, tierTotals, tierBreakdown, headlineKey, hasSplit },
       inspection: inspectionData,
       prev: prevJob ? { blob: jobBlob(prevJob), status: prevJob.status } : null,
@@ -2170,7 +2224,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     setPricedRates(null);
     setMinLaborHours(null);
     setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild();
-    setCrewSize(null); setAiEstDays(null); setAiNotes([]);
+    setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setClarify(null);
     savingRef.current = false;
     // Land on the job just saved (Jobs opens its detail from this intent).
     if (savedId) setNavIntent({ page: "jobs", jobId: savedId });
@@ -2361,7 +2415,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
     setPricedRates(null);
     setMinLaborHours(null);
     setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild();
-    setCrewSize(null); setAiEstDays(null); setAiNotes([]);
+    setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setClarify(null);
   };
   // Inspector registers its own "leave the walkthrough" (keeps findings in the
   // Resume slot) so back from its room list behaves like its ← button.
@@ -2755,21 +2809,90 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           )}
         </div>
 
-        {/* Generate */}
+        {/* Generate → clarifying questions → price. */}
         {parsing ? (
           <div className="cd">
             <AiLoadingDisplay status={parseStatus} />
           </div>
+        ) : asking ? (
+          <div className="cd">
+            <AiLoadingDisplay status={t("qf.qAsking")} />
+          </div>
+        ) : clarify ? (
+          <div className="cd mb" style={{ border: `1px solid ${QF_HUE.gold}` }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 4 }}>
+              <span style={{ flexShrink: 0, marginTop: 2, display: "inline-flex" }}><Icon name="ai" size={16} color={QF_HUE.gold} /></span>
+              <b style={{ fontFamily: "Oswald", fontSize: 17, fontWeight: 600, letterSpacing: ".02em" }}>{t("qf.qTitle")}</b>
+            </div>
+            <div className="dim" style={{ fontSize: 13.5, lineHeight: 1.45, marginBottom: 10 }}>{t("qf.qHelp")}</div>
+            {clarify.questions.map((q, qi) => {
+              const a = clarify.answers[q.id] || {};
+              return (
+                <div key={q.id} style={{ padding: "10px 0", borderTop: qi ? "1px solid #1e1e2e" : undefined }}>
+                  <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.35, marginBottom: 7 }}>{q.question}</div>
+                  {a.skipped ? (
+                    <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+                      <span className="dim">{t("qf.qSkipped")}</span> {q.assume || q.question}
+                      <div>
+                        <button className="bo" style={{ fontSize: 13, padding: "4px 10px", marginTop: 6 }} onClick={() => setClarifyAnswer(q.id, { skipped: false })}>
+                          {t("qf.qUndo")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {q.options.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 7 }}>
+                          {q.options.map((o) => {
+                            const on = a.pick === o;
+                            return (
+                              <button
+                                key={o}
+                                className={on ? "bb" : "bo"}
+                                aria-pressed={on}
+                                onClick={() => setClarifyAnswer(q.id, { pick: on ? undefined : o })}
+                                style={{ fontSize: 14.5, padding: "7px 12px" }}
+                              >
+                                {o}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="row" style={{ gap: 6 }}>
+                        <input
+                          value={a.text || ""}
+                          onChange={(e) => setClarifyAnswer(q.id, { text: e.target.value })}
+                          placeholder={t("qf.qOther")}
+                          style={{ flex: 1, minWidth: 0, fontSize: 15 }}
+                        />
+                        <button className="bo" style={{ fontSize: 14, padding: "6px 12px", flexShrink: 0 }} onClick={() => setClarifyAnswer(q.id, { skipped: true })}>
+                          {t("qf.qSkip")}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+            <button className="bb" onClick={() => priceWithAnswers(false)} style={{ width: "100%", padding: 14, fontSize: 18, marginTop: 6 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
+                <Icon name="ai" size={18} />{t("qf.qPrice")}
+              </span>
+            </button>
+            <div className="row" style={{ justifyContent: "space-between", marginTop: 8, gap: 8 }}>
+              <button className="bo" style={{ fontSize: 13.5, padding: "6px 12px" }} onClick={() => priceWithAnswers(true)}>
+                {t("qf.qSkipAll")}
+              </button>
+              <button className="bo" style={{ fontSize: 13.5, padding: "6px 12px" }} onClick={() => { setClarify(null); askQuickQuestions(); }}>
+                {t("qf.qAskAgain")}
+              </button>
+            </div>
+          </div>
         ) : (
           <button
             className="bb"
-            onClick={() => {
-              if (!quickDesc.trim() && !quickPhotos.length) {
-                useStore.getState().showToast("Add a description or photos", "warning");
-                return;
-              }
-              doAiParse(quickDesc || "Analyze these photos and quote all repairs needed.", null);
-            }}
+            onClick={askQuickQuestions}
             disabled={!quickDesc.trim() && !quickPhotos.length}
             style={{
               width: "100%", padding: 14, fontSize: 18,
@@ -3585,6 +3708,29 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
         </div>
       )}
 
+      {/* What the price assumes (skipped clarifying questions). Saved + printed. */}
+      {assumptions.length > 0 && (
+        <div className="cd mb">
+          <h4 style={{ fontSize: 15, display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+            <Icon name="info" size={16} color={QF_HUE.gold} />{t("qf.assumeTitle")}
+          </h4>
+          <p className="dim" style={{ fontSize: 12.5, marginBottom: 6 }}>{t("qf.assumeHelp")}</p>
+          {assumptions.map((a, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "5px 0", fontSize: 14, lineHeight: 1.45 }}>
+              <span style={{ flex: 1 }}>{a}</span>
+              <button
+                className="bo"
+                aria-label="Remove"
+                onClick={() => setAssumptions((prev) => prev.filter((_, j) => j !== i))}
+                style={{ fontSize: 12, padding: "2px 8px", flexShrink: 0 }}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Scope check — finish work and trim-out the quote tends to leave off */}
       {scopeView.length > 0 && (
         <div className="cd mb">
@@ -4125,6 +4271,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
                 tierNames,
                 crewSize,
                 estDays: aiEstDays,
+                assumptions,
                 // Same reference number the customer's copy prints (was a
                 // random one per export for saved quotes).
                 jobId: editingId || undefined,

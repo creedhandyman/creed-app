@@ -98,6 +98,9 @@ interface ExportOptions {
    *  price — no man-hours, labor equations, hourly rates or hour counts
    *  anywhere. Prices are unchanged (hours × rate + billed materials). */
   flatPricing?: boolean;
+  /** What the price assumes — clarifying questions the handyman skipped
+   *  (quote-questions.ts). Printed as "This price assumes" above the notes. */
+  assumptions?: string[];
 }
 
 const esc = (s: string) =>
@@ -152,6 +155,7 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
   const depositPct = typeof opts.depositPct === "number" ? opts.depositPct : 50;
   const validDays = typeof opts.quoteValidDays === "number" && opts.quoteValidDays > 0 ? opts.quoteValidDays : 30;
   const quoteTerms = (opts.quoteTerms || "").trim();
+  const assumptions = (opts.assumptions || []).map((a) => String(a || "").trim()).filter(Boolean);
   const clientPhone = opts.clientPhone || "";
   const clientEmail = opts.clientEmail || "";
   const statusUrl = opts.statusUrl || "";
@@ -854,6 +858,14 @@ ${renders
   .join("")}
 ` : ""}
 
+${assumptions.length ? `<h2>This Price Assumes</h2>
+<div style="font-size:12px;color:#444;line-height:1.8;page-break-inside:avoid">
+  <ul style="padding-left:20px">
+    ${assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}
+  </ul>
+  <div style="font-size:11px;color:#777">If any of these is different, let us know and we will update the price before work starts.</div>
+</div>
+` : ""}
 <h2>Notes &amp; Exclusions</h2>
 <div style="font-size:12px;color:#444;line-height:1.8">
   <ul style="padding-left:20px">

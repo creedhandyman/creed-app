@@ -2,6 +2,37 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Clarifying questions before pricing (2026-11-26)**. Quick Quote (and a
+  lead's review step, the same screen) no longer prices on Generate: the AI
+  first reads the description + photos and asks 3-5 questions about unknowns
+  that change the price (size / counts, who supplies materials, access /
+  height, haul-away, occupied / vacant, finish level). Each question has tap
+  answers, a free-text box and Skip; "Skip all and price it" and "Ask again"
+  below. Answered → added to the job description box ("Quote questions
+  answered (price on these):", so a rebuild keeps them and they aren't
+  re-asked) and sent to the pricing AI; skipped / blank → an ASSUMPTIONS block
+  in the pricing request AND `blob.assumptions` on the quote. Assumptions show
+  as a card in the editor (✕ removes one), save via `buildQuoteSave`
+  `settings.assumptions` (written explicitly; omitted = keep saved), restore
+  with both drafts, read by `readQuoteSettings().assumptions`, print in the
+  PDF as "This Price Assumes" above Notes & Exclusions, and show on /status
+  ("This price assumes", hidden once paid). The questions call failing or
+  returning none = prices straight away (old behavior). Code: pure core
+  `lib/quote-questions.ts` (prompt, `parseQuestions` / `readQuestions`,
+  `applyAnswers`, `readAssumptions`), app call `quote-questions-client.ts`
+  (call_type `questions`, Sonnet 5.5, no thinking), server call
+  `quote-questions-server.ts`. **Agent API**: `draft_quote` asks first —
+  returns `status: "needs_answers"` + questions (`if_skipped` = the
+  assumption), stored once per lead as `rooms.leadQuestions` (repeat calls
+  return the same ids, no second AI call; stored even when empty). Call again
+  with `answers: [{id, answer} | {id, skip: true}]` (missing = skipped;
+  unknown ids only → 400) or `skip_questions: true`. Assumptions land on
+  `leadDraft.assumptions`, come back in the result, and carry onto the quote
+  when the owner opens the draft. The automatic website-lead draft does NOT
+  ask (no one to answer). Tests: `quote-questions.test.ts`, agent-api
+  "draft_quote clarifying questions", quote-save, quote-blob. No migration.
+  Not done: the Voice Walk / inspection / PDF parse paths don't ask.
+
 - **Quote-form spam protection (2026-11-23)**. Every public quote request
   (`/api/leads`: creedhm.com `/lead/[slug]` and the creedhandyman.com
   QuoteForm) runs, in order: (1) `lib/lead-spam.ts botCheck` — hidden

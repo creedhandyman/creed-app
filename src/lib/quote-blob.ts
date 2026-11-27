@@ -19,6 +19,7 @@ import type { TaxMode } from "./tax";
 import type { RoomsBlob } from "./job-blob";
 import { TIER_NAMES, itemInTier } from "./tiers";
 import { rateForRoom, type PricedRates } from "./pricing";
+import { readAssumptions } from "./quote-questions";
 
 const isNum = (v: unknown): v is number => typeof v === "number" && !Number.isNaN(v);
 
@@ -156,6 +157,8 @@ export interface QuoteSettings {
   estDays: number | null;
   /** The quote's own flat-price choice; null = follow the org (flatPricingFor). */
   flatPricing: boolean | null;
+  /** What the price assumes (skipped clarifying questions, quote-questions.ts). */
+  assumptions: string[];
 }
 
 export function readQuoteSettings(blob: RoomsBlob | null | undefined): QuoteSettings {
@@ -170,6 +173,7 @@ export function readQuoteSettings(blob: RoomsBlob | null | undefined): QuoteSett
     crewSize: readCrewSize(blob?.crewSize),
     estDays: readEstDays(blob?.estDays),
     flatPricing: readFlatPricing(blob?.flatPricing),
+    assumptions: readAssumptions(blob?.assumptions),
   };
 }
 

@@ -89,6 +89,8 @@ export interface QuoteSaveInput {
     flatPricing: boolean;
     /** The default + trade labor rates these prices use (kept with the quote). */
     pricedRates: PricedRates;
+    /** What the price assumes (skipped clarifying questions). Omitted = keep the saved ones. */
+    assumptions?: string[];
   };
   pricing: {
     gt: number; tl: number; tm: number; th: number;
@@ -247,6 +249,9 @@ export function buildQuoteSave(input: QuoteSaveInput): QuoteSaveResult {
     crewSize: s.crewSize,
     estDays: s.estDays,
     flatPricing: s.flatPricing,
+    // Skipped clarifying questions, printed on the quote. Written explicitly
+    // so removing the last one clears it.
+    ...(s.assumptions ? { assumptions: s.assumptions } : {}),
     tierTotals: s.tieredQuote ? p.tierTotals : null,
     tierBreakdown: s.tieredQuote ? p.tierBreakdown : null,
     // Whether the options differ in SCOPE (not just price), so the customer picker

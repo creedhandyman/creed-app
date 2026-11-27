@@ -245,6 +245,69 @@ describe("shared runner", () => {
   });
 });
 
+describe("draft_quote clarifying questions", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const callClaude = (require("@/lib/anthropic-server") as { callClaude: jest.Mock }).callClaude;
+  const QS = [
+    { id: "q1", topic: "size", question: "How many doors?", options: [], assume: "Up to 3 doors." },
+    { id: "q2", topic: "materials", question: "Who supplies the doors?", options: ["Us", "Customer"], assume: "We supply standard doors." },
+  ];
+  const lead = (extra: Record<string, unknown> = {}) => fakeDb({
+    jobs: [{ id: JOB, status: "lead", rooms: JSON.stringify({ leadDescription: "Replace interior doors", ...extra }), property: "12 Elm, Wichita KS 67202", client: "Dana", source: "angi" }],
+    organizations: [{ default_rate: 70, min_labor_hours: 1 }],
+  });
+  beforeEach(() => { resetMemoryLimits(); callClaude.mockReset(); });
+
+  it("first call returns the questions instead of a guessed draft, and keeps them on the lead", async () => {
+    callClaude.mockResolvedValueOnce({ status: 200, data: { content: [{ type: "text", text: JSON.stringify({ questions: QS }) }] } });
+    const f = lead();
+    const r = await runTool(ctx(f.db), "draft_quote", { job_id: JOB }, "mcp");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.status).toBe("needs_answers");
+    expect(r.data.questions).toEqual([
+      { id: "q1", question: "How many doors?", topic: "size", options: [], if_skipped: "Up to 3 doors." },
+      { id: "q2", question: "Who supplies the doors?", topic: "materials", options: ["Us", "Customer"], if_skipped: "We supply standard doors." },
+    ]);
+    expect(callClaude).toHaveBeenCalledTimes(1);
+    expect(callClaude.mock.calls[0][1]).toMatchObject({ orgId: "org1", callType: "questions" });
+    const saved = f.writes.find((w) => w.table === "jobs")?.row as { rooms: string };
+    expect(JSON.parse(saved.rooms).leadQuestions.questions).toHaveLength(2);
+    expect(JSON.parse(saved.rooms).leadDescription).toBe("Replace interior doors");
+  });
+
+  it("asking again returns the stored questions with no second AI call", async () => {
+    const f = lead({ leadQuestions: { v: 1, questions: QS } });
+    const r = await runTool(ctx(f.db), "draft_quote", { job_id: JOB }, "rest");
+    expect(r.ok && r.data.status).toBe("needs_answers");
+    expect(callClaude).not.toHaveBeenCalled();
+  });
+
+  it("answers that match no question are refused", async () => {
+    const f = lead({ leadQuestions: { v: 1, questions: QS } });
+    const r = await runTool(ctx(f.db), "draft_quote", { job_id: JOB, answers: [{ id: "zz", answer: "4" }] }, "rest");
+    expect(!r.ok && r.status).toBe(400);
+    expect(!r.ok && r.error).toMatch(/q1, q2/);
+  });
+
+  it("answers go into the pricing request; skipped / missing ones go in as assumptions", async () => {
+    callClaude.mockResolvedValue({ status: 500, data: { error: "stop here" } }); // the parse: we only check what it was sent
+    const f = lead({ leadQuestions: { v: 1, questions: QS } });
+    const r = await runTool(ctx(f.db), "draft_quote", { job_id: JOB, answers: [{ id: "q1", answer: "4" }] }, "rest");
+    expect(r.ok).toBe(false); // the stubbed parse fails
+    const sent = JSON.stringify(callClaude.mock.calls[0][0]);
+    expect(sent).toContain("How many doors? → 4");
+    expect(sent).toContain("We supply standard doors.");
+  });
+
+  it("a failed questions call drafts as before (no questions)", async () => {
+    callClaude.mockResolvedValueOnce({ status: 500, data: { error: "down" } }).mockResolvedValue({ status: 500, data: { error: "x" } });
+    const f = lead();
+    const r = await runTool(ctx(f.db), "draft_quote", { job_id: JOB }, "rest");
+    expect(r.ok).toBe(false);
+    expect(callClaude.mock.calls[1][1]).toMatchObject({ callType: "lead_draft" });
+  });
+});
+
 describe("MCP", () => {
   const call = jest.fn(async (name: string) => (name === "find_customer" ? { ok: true as const, data: { matches: [] } } : { ok: false as const, status: 403, error: "nope" }));
   it("initialize negotiates a version and names the server", async () => {
