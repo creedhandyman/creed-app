@@ -47,8 +47,9 @@ export interface CautionDef {
   id: string;
   title: string;
   text: string;
-  /** Only applies to a building from before 1978 (lead paint, asbestos). */
-  oldBuilding?: boolean;
+  /** Only applies to a building from before this year: 1978 for lead paint,
+   *  1981 for asbestos (OSHA presumes it in materials installed before 1981). */
+  oldBuilding?: 1978 | 1981;
   test: (line: string) => boolean;
 }
 
@@ -87,14 +88,14 @@ export const CAUTIONS: CautionDef[] = [
     id: "lead",
     title: "Lead paint",
     text: "Scraping, sanding, cutting or tearing out painted surfaces can release lead dust. In homes and child-occupied spaces, EPA RRP rules apply: certified firm, lead-safe setup and cleanup.",
-    oldBuilding: true,
+    oldBuilding: 1978,
     test: (l) => LEAD_RE.test(l),
   },
   {
     id: "asbestos",
     title: "Asbestos",
     text: "Textured ceilings, drywall mud, vinyl flooring, floor tile and its glue can contain asbestos in older buildings. Test before you cut or tear it out.",
-    oldBuilding: true,
+    oldBuilding: 1981,
     test: (l) => ASBESTOS_RE.test(l),
   },
   {
@@ -159,8 +160,10 @@ export interface JobCaution {
   id: string;
   title: string;
   text: string;
-  /** True when it depends on the build year and nobody has answered yet. */
-  ifOld: boolean;
+  /** Set when it depends on the build year and the answer doesn't settle it:
+   *  show "(if built before {year})". The question only asks about 1978, so
+   *  asbestos keeps "(if built before 1981)" after a "1978 or newer" answer. */
+  ifBuiltBefore?: 1978 | 1981;
   /** Where on the quote it comes from (areas, else rooms), each once. */
   from: string[];
 }
@@ -199,10 +202,13 @@ export function jobCautions(rooms: RoomLike[], facts: JobFacts = {}): CautionsVi
   for (const c of CAUTIONS) {
     const from = hits.get(c.id);
     if (!from) continue;
-    if (c.oldBuilding && old === "no") continue;
-    if (c.oldBuilding && old === undefined) askBuildYear = true;
+    const cutoff = c.oldBuilding;
+    // "No, 1978 or newer" rules out only what stopped before 1978.
+    if (cutoff === 1978 && old === "no") continue;
+    if (cutoff && old === undefined) askBuildYear = true;
     if (ok.has(c.id)) continue;
-    cautions.push({ id: c.id, title: c.title, text: c.text, ifOld: !!c.oldBuilding && old === undefined, from });
+    const ifBuiltBefore = cutoff && old !== "yes" ? cutoff : undefined;
+    cautions.push({ id: c.id, title: c.title, text: c.text, ...(ifBuiltBefore ? { ifBuiltBefore } : {}), from });
   }
   return { cautions, askBuildYear };
 }

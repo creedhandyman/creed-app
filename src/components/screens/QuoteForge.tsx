@@ -3707,7 +3707,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
               <span style={{ flexShrink: 0, marginTop: 2, display: "inline-flex", color: "var(--color-warning, #f5b400)" }}><Icon name="warn" size={15} /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 600 }}>
-                  {c.title}{c.ifOld ? ` ${t("qf.cautionIfOld")}` : ""}
+                  {c.title}{c.ifBuiltBefore ? ` ${t(c.ifBuiltBefore === 1981 ? "qf.cautionIfOld1981" : "qf.cautionIfOld")}` : ""}
                 </div>
                 <div style={{ fontSize: 13, lineHeight: 1.45 }}>{c.text}</div>
                 {c.from.length > 0 && (
