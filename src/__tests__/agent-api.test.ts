@@ -18,6 +18,7 @@ import { handleRpc } from "@/lib/agent/mcp";
 import { runTool, TOOLS, bearerKey, type AgentCtx } from "@/lib/agent/server";
 import { draftSummary, draftTotals } from "@/lib/lead-draft";
 import { parseSchedTime, parseSchedCrew } from "@/lib/day-plan";
+import { stripNoteParts } from "@/lib/dispatch-week";
 import { resetMemoryLimits } from "@/lib/rate-limit";
 import type { Room } from "@/lib/types";
 
@@ -132,6 +133,26 @@ describe("schedule rules", () => {
     const rows = scheduleRows(r.value, "12 Elm St", "org1");
     expect(rows).toHaveLength(2);
     expect(rows.every((x) => x.job_id === JOB && x.org_id === "org1" && x.note === note)).toBe(true);
+  });
+});
+
+describe("schedule note in the app's own format", () => {
+  const crew = ["Bernard", "Sam Tech"];
+  it("keeps the free text when time and crew are also in the note", () => {
+    const r = checkSchedule({ job_id: JOB, dates: ["2026-12-21"], time: "09:30", crew: ["Bernard"], note: "🕐 09:30 · 👷 Bernard · test booking, tentative until shower pan arrives" }, crew);
+    if (!r.ok) throw new Error(r.error);
+    const note = scheduleNote(r.value);
+    expect(note).toBe("🕐 09:30 · 👷 Bernard · test booking, tentative until shower pan arrives");
+    expect(stripNoteParts(note)).toBe("test booking, tentative until shower pan arrives");
+  });
+  it("takes time and crew from the note when not given on their own", () => {
+    const r = checkSchedule({ job_id: JOB, start_date: "2026-12-21", note: "🕐 2:00pm · 👷 sam tech · back door" }, crew);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value).toMatchObject({ time: "14:00", crew: ["Sam Tech"], note: "back door" });
+  });
+  it("an unknown name in the note is an error, not a silent drop", () => {
+    const r = checkSchedule({ job_id: JOB, start_date: "2026-12-21", note: "👷 Nobody · back door" }, crew);
+    expect(!r.ok && r.error).toMatch(/unknown crew/);
   });
 });
 
