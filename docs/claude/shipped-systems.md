@@ -2,6 +2,18 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
+  per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
+  a simple cautions section with only the safety issues the quoted work
+  raises, each once, no template items. `lib/cautions.ts` (pure): each caution
+  (lead, asbestos, electrical, gas, height, mold, silica, dig, wall) fires on
+  what a line DOES, once per quote, with the areas it came from; $0 option /
+  note lines are skipped. Build year is a job fact (`blob.jobFacts`, also
+  `cautionsOk`), asked with the clarifying questions at the start when the
+  description touches paint / drywall / flooring; the card asks it once only
+  if the start never did. AppFolio `pre1978: true` counts as yes. The
+  `scope_rules` table and `lib/scope-rules.ts` are no longer read by the app
+  (left in place). Tests: `cautions.test.ts`.
 - **Clarifying questions before pricing (2026-11-26)**. Quick Quote (and a
   lead's review step, the same screen) no longer prices on Generate: the AI
   first reads the description + photos and asks 3-5 questions about unknowns

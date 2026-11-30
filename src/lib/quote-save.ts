@@ -34,6 +34,7 @@
  * The pricing numbers (gt/tl/tm/th, tier totals…) are inputs: the price cascade
  * lives in pricing.ts and runs in the editor.
  */
+import type { JobFacts } from "./cautions";
 import type { Room } from "./types";
 import type { GuideStep } from "./parser";
 import type { JobDiscount } from "./types";
@@ -91,6 +92,8 @@ export interface QuoteSaveInput {
     pricedRates: PricedRates;
     /** What the price assumes (skipped clarifying questions). Omitted = keep the saved ones. */
     assumptions?: string[];
+    /** Job-level facts for Grizz's cautions (lib/cautions.ts). Omitted = keep the saved ones. */
+    jobFacts?: JobFacts;
   };
   pricing: {
     gt: number; tl: number; tm: number; th: number;
@@ -252,6 +255,8 @@ export function buildQuoteSave(input: QuoteSaveInput): QuoteSaveResult {
     // Skipped clarifying questions, printed on the quote. Written explicitly
     // so removing the last one clears it.
     ...(s.assumptions ? { assumptions: s.assumptions } : {}),
+    // Build year + cautions marked OK (lib/cautions.ts).
+    ...(s.jobFacts ? { jobFacts: s.jobFacts } : {}),
     tierTotals: s.tieredQuote ? p.tierTotals : null,
     tierBreakdown: s.tieredQuote ? p.tierBreakdown : null,
     // Whether the options differ in SCOPE (not just price), so the customer picker
