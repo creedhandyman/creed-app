@@ -3,7 +3,8 @@
  * schedule request must look like, and the rows they turn into. Tested in
  * src/__tests__/agent-api.test.ts.
  */
-import { parseSchedTime } from "../day-plan";
+import { parseSchedTime, parseSchedCrew } from "../day-plan";
+import { stripNoteParts } from "../dispatch-week";
 
 export const WORK_ORDER_SOURCES = ["appfolio", "angi", "buildium", "email"] as const;
 export type WorkOrderSource = (typeof WORK_ORDER_SOURCES)[number];
@@ -128,7 +129,7 @@ export function checkSchedule(a: Record<string, unknown>, knownCrew: string[]): 
     return { ok: false, error: "give start_date (YYYY-MM-DD) or dates" };
   }
   if (dates.length > MAX_SCHEDULE_DAYS) return { ok: false, error: `at most ${MAX_SCHEDULE_DAYS} days per call` };
-  const time = a.time == null || a.time === "" ? "" : cleanTime(a.time);
+  let time = a.time == null || a.time === "" ? "" : cleanTime(a.time);
   if (a.time != null && a.time !== "" && !time) return { ok: false, error: "time must look like 09:00 or 2:30 pm" };
   const byKey = new Map(knownCrew.map((n) => [n.trim().toLowerCase(), n]));
   const crew: string[] = [];
@@ -138,7 +139,20 @@ export function checkSchedule(a: Record<string, unknown>, knownCrew: string[]): 
     if (!hit) return { ok: false, error: `unknown crew member: ${String(raw).slice(0, 60)}` };
     if (!crew.includes(hit)) crew.push(hit);
   }
-  return { ok: true, value: { jobId: a.job_id, dates, time, crew, note: str(a.note, 300).replace(/·/g, "-") } };
+  // Callers often write the note in the app's own format ("🕐 09:30 · 👷 Ann · gate code").
+  // Take the time and crew from it when they weren't given on their own, and keep only the
+  // free text, so they aren't written twice and the read-back doesn't swallow the text.
+  const rawNote = str(a.note, 300);
+  if (!time) time = cleanTime(parseSchedTime(rawNote));
+  if (!crew.length) {
+    for (const name of parseSchedCrew(rawNote)) {
+      const hit = byKey.get(name.toLowerCase());
+      if (!hit) return { ok: false, error: `unknown crew member: ${name.slice(0, 60)}` };
+      if (!crew.includes(hit)) crew.push(hit);
+    }
+  }
+  const note = stripNoteParts(rawNote).replace(/·/g, "-");
+  return { ok: true, value: { jobId: a.job_id, dates, time, crew, note } };
 }
 
 /** The schedule note the app reads back (🕐 time · 👷 crew · note). */
