@@ -835,6 +835,10 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
 
     try {
       const data = readBlob(job.rooms);
+      // Build year etc.; an AppFolio import's pre-1978 flag counts as "yes".
+      // Set before the new-lead branch below returns to Quick Quote, so the
+      // first quote of an import already knows the answer.
+      setJobFacts(readJobFacts(data?.jobFacts, data));
       setContactSource(typeof data?.leadDescription === "string" ? data.leadDescription : "");
       // A new lead (public intake form) stores work-order details as
       // { leadDescription, leadPhotos } with no quote rooms yet. "Build Quote"
@@ -950,8 +954,6 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       );
       // Saved assumptions; a lead's AI draft carries its own until the first save.
       setAssumptions(q.assumptions.length || !leadDraftRooms ? q.assumptions : readAssumptions(data?.leadDraft?.assumptions));
-      // Build year etc.; an AppFolio import's pre-1978 flag counts as "yes".
-      setJobFacts(readJobFacts(data?.jobFacts, data));
       setClarify(null);
       // Restore the photo gallery so the Photos tab + AI Render get the quote's
       // photos back — including the inspection photos collected when the quote
