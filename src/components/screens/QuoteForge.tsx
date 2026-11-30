@@ -71,8 +71,7 @@ import VoiceWalk, { type VoiceWalkResult } from "../VoiceWalk";
 import ServiceTemplates, { CategoryField } from "../ServiceTemplates";
 import { appendTemplateRooms, canonCategory, nextSortOrder, templateCategories, type ServiceTemplate } from "@/lib/service-templates";
 import { readBlob, jobBlob } from "@/lib/job-blob";
-import { evaluateLine, matchingRuleIds, uniqueSuggestionDetail, type ScopeRule, type LineScope, type ScopeState } from "@/lib/scope-rules";
-import { loadScopeRules } from "@/lib/scope-rules-client";
+import { jobCautions, readJobFacts, descriptionNeedsBuildYear, readBuildYearAnswer, BUILD_YEAR_QUESTION_ID, BUILD_YEAR_OPTIONS, type JobFacts } from "@/lib/cautions";
 import { REFERRAL_DISCOUNT_LABEL, fmtCents } from "@/lib/referrals";
 import { isPdfFile } from "@/lib/pdf-detect";
 import { GrizzFace } from "../Grizz";
@@ -357,13 +356,6 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   const [residentPatch, setResidentPatch] = useState<FoundContact | null>(null);
   const resetContact = () => { setContactSource(""); setResidentPatch(null); };
   const [rooms, setRooms] = useState<Room[]>([]);
-  // Scope-check rules (finish work, trim-out, cleanup a quote tends to forget).
-  const [scopeRules, setScopeRules] = useState<ScopeRule[]>([]);
-  useEffect(() => {
-    let live = true;
-    loadScopeRules().then((r) => { if (live) setScopeRules(r); });
-    return () => { live = false; };
-  }, []);
   const [tab, setTab] = useState("quote");
   const [workers, setWorkers] = useState<string[]>([]);
   const [parsing, setParsing] = useState(false);
@@ -575,6 +567,10 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   // (quote-questions.ts). Saved with the quote (blob.assumptions) and printed
   // on the PDF + the customer's quote page; the owner can remove any.
   const [assumptions, setAssumptions] = useState<string[]>([]);
+  // Job-level facts (built before 1978, cautions marked OK), asked at the start
+  // of the job and used by Grizz's cautions (lib/cautions.ts). Saved with the
+  // quote as blob.jobFacts.
+  const [jobFacts, setJobFacts] = useState<JobFacts>({});
   // The clarifying-questions step on the Quick Quote screen: after Generate the
   // AI asks 3-5 price-changing questions; answers (tap / typed / Skip) feed the
   // pricing. null = not asked yet. `asking` = the questions call is running.
@@ -639,7 +635,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     v: 1, savedAt: Date.now(),
     mode, prop, client, customerId, addressId, text, quickDesc, quickPhotos,
     rooms, workers, jobPhotos, customWorkOrder,
-    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions,
+    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, jobFacts,
     customTools, customShop, checkedTools, checkedShop, removedGuideShop, tab,
     templateEdit,
     contactSource, residentPatch,
@@ -671,6 +667,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       setCrewSize(typeof d.crewSize === "number" && d.crewSize > 0 ? d.crewSize : null);
       setAiEstDays(typeof d.aiEstDays === "number" && d.aiEstDays > 0 ? d.aiEstDays : null);
       setAssumptions(readAssumptions(d.assumptions));
+      setJobFacts(readJobFacts(d.jobFacts));
       setCustomTools(d.customTools || []); setCustomShop(d.customShop || []);
       setCheckedTools(d.checkedTools || []); setCheckedShop(d.checkedShop || []);
       setRemovedGuideShop(d.removedGuideShop || []);
@@ -707,7 +704,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     prop, client, customerId, addressId, rooms, workers, jobPhotos,
     // `src` is the sync's session-only baseline, not an edit.
     customWorkOrder: customWorkOrder ? customWorkOrder.map(({ src: _src, ...s }) => s) : null,
-    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions,
+    discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, jobFacts,
     customTools, customShop, checkedTools, checkedShop, removedGuideShop,
     residentPatch,
   });
@@ -736,6 +733,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         setAiEstDays(typeof d.aiEstDays === "number" && d.aiEstDays > 0 ? d.aiEstDays : null);
         // Older edit drafts have no assumptions key: keep what the quote loaded.
         if (Array.isArray(d.assumptions)) setAssumptions(readAssumptions(d.assumptions));
+        if (d.jobFacts) setJobFacts(readJobFacts(d.jobFacts));
         setCustomTools(d.customTools || []); setCustomShop(d.customShop || []);
         setCheckedTools(d.checkedTools || []); setCheckedShop(d.checkedShop || []);
         setRemovedGuideShop(d.removedGuideShop || []);
@@ -774,7 +772,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     const t = setTimeout(() => writeEditDraft(id, snap), 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, prop, client, customerId, addressId, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, customTools, customShop, checkedTools, checkedShop, removedGuideShop, residentPatch, editingId, editDraftOffer]);
+  }, [mode, prop, client, customerId, addressId, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, jobFacts, customTools, customShop, checkedTools, checkedShop, removedGuideShop, residentPatch, editingId, editDraftOffer]);
 
   // Show the "resume" card whenever we land on the hub with a saved draft.
   useEffect(() => {
@@ -793,7 +791,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     const t = setTimeout(() => { try { localStorage.setItem(DRAFT_KEY, snapshot); } catch { /* */ } }, 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, prop, client, customerId, addressId, text, quickDesc, quickPhotos, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, customTools, customShop, checkedTools, checkedShop, removedGuideShop, contactSource, residentPatch, tab, editJobId, editingId]);
+  }, [mode, prop, client, customerId, addressId, text, quickDesc, quickPhotos, rooms, workers, jobPhotos, customWorkOrder, discount, laborRate, minLaborHours, taxMode, tieredQuote, tierNames, crewSize, aiEstDays, pricedRates, flatChoice, assumptions, jobFacts, customTools, customShop, checkedTools, checkedShop, removedGuideShop, contactSource, residentPatch, tab, editJobId, editingId]);
 
   // Flush immediately when the app is backgrounded/closed — the 600ms debounce
   // may not fire if the user leaves right after typing. Ref keeps the latest
@@ -952,6 +950,8 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       );
       // Saved assumptions; a lead's AI draft carries its own until the first save.
       setAssumptions(q.assumptions.length || !leadDraftRooms ? q.assumptions : readAssumptions(data?.leadDraft?.assumptions));
+      // Build year etc.; an AppFolio import's pre-1978 flag counts as "yes".
+      setJobFacts(readJobFacts(data?.jobFacts, data));
       setClarify(null);
       // Restore the photo gallery so the Photos tab + AI Render get the quote's
       // photos back — including the inspection photos collected when the quote
@@ -1120,7 +1120,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     setEditingId(null);
     setProp(""); setClient(""); setCustomerId(undefined); setAddressId(undefined); resetContact();
     setCustomWorkOrder(null); setDiscount(null); setLaborRate(null); setPricedRates(null); setMinLaborHours(null); setTaxMode(null); setQuoteMatTax(null);
-    setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild(); setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setClarify(null);
+    setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild(); setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setJobFacts({}); setClarify(null);
     setCustomTools([]); setCustomShop([]); setCheckedTools([]); setCheckedShop([]);
     setJobPhotos([]); setWorkers([]);
     setRooms(validateQuote(parsed));
@@ -1570,7 +1570,14 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     setAsking(true);
     const qs = await aiClarifyQuestions(quickDesc, quickPhotos.filter((u) => /^https?:\/\//.test(u)));
     setAsking(false);
-    if (qs && qs.length) { setClarify({ questions: qs, answers: {} }); return; }
+    // The build year is a job-level fact, asked here once (not per line on the
+    // quote) when the work could touch old paint, drywall or flooring.
+    const ask: QuoteQuestion[] = [];
+    if (!jobFacts.builtBefore1978 && descriptionNeedsBuildYear(quickDesc)) {
+      ask.push({ id: BUILD_YEAR_QUESTION_ID, question: t("qf.cautionBuildYear"), topic: "other", options: [...BUILD_YEAR_OPTIONS], assume: "" });
+    }
+    for (const q of qs || []) if (q.id !== BUILD_YEAR_QUESTION_ID) ask.push(q);
+    if (ask.length) { setClarify({ questions: ask, answers: {} }); return; }
     doAiParse(quickBaseText(), null);
   };
   const setClarifyAnswer = (id: string, patch: { pick?: string; text?: string; skipped?: boolean }) =>
@@ -1582,7 +1589,14 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       const answer = [a.pick, a.text?.trim()].filter(Boolean).join(" — ");
       return { id: q.id, answer, skipped: skipAll || !!a.skipped };
     });
-    const r = applyAnswers(quickDesc.trim(), clarify.questions, answers);
+    // The build-year answer is saved as a job fact. Answered, it also goes to
+    // the pricing AI; skipped, it is NOT a customer-facing assumption.
+    const yearQ = clarify.questions.find((q) => q.id === BUILD_YEAR_QUESTION_ID);
+    const yearA = answers.find((a) => a.id === BUILD_YEAR_QUESTION_ID);
+    const built = yearQ && yearA && !yearA.skipped ? readBuildYearAnswer(yearA.answer) : undefined;
+    if (built) setJobFacts((f) => ({ ...f, builtBefore1978: built }));
+    const priceQs = clarify.questions.filter((q) => q.id !== BUILD_YEAR_QUESTION_ID || !!built);
+    const r = applyAnswers(quickDesc.trim(), priceQs, answers);
     const ok = await doAiParse(r.text || quickBaseText(), null, r.assumptions);
     if (!ok) return; // keep the questions + answers for the retry
     // The answers become part of the job description (a rebuild keeps them,
@@ -1772,78 +1786,14 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     if (mode !== "edit") setMode("edit");
   };
 
-  /* ── Scope check ── */
-  // What the rules say about each line. Lines a rule added never trigger rules,
-  // and a once-per-job rule shows on the first line it matches.
-  const scopeView = useMemo(() => {
-    if (!scopeRules.length) return [] as { room: string; item: RoomItem; ev: LineScope }[];
-    const skipOnce = new Set<string>();
-    const out: { room: string; item: RoomItem; ev: LineScope }[] = [];
-    for (const r of rooms) {
-      for (const it of r.items) {
-        if (it.scope?.from) continue;
-        for (const id of it.scope?.dismissed || []) skipOnce.add(id);
-        const ev = evaluateLine(scopeRules, it.detail || "", it.scope, { skipOnce });
-        if (!ev.questions.length && !ev.suggestions.length && !ev.warnings.length) continue;
-        out.push({ room: r.name, item: it, ev });
-        for (const q of ev.questions) { if (q.ruleId) skipOnce.add(q.ruleId); }
-        for (const s of [...ev.suggestions, ...ev.warnings]) skipOnce.add(s.id);
-      }
-    }
-    return out;
-  }, [rooms, scopeRules]);
-
-  const patchScope = (itemId: string, fn: (s: ScopeState) => ScopeState, everyLine = false) =>
-    setRooms((cur) => cur.map((r) => ({
-      ...r,
-      items: r.items.map((it) => (everyLine || it.id === itemId ? { ...it, scope: fn(it.scope || {}) } : it)),
-    })));
-  // A yes/no that no rule asks for (e.g. "built before 1978?") describes the
-  // house, so it answers every line, and so does a once-per-job question (it is
-  // shown on one line only, so the others would never get an answer); a rule's
-  // own per-line question answers just its line.
-  const answerScope = (itemId: string, key: string, value: string, ruleId: string | null) => {
-    const jobWide = ruleId === null || scopeRules.some((r) => r.id === ruleId && r.qty_basis === "once_per_job");
-    patchScope(itemId, (s) => ({ ...s, answers: { ...s.answers, [key]: value } }), jobWide);
-  };
-  const skipScope = (itemId: string, ruleId: string) =>
-    patchScope(itemId, (s) => ({ ...s, dismissed: [...(s.dismissed || []), ruleId] }));
-  // "Not needed" — the line isn't what the rules think (no door is being
-  // replaced): dismiss every rule on it at once.
-  const skipAllScope = (item: RoomItem) => {
-    const ids = matchingRuleIds(scopeRules, item.detail || "");
-    patchScope(item.id, (s) => ({ ...s, dismissed: [...new Set([...(s.dismissed || []), ...ids])] }));
-  };
-  const addScopeLine = (roomName: string, trigger: RoomItem, rule: ScopeRule) => {
-    const taken = new Set(rooms.flatMap((r) => r.items.map((x) => (x.detail || "").toLowerCase().replace(/\s+/g, " ").trim())));
-    const detail = uniqueSuggestionDetail(rule, trigger.detail || "", taken);
-    const newId = crypto.randomUUID().slice(0, 8);
-    const it: RoomItem = {
-      id: newId,
-      detail,
-      condition: "-",
-      comment: detail,
-      laborHrs: rule.labor_hours,
-      // Cost is unknown until the shelf price is typed in — the hint names what to price.
-      materials: [{ n: rule.mat_hint ? rule.mat_hint.charAt(0).toUpperCase() + rule.mat_hint.slice(1) : "Materials", c: 0 }],
-      userClassified: true,
-      scope: { from: rule.id },
-      // Same options as the line it goes with (no tiers = every option).
-      ...(trigger.tiers ? { tiers: [...trigger.tiers] } : {}),
-    };
-    const merged = rooms.map((r) =>
-      r.name === roomName
-        ? { ...r, items: [...r.items.map((x) => (x.id === trigger.id ? { ...x, scope: { ...x.scope, added: [...(x.scope?.added || []), rule.id] } } : x)), it] }
-        : r
-    );
-    const next = validateQuote(merged, { skipCaps: true });
-    if (!next.some((r) => r.items.some((x) => x.id === newId))) {
-      useStore.getState().showToast("That line is already on the quote", "info");
-      return;
-    }
-    setRooms(next);
-    useStore.getState().showToast(`Added: ${detail}${rule.mat_hint ? " — price the materials" : ""}`, "success");
-  };
+  /* ── Grizz's cautions ──
+     The safety points the quoted work raises, each once for the whole quote
+     (lib/cautions.ts). Build year comes from the start of the job; the card
+     asks it only when the start never did. */
+  const cautionsView = useMemo(() => jobCautions(rooms, jobFacts), [rooms, jobFacts]);
+  const setBuildYear = (v: "yes" | "no") => setJobFacts((f) => ({ ...f, builtBefore1978: v }));
+  const okCaution = (id: string) =>
+    setJobFacts((f) => ({ ...f, cautionsOk: Array.from(new Set([...(f.cautionsOk || []), id])) }));
 
   /* ── Item ops ── */
   const rmItem = (rn: string, id: string) => {
@@ -2124,7 +2074,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       steps: syncedSteps,
       guideSteps: guide.steps,
       guideState: { customTools, customShop, checkedTools, checkedShop, removedGuideShop },
-      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates }, assumptions },
+      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates }, assumptions, jobFacts },
       pricing: { gt, tl, tm, th, tierTotals, tierBreakdown, headlineKey, hasSplit },
       inspection: inspectionData,
       prev: prevJob ? { blob: jobBlob(prevJob), status: prevJob.status } : null,
@@ -2224,7 +2174,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     setPricedRates(null);
     setMinLaborHours(null);
     setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild();
-    setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setClarify(null);
+    setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setJobFacts({}); setClarify(null);
     savingRef.current = false;
     // Land on the job just saved (Jobs opens its detail from this intent).
     if (savedId) setNavIntent({ page: "jobs", jobId: savedId });
@@ -2415,7 +2365,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
     setPricedRates(null);
     setMinLaborHours(null);
     setTieredQuote(false); setFlatChoice(null); tierChoiceRef.current = false; cancelTierBuild();
-    setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setClarify(null);
+    setCrewSize(null); setAiEstDays(null); setAiNotes([]); setAssumptions([]); setJobFacts({}); setClarify(null);
   };
   // Inspector registers its own "leave the walkthrough" (keeps findings in the
   // Resume slot) so back from its room list behaves like its ← button.
@@ -3731,8 +3681,8 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
         </div>
       )}
 
-      {/* Scope check — finish work and trim-out the quote tends to leave off */}
-      {scopeView.length > 0 && (
+      {/* Grizz's cautions — safety points from the work on this quote, each once */}
+      {(cautionsView.cautions.length > 0 || cautionsView.askBuildYear) && (
         <div className="cd mb">
           <h4 style={{ fontSize: 15, display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
             <GrizzFace size={20} />{t("qf.scopeTitle")}
@@ -3740,57 +3690,29 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           <p className="dim" style={{ fontSize: 12.5, marginBottom: 8 }}>
             {t("qf.scopeSub")}
           </p>
-          {scopeView.map(({ room, item, ev }) => (
-            <div key={item.id} style={{ borderTop: "1px solid var(--color-border, rgba(128,128,128,.25))", paddingTop: 8, marginTop: 8 }}>
-              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{item.detail}</div>
-                <button className="bo" style={{ fontSize: 12, padding: "4px 9px", flexShrink: 0 }} onClick={() => skipAllScope(item)}>
-                  {t("qf.scopeNotNeeded")}
-                </button>
+          {cautionsView.askBuildYear && (
+            <div style={{ borderTop: "1px solid var(--color-border, rgba(128,128,128,.25))", paddingTop: 8, marginTop: 8 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}>{t("qf.cautionBuildYear")}</div>
+              <div className="dim" style={{ fontSize: 12, marginBottom: 6 }}>{t("qf.cautionBuildYearWhy")}</div>
+              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+                <button className="bo" style={{ fontSize: 13, padding: "6px 12px" }} onClick={() => setBuildYear("yes")}>{t("qf.cautionYes")}</button>
+                <button className="bo" style={{ fontSize: 13, padding: "6px 12px" }} onClick={() => setBuildYear("no")}>{t("qf.cautionNo")}</button>
               </div>
-              {ev.questions.map((q) => (
-                <div key={(q.ruleId || q.key || q.text)} style={{ marginBottom: 8 }}>
-                  <div style={{ fontSize: 13.5, marginBottom: 4 }}>
-                    {q.severity === "required" && <span style={{ color: "var(--color-danger, #e5484d)", fontWeight: 700 }}>Needed · </span>}
-                    {q.text}
-                  </div>
-                  {q.reason && <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}>{q.reason}</div>}
-                  <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                    {q.key && q.options.map((o) => (
-                      <button key={o} className="bo" style={{ fontSize: 13, padding: "6px 10px" }} onClick={() => answerScope(item.id, q.key as string, o, q.ruleId)}>
-                        {o}
-                      </button>
-                    ))}
-                    {!q.key && q.ruleId && (
-                      <button className="bo" style={{ fontSize: 13, padding: "6px 10px" }} onClick={() => skipScope(item.id, q.ruleId as string)}>
-                        Got it
-                      </button>
-                    )}
-                  </div>
+            </div>
+          )}
+          {cautionsView.cautions.map((c) => (
+            <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", borderTop: "1px solid var(--color-border, rgba(128,128,128,.25))", paddingTop: 8, marginTop: 8 }}>
+              <span style={{ flexShrink: 0, marginTop: 2, display: "inline-flex", color: "var(--color-warning, #f5b400)" }}><Icon name="warn" size={15} /></span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>
+                  {c.title}{c.ifOld ? ` ${t("qf.cautionIfOld")}` : ""}
                 </div>
-              ))}
-              {ev.warnings.map((w) => (
-                <div key={w.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, marginBottom: 8, color: "var(--color-warning, #f5b400)" }}>
-                  <Icon name="warn" size={14} />
-                  <span style={{ flex: 1 }}>{w.suggestion}</span>
-                  <button className="bo" style={{ fontSize: 12, padding: "4px 8px" }} onClick={() => skipScope(item.id, w.id)}>OK</button>
-                </div>
-              ))}
-              {ev.suggestions.map((s) => (
-                <div key={s.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 8 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5 }}>
-                      {s.severity === "required" && <span style={{ color: "var(--color-danger, #e5484d)", fontWeight: 700 }}>Needed · </span>}
-                      {s.suggestion}
-                    </div>
-                    <div className="dim" style={{ fontSize: 12 }}>
-                      +{s.labor_hours.toFixed(2)} h{s.reason ? ` · ${s.reason}` : ""}
-                    </div>
-                  </div>
-                  <button className="bb" style={{ fontSize: 13, padding: "6px 12px" }} onClick={() => addScopeLine(room, item, s)}>Add</button>
-                  <button className="bo" style={{ fontSize: 13, padding: "6px 10px" }} onClick={() => skipScope(item.id, s.id)}>Skip</button>
-                </div>
-              ))}
+                <div style={{ fontSize: 13, lineHeight: 1.45 }}>{c.text}</div>
+                {c.from.length > 0 && (
+                  <div className="dim" style={{ fontSize: 12, marginTop: 2 }}>{t("qf.cautionFrom")} {c.from.slice(0, 5).join(", ")}{c.from.length > 5 ? "…" : ""}</div>
+                )}
+              </div>
+              <button className="bo" style={{ fontSize: 12, padding: "4px 9px", flexShrink: 0 }} onClick={() => okCaution(c.id)}>OK</button>
             </div>
           ))}
         </div>

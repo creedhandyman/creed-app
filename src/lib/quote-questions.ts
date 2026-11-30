@@ -45,10 +45,12 @@ Ask about real unknowns only, in this order of importance:
 - haul-away (old fixtures, debris, appliances: do we remove and dispose)
 - occupancy (occupied with furniture to move, or vacant)
 - finish level (builder grade vs. high end; paint sheen; match existing)
+- for a new or replacement door, cabinet or trim: whether the existing doors and trim are stained wood or painted (the finish work differs)
 
 Rules:
 - Ask ${MIN_QUESTIONS} to ${MAX_QUESTIONS} questions. Fewer (even 0) ONLY when the description and photos already answer the rest — never pad with questions that would not change the price.
 - Never ask something the description or photos already answer. Never ask about scheduling, contact details, budget or payment.
+- Never ask what year the building was built or whether it is pre-1978: the app asks that itself.
 - Short plain words a handyman reads at a glance on a phone (under 90 characters).
 - 2 to 5 tap answers per question when the answer is a pick (e.g. "Us", "Customer"); none when it is a number or measurement the handyman types.
 - "assume": what the quote will assume if the question is skipped, written for the CUSTOMER to read on the quote (e.g. "Customer supplies the vanity; quote is labor and install parts only."). Pick the most likely, typical case.
