@@ -51,10 +51,21 @@ describe("jobCautions on the Grid 603-605 quote", () => {
     expect(lead?.ifOld).toBe(true);
   });
 
-  it("drops the old-building cautions when built 1978 or newer", () => {
+  it("drops lead but keeps asbestos when built 1978 or newer", () => {
     const v = jobCautions(grid, { builtBefore1978: "no" });
     expect(v.askBuildYear).toBe(false);
-    expect(v.cautions.map((c) => c.id)).toEqual(["electrical", "mold"]);
+    expect(v.cautions.map((c) => c.id)).toEqual(["asbestos", "electrical", "mold"]);
+  });
+
+  it("keeps asbestos independent of the lead-paint cutoff", () => {
+    const rooms = [line("Hall — Remove sheet vinyl")];
+    for (const facts of [{}, { builtBefore1978: "no" as const }]) {
+      const v = jobCautions(rooms, facts);
+      expect(v.askBuildYear).toBe(false);
+      expect(v.cautions.map((c) => ({ id: c.id, ifOld: c.ifOld }))).toEqual([
+        { id: "asbestos", ifOld: false },
+      ]);
+    }
   });
 
   it("keeps them without the 'if' when built before 1978", () => {
@@ -64,7 +75,7 @@ describe("jobCautions on the Grid 603-605 quote", () => {
   });
 
   it("hides a caution the owner marked OK", () => {
-    expect(ids(grid, { builtBefore1978: "no", cautionsOk: ["electrical"] })).toEqual(["mold"]);
+    expect(ids(grid, { builtBefore1978: "no", cautionsOk: ["electrical"] })).toEqual(["asbestos", "mold"]);
   });
 
   it("ignores $0 option and note lines", () => {

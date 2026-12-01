@@ -47,7 +47,7 @@ export interface CautionDef {
   id: string;
   title: string;
   text: string;
-  /** Only applies to a building from before 1978 (lead paint, asbestos). */
+  /** Only applies to a building from before 1978 (lead paint). */
   oldBuilding?: boolean;
   test: (line: string) => boolean;
 }
@@ -94,7 +94,6 @@ export const CAUTIONS: CautionDef[] = [
     id: "asbestos",
     title: "Asbestos",
     text: "Textured ceilings, drywall mud, vinyl flooring, floor tile and its glue can contain asbestos in older buildings. Test before you cut or tear it out.",
-    oldBuilding: true,
     test: (l) => ASBESTOS_RE.test(l),
   },
   {
