@@ -48,23 +48,30 @@ describe("jobCautions on the Grid 603-605 quote", () => {
   it("lists where each caution comes from", () => {
     const lead = jobCautions(grid).cautions.find((c) => c.id === "lead");
     expect(lead?.from).toEqual(["603", "605"]);
-    expect(lead?.ifOld).toBe(true);
+    expect(lead?.ifBuiltBefore).toBe(1978);
   });
 
-  it("drops the old-building cautions when built 1978 or newer", () => {
+  it("asks once and labels asbestos with its own 1981 cutoff", () => {
+    const v = jobCautions(grid);
+    expect(v.cautions.find((c) => c.id === "asbestos")?.ifBuiltBefore).toBe(1981);
+  });
+
+  it("built 1978 or newer: drops lead, keeps asbestos as 'if built before 1981'", () => {
     const v = jobCautions(grid, { builtBefore1978: "no" });
     expect(v.askBuildYear).toBe(false);
-    expect(v.cautions.map((c) => c.id)).toEqual(["electrical", "mold"]);
+    expect(v.cautions.map((c) => c.id)).toEqual(["asbestos", "electrical", "mold"]);
+    expect(v.cautions.find((c) => c.id === "asbestos")?.ifBuiltBefore).toBe(1981);
   });
 
   it("keeps them without the 'if' when built before 1978", () => {
     const v = jobCautions(grid, { builtBefore1978: "yes" });
     expect(v.askBuildYear).toBe(false);
-    expect(v.cautions.find((c) => c.id === "lead")?.ifOld).toBe(false);
+    expect(v.cautions.find((c) => c.id === "lead")?.ifBuiltBefore).toBeUndefined();
+    expect(v.cautions.find((c) => c.id === "asbestos")?.ifBuiltBefore).toBeUndefined();
   });
 
   it("hides a caution the owner marked OK", () => {
-    expect(ids(grid, { builtBefore1978: "no", cautionsOk: ["electrical"] })).toEqual(["mold"]);
+    expect(ids(grid, { builtBefore1978: "no", cautionsOk: ["asbestos", "electrical"] })).toEqual(["mold"]);
   });
 
   it("ignores $0 option and note lines", () => {

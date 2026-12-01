@@ -11,7 +11,10 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   note lines are skipped. Build year is a job fact (`blob.jobFacts`, also
   `cautionsOk`), asked with the clarifying questions at the start when the
   description touches paint / drywall / flooring; the card asks it once only
-  if the start never did. AppFolio `pre1978: true` counts as yes. The
+  if the start never did. AppFolio `pre1978: true` counts as yes. Lead's
+  cutoff is 1978; asbestos uses 1981 (OSHA presumes it before 1981), so a
+  "1978 or newer" answer keeps it as "(if built before 1981)" (Bernard,
+  2026-11-30). The
   `scope_rules` table and `lib/scope-rules.ts` are no longer read by the app
   (left in place). Tests: `cautions.test.ts`.
 - **Clarifying questions before pricing (2026-11-26)**. Quick Quote (and a
