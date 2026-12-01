@@ -129,3 +129,26 @@ describe("owner edits", () => {
     expect(jobSummary({}).source).toBe("none");
   });
 });
+
+describe("invoiceWorkLine (the invoice's description)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { invoiceWorkLine } = require("@/lib/job-summary");
+
+  it("describes an inspection-only job in the job's own words, not 'Property repairs'", () => {
+    const blob = { rooms: [{ name: "General", items: [line("Inspect furnace and water heater", 1.5)] }] };
+    const w = invoiceWorkLine(blob, "123 Main St");
+    expect(w.title).toBe("Inspect furnace and water heater.");
+    expect(w.fromJob).toBe(true);
+    expect(w.title).not.toMatch(/property repairs/i);
+  });
+
+  it("uses the owner's edited summary when there is one", () => {
+    const blob = { ...quote, summaryEdit: { short: "Bathroom and kitchen repairs", sig: "x" } };
+    expect(invoiceWorkLine(blob, "123 Main St")).toEqual({ title: "Bathroom and kitchen repairs", fromJob: true });
+  });
+
+  it("falls back to the generic line, with the address, only when there is nothing to describe", () => {
+    expect(invoiceWorkLine({}, "123 Main St")).toEqual({ title: "Property repairs at 123 Main St", fromJob: false });
+    expect(invoiceWorkLine({ rooms: "junk" }, "")).toEqual({ title: "Property repairs", fromJob: false });
+  });
+});

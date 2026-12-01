@@ -242,3 +242,18 @@ export function summaryEditDelta(blob: RoomsBlob, short: string, long: string): 
 export function summaryLine(blob: RoomsBlob): string {
   return readSummaryEdit(blob)?.short || autoShort(blob);
 }
+
+/**
+ * The bold description line on the INVOICE: what the work was, in the job's own
+ * words (the owner's edited summary, else the one built from the quote lines),
+ * so an inspection-only job reads "Inspect furnace and water heater." instead of
+ * a generic "Property repairs". Only a job with nothing to describe (no quote
+ * lines, no lead request, no edit) falls back to the generic line, which names
+ * the address. `fromJob` tells the caller the address isn't in the line.
+ */
+export function invoiceWorkLine(blob: RoomsBlob, property: string): { title: string; fromJob: boolean } {
+  const s = summaryLine(blob);
+  if (s) return { title: s, fromJob: true };
+  const where = clean(property);
+  return { title: where ? `Property repairs at ${where}` : "Property repairs", fromJob: false };
+}

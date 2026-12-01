@@ -55,7 +55,7 @@ import { crewNow } from "@/lib/dispatch-week";
 import { liveFixLabel } from "../LocationSharingNote";
 import { peekNavIntent, clearNavIntent } from "@/lib/nav-intent";
 import { readBlob, woKey } from "@/lib/job-blob";
-import { jobSummary, summaryLine, summaryEditDelta } from "@/lib/job-summary";
+import { jobSummary, summaryLine, summaryEditDelta, invoiceWorkLine } from "@/lib/job-summary";
 import { tierPriceLine, sendTierChoices, sentTierValue, visibleTiers, type SendTierKey } from "@/lib/tiers";
 import { sendRowPatch, jobMoney } from "@/lib/quote-totals";
 import { patchBlob, removePhoto } from "@/lib/job-write-client";
@@ -1009,6 +1009,8 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
       (discountAmount > 0 ? `<tr style="color:#C00000"><td>${escapeHtml(discountLabel)}</td><td class="r">-$${discountAmount.toFixed(2)}</td></tr>` : "") +
       (feeAmt > 0.005 ? `<tr><td>${feeLabel}</td><td class="r">$${feeAmt.toFixed(2)}</td></tr>` : "");
 
+    // What the work was (the job summary), not a generic "Property repairs".
+    const workLine = invoiceWorkLine(readBlob(j.rooms), j.property);
     const jr = jobRoomsOf(j);
     const beforePics = jr.invoiceBeforePhotos === true ? jobPhotosOf(j, "before") : [];
     const afterPics = jr.invoiceAfterPhotos === true ? jobPhotosOf(j, "after") : [];
@@ -1060,7 +1062,7 @@ ${pics.map((p) => `  <figure style="margin:0;break-inside:avoid;page-break-insid
   </thead>
   <tbody>
     <tr>
-      <td><b>Property repairs at ${escapeHtml(j.property)}</b><br/><span class="dim" style="font-size:11px">Per accepted estimate, work completed ${escapeHtml(j.job_date || "")}</span></td>
+      <td><b>${escapeHtml(workLine.title)}</b><br/><span class="dim" style="font-size:11px">${workLine.fromJob ? escapeHtml(j.property) + " · " : ""}Per accepted estimate, work completed ${escapeHtml(j.job_date || "")}</span></td>
       ${flatInv ? "" : `<td class="r">${(j.total_hrs || 0).toFixed(1)}</td>
       <td class="r">$${(j.total_labor || 0).toFixed(2)}</td>
       <td class="r">$${(j.total_mat || 0).toFixed(2)}</td>`}
