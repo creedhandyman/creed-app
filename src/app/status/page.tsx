@@ -16,6 +16,7 @@ import { readQuoteSettings, readSentTier, readTierRooms } from "@/lib/quote-blob
 import { pricingInputs, quoteSections } from "@/lib/pricing";
 import { readPricedRates } from "@/lib/quote-blob";
 import { apiFetch } from "@/lib/api";
+import { visitText, type CustomerVisit } from "@/lib/customer-visits";
 
 const STATUS_STEPS = [
   { key: "quoted", label: "Quoted", icon: "📝" },
@@ -80,6 +81,8 @@ function StatusContent() {
   // Sent as ONE tier (the owner's send menu): show it as a plain one-price
   // quote — no picker — and approve that tier (the server enforces it too).
   const [sentOnly, setSentOnly] = useState(false);
+  // Upcoming visits from the schedule (day + start time), soonest first.
+  const [visits, setVisits] = useState<CustomerVisit[]>([]);
 
   useEffect(() => {
     if (!jobId) { setLoading(false); return; }
@@ -135,6 +138,7 @@ function StatusContent() {
             }
           } catch { /* */ }
           if (data.org) setOrg(data.org as Organization);
+          if (Array.isArray(data.visits)) setVisits(data.visits as CustomerVisit[]);
         }
         setLoading(false);
       })
@@ -403,6 +407,7 @@ function StatusContent() {
   }
 
   const hero = STATUS_HERO[job.status] || STATUS_HERO.quoted;
+  const nextVisit = visits[0];
   const pct = workOrder.length ? Math.round((completedCount / workOrder.length) * 100) : 0;
   // The customer's selected option drives the headline total + authorize
   // amount before approval; after approval job.total is already the locked
@@ -490,19 +495,21 @@ function StatusContent() {
         <div className="hero" style={{ background: `linear-gradient(135deg, ${hero.color}38, ${hero.color}0d)`, border: `1px solid ${hero.color}66` }}>
           <div className="ic" style={{ background: `${hero.color}33` }}>{hero.icon}</div>
           <div className="st" style={{ color: hero.text }}>{hero.label}</div>
-          <div className="ds">{hero.desc}</div>
+          <div className="ds">{job.status === "scheduled" && nextVisit && !nextVisit.requested ? `You're on the calendar for ${visitText(nextVisit)}` : hero.desc}</div>
         </div>
 
         {/* Job info */}
         <div className="card">
           <div className="prop">{job.property}</div>
-          {(job.client || job.job_date) && (
-            <div className="sub">
-              {job.client ? `Client: ${job.client}` : ""}
-              {job.client && job.job_date ? " · " : ""}
-              {job.job_date || ""}
+          {/* No job_date here: it's the day the lead/quote was made, and
+              next to "Scheduled" customers read it as the appointment. The
+              visit line below comes from the schedule instead. */}
+          {job.client && <div className="sub">Client: {job.client}</div>}
+          {visits.map((v, i) => (
+            <div className="sub" key={`${v.date}-${v.time}-${i}`} style={{ color: "#ffe07a" }}>
+              📅 {v.requested ? "Requested: " : ""}{visitText(v)}
             </div>
-          )}
+          ))}
         </div>
 
         {/* Status timeline */}
