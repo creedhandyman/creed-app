@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
 import { callClaude } from "@/lib/anthropic-server";
-import { runTool, TOOLS, type AgentCtx } from "@/lib/agent/server";
+import type { AgentCtx } from "@/lib/agent/server";
+import { GRIZZ_ALL_TOOLS, grizzRunTool } from "@/lib/grizz/tools";
 import { memoryLimit } from "@/lib/rate-limit";
 import { localNow, readBookingSettings } from "@/lib/booking";
 import { grizzAct, grizzStep } from "@/lib/grizz/step";
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
   // so it doesn't count toward the daily cap.
   if (body.act === true) {
     const ctx: AgentCtx = { supabase: sb, orgId, keyId: null, userId: prof.userId, scopes: grizzScopes(prof.role) };
-    const done = await grizzAct({ ctx, messages: body.messages, approved: body.approved }, { runTool, tools: TOOLS });
+    const done = await grizzAct({ ctx, messages: body.messages, approved: body.approved }, { runTool: grizzRunTool, tools: GRIZZ_ALL_TOOLS });
     if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status });
     return NextResponse.json({ toolResults: done.toolResults });
   }
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
       tz,
       lang: body.lang === "es" ? "es" : "en",
     },
-  }, { callClaude, runTool, jobLabels, tools: TOOLS });
+  }, { callClaude, runTool: grizzRunTool, jobLabels, tools: GRIZZ_ALL_TOOLS });
 
   if (!out.ok) return NextResponse.json({ error: out.error }, { status: out.status });
   return NextResponse.json({ assistant: out.assistant, toolResults: out.toolResults, pending: out.pending, done: out.done });

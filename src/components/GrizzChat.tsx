@@ -48,6 +48,8 @@ interface CardProps {
   input: Record<string, unknown>;
   state: ActionState;
   job?: JobLabel;
+  /** The job to open once it is done (a new lead's comes from the result). */
+  jobId?: string;
   /** This card's answer so far, when several cards are waiting. */
   choice?: boolean;
   working: boolean;
@@ -61,7 +63,7 @@ interface CardProps {
  * and where come from the server's own read of the job; the rest is exactly
  * what will be sent if they tap Confirm.
  */
-function ActionCard({ name, input, state, job, choice, working, locked, onDecide, onOpen }: CardProps) {
+function ActionCard({ name, input, state, job, jobId, choice, working, locked, onDecide, onOpen }: CardProps) {
   const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
   const rows: [string, string][] = [];
   let title = t("grizzChat.act.update");
@@ -78,6 +80,20 @@ function ActionCard({ name, input, state, job, choice, working, locked, onDecide
     title = status && str(input.note) ? t("grizzChat.act.update") : status ? t("grizzChat.act.status") : t("grizzChat.act.addNote");
     if (status) rows.push([t("grizzChat.act.newStatus"), `${job?.status ? `${t(`grizzChat.status.${job.status}`)} → ` : ""}${t(`grizzChat.status.${status}`)}`]);
     if (str(input.note)) rows.push([t("grizzChat.act.note"), str(input.note, 2000)]);
+  } else if (name === "move_visit") {
+    title = t("grizzChat.act.move"); icon = "schedule";
+    rows.push([t("grizzChat.act.from"), niceDates(actionDates({ start_date: input.from_date })) || "?"]);
+    rows.push([t("grizzChat.act.toDay"), `${niceDates(actionDates({ start_date: input.to_date })) || "?"}${niceTime(input.time) ? ` · ${niceTime(input.time)}` : ""}`]);
+    const crew = Array.isArray(input.crew) ? input.crew.filter((c): c is string => typeof c === "string").join(", ") : "";
+    rows.push([t("grizzChat.act.crew"), crew || t("grizzChat.act.same")]);
+    if (!niceTime(input.time)) rows.push([t("grizzChat.act.time"), t("grizzChat.act.same")]);
+  } else if (name === "add_lead") {
+    title = t("grizzChat.act.lead"); icon = "clients";
+    const where = [input.street, input.city, input.state, input.zip].map((v) => str(v, 120)).filter(Boolean).join(", ");
+    if (str(input.phone)) rows.push([t("grizzChat.act.phone"), str(input.phone, 40)]);
+    if (str(input.email)) rows.push([t("grizzChat.act.email"), str(input.email, 200)]);
+    if (where) rows.push([t("grizzChat.act.address"), where]);
+    rows.push([t("grizzChat.act.needs"), str(input.description, 600)]);
   } else if (name === "draft_quote") {
     title = t("grizzChat.act.draft"); icon = "quote";
     const answers = Array.isArray(input.answers) ? input.answers.filter((a) => a && typeof a === "object") as { answer?: unknown; skip?: unknown }[] : [];
@@ -93,7 +109,7 @@ function ActionCard({ name, input, state, job, choice, working, locked, onDecide
         <Icon name={icon} size={18} color={tone} />
         <b style={{ fontSize: 16, flex: 1 }}>{title}</b>
       </div>
-      <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{job?.customer || job?.address || t("grizzChat.act.thisJob")}</div>
+      <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{name === "add_lead" ? str(input.customer_name, 120) : job?.customer || job?.address || t("grizzChat.act.thisJob")}</div>
       {job?.customer && job.address && <div className="dim" style={{ fontSize: 14.5, lineHeight: 1.4 }}>{job.address}</div>}
       {rows.map(([k, v], i) => (
         <div key={i} style={{ display: "flex", gap: 8, fontSize: 15.5, lineHeight: 1.45, marginTop: 6 }}>
@@ -120,7 +136,7 @@ function ActionCard({ name, input, state, job, choice, working, locked, onDecide
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, fontSize: 15, color: tone, fontWeight: 600 }}>
           {state === "done" && <Icon name="check" size={16} color={GREEN} />}
           <span style={{ flex: 1 }}>{t(`grizzChat.act.${state}`)}</span>
-          {state === "done" && typeof input.job_id === "string" && (
+          {state === "done" && jobId && (
             <button onClick={onOpen} style={{ background: "none", border: "none", color: "var(--color-primary)", fontSize: 15, fontWeight: 600, cursor: "pointer", padding: "4px 2px", textTransform: "none", letterSpacing: 0, fontFamily: "inherit" }}>{t("grizzChat.act.openJob")} ›</button>
           )}
         </div>
@@ -256,12 +272,12 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
               const waiting = it.state === "pending" && pending.some((p) => p.id === it.id);
               return (
                 <ActionCard
-                  key={i} name={it.name} input={it.input} job={labels[it.id]}
+                  key={i} name={it.name} input={it.input} job={labels[it.id]} jobId={it.jobId}
                   // A card with nothing waiting behind it (the chat moved on) can't be answered.
                   state={it.state === "pending" && !waiting ? "declined" : it.state}
                   choice={choices[it.id]} working={waiting && acting} locked={busy}
                   onDecide={(yes) => void decide(it.id, yes, getLang())}
-                  onOpen={() => goWithIntent(setPage, { page: "jobs", jobId: String(it.input.job_id) })}
+                  onOpen={() => { if (it.jobId) goWithIntent(setPage, { page: "jobs", jobId: it.jobId }); }}
                 />
               );
             }

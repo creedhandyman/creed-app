@@ -48,8 +48,29 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   fails ("Try again" continues via `resume`); if the act request itself is
   lost the cards stay and the error says to check the job first. The route's
   `maxDuration` is 300 because a confirmed quote draft can take a minute or
-  two. Phases not built: 3 = more app-only actions (new lead / customer,
-  reminders), 4 = everywhere / voice / morning brief.
+  two.
+  **Phase 3, Grizz's own tools (2026-12-01)**: tools only the in-app chat has
+  (not on the agent API / MCP). Definitions + pure rules in `lib/grizz/own.ts`,
+  handlers in `lib/grizz/tools.ts`; `grizzRunTool` runs an own tool (scope
+  check, 30 / min per user, `api_activity` via "grizz") and hands every other
+  name to the shared `runTool`. The route offers `GRIZZ_ALL_TOOLS`. Lookups:
+  `whos_on_clock` (schedule:read; open time entries, a shift open 16 h+ is
+  flagged as probably forgotten), `profit_summary` (billing:read; this_week /
+  this_month / last_30_days / this_year, numbers from
+  `financials.profitSnapshot`, never re-derived) and `payroll_due`
+  (billing:read; unpaid hours and pay per person from `pay.unpaidFor`, a
+  person with no rate is named as such, never guessed). Actions, each behind a
+  card like phase 2: `move_visit` (schedule:write; one visit of a job from one
+  day to another, optional new time, crew kept; guarded update on the old
+  date, so a visit already moved is reported, not moved twice) and `add_lead`
+  (jobs:write; a new job in status lead with `rooms.leadDescription` and
+  `leadVia: "grizz"`, reusing a customer matched by phone / email, else name).
+  `add_lead` is the one action with no job behind it: `actionNeedsJob` is
+  false, its card has no job label, and "Open job" takes the id from the
+  result. "Assign a tech" needs no tool: schedule_job on the visit's day
+  updates its crew. NOT built: follow-ups / reminders on a job (the app has no
+  such feature to write to). Tests: `grizz-own.test.ts`. No migration.
+  Phase 4 (everywhere / voice replies / morning brief) not built.
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work

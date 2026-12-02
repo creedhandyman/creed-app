@@ -19,25 +19,32 @@ import {
 import { grizzAct, grizzStep, type StepDeps } from "@/lib/grizz/step";
 import { runTool, TOOLS, type AgentCtx, type ToolResult } from "@/lib/agent/server";
 import { resetMemoryLimits } from "@/lib/rate-limit";
+import { GRIZZ_OWN_TOOLS } from "@/lib/grizz/own";
+
+/** What Grizz is offered from: the agent API's tools plus his own. */
+const ALL = [...TOOLS, ...GRIZZ_OWN_TOOLS];
 
 const JOB = "11111111-2222-4333-8444-555555555555";
+const OTHER = "99999999-2222-4333-8444-555555555555";
 const FACTS = { bizName: "Creed Handyman", userName: "Bernard", today: "2026-12-01", weekday: "Tuesday", tz: "America/Chicago", lang: "en" };
 
 describe("what Grizz may do", () => {
   it("every lookup is a real read-scoped tool; every action is a real tool that is not", () => {
     for (const name of GRIZZ_READ_TOOLS) {
-      const def = TOOLS.find((t) => t.name === name);
+      const def = ALL.find((t) => t.name === name);
       expect(def).toBeDefined();
       expect(def!.scope.endsWith(":read")).toBe(true);
       expect(isGrizzAction(name)).toBe(false);
     }
     for (const name of GRIZZ_ACT_TOOLS) {
-      const def = TOOLS.find((t) => t.name === name);
+      const def = ALL.find((t) => t.name === name);
       expect(def).toBeDefined();
       expect(def!.scope.endsWith(":read")).toBe(false);
       // An action is never a lookup: lookups run without asking.
       expect(isGrizzTool(name)).toBe(false);
     }
+    // Every one of Grizz's own tools is on exactly one of the two lists.
+    for (const t of GRIZZ_OWN_TOOLS) expect(isGrizzTool(t.name) !== isGrizzAction(t.name)).toBe(true);
     // Bringing in outside work orders is not a Grizz action.
     expect(isGrizzAction("add_work_order")).toBe(false);
     expect(isGrizzTool("add_work_order")).toBe(false);
@@ -48,15 +55,18 @@ describe("what Grizz may do", () => {
     for (const r of ["tech", "apprentice", "", null, undefined]) expect(grizzScopes(r)).toEqual([]);
   });
   it("builds the model's tool list from the agent tools, in their own order", () => {
-    const tools = grizzTools(TOOLS, grizzScopes("owner"));
-    expect(tools.map((t) => t.name)).toEqual(TOOLS.filter((t) => isGrizzTool(t.name) || isGrizzAction(t.name)).map((t) => t.name));
+    const tools = grizzTools(ALL, grizzScopes("owner"));
+    expect(tools.map((t) => t.name)).toEqual(ALL.filter((t) => isGrizzTool(t.name) || isGrizzAction(t.name)).map((t) => t.name));
     expect(tools).toHaveLength(GRIZZ_READ_TOOLS.length + GRIZZ_ACT_TOOLS.length);
     expect(tools[0]).toEqual({ name: "business_summary", description: expect.any(String), input_schema: { type: "object", properties: {} } });
     expect(tools.map((t) => t.name)).not.toContain("add_work_order");
   });
   it("drops tools the role's scopes don't cover", () => {
-    const names = grizzTools(TOOLS, ["schedule:read"]).map((t) => t.name);
-    expect(names).toEqual(["list_schedule", "get_open_slots"]);
+    const names = grizzTools(ALL, ["schedule:read"]).map((t) => t.name);
+    expect(names).toEqual(["list_schedule", "get_open_slots", "whos_on_clock"]);
+    // Profit and payroll are money: they need billing:read.
+    expect(grizzTools(ALL, ["jobs:read", "schedule:read", "customers:read"]).map((t) => t.name)).not.toEqual(expect.arrayContaining(["profit_summary"]));
+    expect(grizzTools(ALL, ["billing:read"]).map((t) => t.name)).toEqual(expect.arrayContaining(["profit_summary", "payroll_due"]));
     expect(grizzTools(TOOLS, [])).toEqual([]);
     // A write scope adds only the Grizz actions it covers, never another write tool.
     expect(grizzTools(TOOLS, ["schedule:write", "jobs:write", "work_orders:write"]).map((t) => t.name)).toEqual(["schedule_job", "update_job"]);
@@ -71,6 +81,12 @@ describe("what Grizz may do", () => {
     expect(actionBlocked("schedule_job", { job_id: "the Miller job" })).toMatch(/job id/);
     expect(actionBlocked("schedule_job", null)).toMatch(/job id/);
     expect(actionBlocked("add_work_order", { job_id: JOB })).toMatch(/isn't something/);
+    // Moving a visit is about a job; a new lead is not, but needs a name and a request.
+    expect(actionBlocked("move_visit", { job_id: JOB, from_date: "2026-12-04", to_date: "2026-12-05" })).toBeNull();
+    expect(actionBlocked("move_visit", { from_date: "2026-12-04", to_date: "2026-12-05" })).toMatch(/job id/);
+    expect(actionBlocked("add_lead", { customer_name: "Pat Hall", description: "Fence gate sags" })).toBeNull();
+    expect(actionBlocked("add_lead", { customer_name: " ", description: "Fence gate sags" })).toMatch(/name and what they need/);
+    expect(actionBlocked("add_lead", { customer_name: "Pat Hall" })).toMatch(/name and what they need/);
     expect(actionBlocked("delete_job", { job_id: JOB })).toMatch(/isn't something/);
   });
   it("reads the days a visit covers the way the tool does", () => {
@@ -156,7 +172,7 @@ describe("tool results and what the chat shows", () => {
     // Waiting on the card: the transcript ends on Grizz's turn.
     expect(displayItems([q, turn])).toEqual([{ kind: "user", text: q.content }, { kind: "step", tools: ["get_open_slots"] }, card("pending")]);
     const after = (r: { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }) => displayItems([q, turn, { role: "user", content: [read, r] }])[2];
-    expect(after({ type: "tool_result", tool_use_id: "a1", content: "{\"job_id\":\"x\"}" })).toEqual(card("done"));
+    expect(after({ type: "tool_result", tool_use_id: "a1", content: "{\"job_id\":\"x\"}" })).toEqual({ ...card("done"), jobId: JOB });
     expect(after(declinedBlock("a1"))).toEqual(card("declined"));
     expect(after({ type: "tool_result", tool_use_id: "a1", content: "{\"error\":\"job is archived\"}", is_error: true })).toEqual(card("failed"));
     // Refused before it became a card: no card at all.
@@ -165,6 +181,12 @@ describe("tool results and what the chat shows", () => {
     expect(blockedBlock("a1", "why \"x\"").content.startsWith(BLOCKED)).toBe(true);
     expect(JSON.parse(blockedBlock("a1", "why \"x\"").content)).toEqual({ blocked: true, error: "why \"x\"" });
     expect(JSON.parse(declinedBlock("a1").content).declined).toBe(true);
+    // A new lead has no job until it is made: "Open job" takes the id from the result.
+    const lead = { customer_name: "Pat Hall", description: "Fence gate sags" };
+    const leadTurn: ChatMessage = { role: "assistant", content: [{ type: "tool_use", id: "L1", name: "add_lead", input: lead }] };
+    const made = displayItems([q, leadTurn, { role: "user", content: [{ type: "tool_result", tool_use_id: "L1", content: JSON.stringify({ job_id: OTHER, status: "lead" }) }] }])[1];
+    expect(made).toEqual({ kind: "action", id: "L1", name: "add_lead", input: lead, state: "done", jobId: OTHER });
+    expect(displayItems([q, leadTurn])[1]).toEqual({ kind: "action", id: "L1", name: "add_lead", input: lead, state: "pending" });
     // Typed instead of tapping: the message shows, the card reads cancelled.
     expect(displayItems([q, turn, { role: "user", content: [read, declinedBlock("a1"), { type: "text", text: "make it 10" }] }]).slice(2)).toEqual([card("declined"), { kind: "user", text: "make it 10" }]);
   });
@@ -220,11 +242,11 @@ function deps(model: { status: number; data: Record<string, unknown> }, tool?: (
   const run = jest.fn(async (_c: AgentCtx, name: string, args: unknown, _via: string) => (tool ? tool(name, args) : { ok: true as const, data: { name } }));
   // The database knows JOB and nothing else.
   const jobLabels = jest.fn(async (_c: AgentCtx, ids: string[]) => (ids.includes(JOB) ? { [JOB]: MILLER } : {}));
-  return { d: { callClaude, runTool: run, jobLabels, tools: TOOLS } as unknown as StepDeps, callClaude, run, jobLabels };
+  return { d: { callClaude, runTool: run, jobLabels, tools: ALL } as unknown as StepDeps, callClaude, run, jobLabels };
 }
 const ask = [{ role: "user", content: "What's on today?" }];
 const MILLER = { customer: "Dana Miller", address: "12 Elm St", status: "accepted" };
-const OTHER_JOB = "99999999-2222-4333-8444-555555555555";
+const OTHER_JOB = OTHER;
 
 describe("one Grizz step", () => {
   it("a plain answer ends the turn and runs nothing", async () => {
@@ -283,6 +305,25 @@ describe("one Grizz step", () => {
     for (const id of ["t2", "t6", "t7"]) expect(text(id).startsWith(BLOCKED)).toBe(true);
     // Job ids were looked up in this business only, and only real ids.
     expect(jobLabels.mock.calls.map((c) => c[1])).toEqual([[JOB, OTHER_JOB]]);
+  });
+  it("a new lead becomes a card with no job behind it; a visit move gets the job's label", async () => {
+    const lead = { customer_name: "Pat Hall", phone: "316-555-0142", description: "Fence gate sags" };
+    const move = { job_id: JOB, from_date: "2026-12-04", to_date: "2026-12-07" };
+    const content: Block[] = [
+      { type: "tool_use", id: "c1", name: "whos_on_clock", input: {} },
+      { type: "tool_use", id: "L1", name: "add_lead", input: lead },
+      { type: "tool_use", id: "L2", name: "add_lead", input: { customer_name: "Pat Hall" } },
+      { type: "tool_use", id: "m1", name: "move_visit", input: move },
+      { type: "tool_use", id: "m2", name: "move_visit", input: { ...move, job_id: OTHER } },
+    ];
+    const { d, run, jobLabels } = deps(reply(content, "tool_use"));
+    const out = await grizzStep({ ctx: ownerCtx(), messages: ask, facts: FACTS }, d);
+    if (!out.ok) throw new Error("expected ok");
+    // The lookup ran; neither action did.
+    expect(run.mock.calls.map((c) => c[1])).toEqual(["whos_on_clock"]);
+    expect(out.pending).toEqual([{ id: "L1", name: "add_lead", input: lead, job: null }, { id: "m1", name: "move_visit", input: move, job: MILLER }]);
+    expect(out.toolResults.map((r) => [r.tool_use_id, !!r.is_error])).toEqual([["c1", false], ["L2", true], ["m2", true]]);
+    expect(jobLabels.mock.calls.map((c) => c[1])).toEqual([[JOB, OTHER]]);
   });
   it("an action for a role without its scope is refused, not carded", async () => {
     const ctx = { ...ownerCtx(), scopes: ["jobs:read", "schedule:read"] as AgentCtx["scopes"] };
@@ -351,7 +392,7 @@ describe("running what the person confirmed", () => {
   it("runs several approved actions one at a time, in the order asked", async () => {
     const order: string[] = [];
     const d = {
-      tools: TOOLS,
+      tools: ALL,
       runTool: async (_c: AgentCtx, name: string) => { order.push(`start ${name}`); await new Promise((r) => setTimeout(r, 5)); order.push(`end ${name}`); return { ok: true as const, data: {} }; },
     } as unknown as StepDeps;
     await grizzAct({ ctx: ownerCtx(), messages: waiting(two), approved: ["a2", "a1"] }, d);

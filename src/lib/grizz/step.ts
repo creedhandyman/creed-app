@@ -22,7 +22,7 @@
 import type { AgentCtx, ToolResult } from "../agent/server";
 import type { AiUsageLog } from "../ai-usage";
 import {
-  GRIZZ_EFFORT, GRIZZ_MAX_TOKENS, GRIZZ_MODEL, actionBlocked, blockedBlock, cleanMessages, declinedBlock, grizzTools, isGrizzAction, isGrizzTool,
+  GRIZZ_EFFORT, GRIZZ_MAX_TOKENS, GRIZZ_MODEL, actionBlocked, actionNeedsJob, blockedBlock, cleanMessages, declinedBlock, grizzTools, isGrizzAction, isGrizzTool,
   systemPrompt, toolResultBlock, toolUses,
   type Block, type JobLabel, type PendingAction, type PromptFacts, type ToolDefLike, type ToolResultBlock,
 } from "./turn";
@@ -92,8 +92,9 @@ export async function grizzStep(input: StepInput, deps: StepDeps): Promise<StepO
   // a job that really is this business's.
   const wanted = uses.filter((u) => isGrizzAction(u.name) && offered.has(u.name) && !actionBlocked(u.name, u.input));
   let labels: Record<string, JobLabel> = {};
-  if (wanted.length) {
-    try { labels = await deps.jobLabels(ctx, [...new Set(wanted.map((u) => String((u.input as { job_id: string }).job_id).trim()))]); } catch { labels = {}; }
+  const jobIds = [...new Set(wanted.filter((u) => actionNeedsJob(u.name)).map((u) => String((u.input as { job_id: string }).job_id).trim()))];
+  if (jobIds.length) {
+    try { labels = await deps.jobLabels(ctx, jobIds); } catch { labels = {}; }
   }
   const pending: PendingAction[] = [];
   const settled = await Promise.all(uses.map(async (u): Promise<ToolResultBlock | null> => {
@@ -104,9 +105,9 @@ export async function grizzStep(input: StepInput, deps: StepDeps): Promise<StepO
       const why = actionBlocked(u.name, u.input);
       if (why) return blockedBlock(u.id, why);
       const inputObj = u.input as Record<string, unknown>;
-      const job = labels[String(inputObj.job_id).trim()];
-      if (!job) return blockedBlock(u.id, NO_JOB);
-      pending.push({ id: u.id, name: u.name, input: inputObj, job });
+      const job = actionNeedsJob(u.name) ? labels[String(inputObj.job_id).trim()] : null;
+      if (actionNeedsJob(u.name) && !job) return blockedBlock(u.id, NO_JOB);
+      pending.push({ id: u.id, name: u.name, input: inputObj, job: job || null });
       return null;
     }
     // Lookups: only what this role was offered. Checked here as well as in

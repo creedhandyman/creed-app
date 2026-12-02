@@ -34,13 +34,17 @@ export const DAILY_CALLS = 300;
 export const GRIZZ_READ_TOOLS = [
   "business_summary", "list_schedule", "get_open_slots", "list_jobs", "get_job",
   "find_customer", "list_customers", "get_customer", "list_quotes", "get_quote", "list_invoices",
+  // Grizz's own (lib/grizz/own.ts):
+  "whos_on_clock", "profit_summary", "payroll_due",
 ] as const;
 const READ_SET = new Set<string>(GRIZZ_READ_TOOLS);
 export const isGrizzTool = (name: unknown): boolean => typeof name === "string" && READ_SET.has(name);
 
 /** The actions Grizz may PROPOSE. Each one waits for a tap on its confirm
  *  card. None contacts a customer, takes a payment or deletes anything. */
-export const GRIZZ_ACT_TOOLS = ["schedule_job", "update_job", "draft_quote"] as const;
+export const GRIZZ_ACT_TOOLS = ["schedule_job", "update_job", "draft_quote", "move_visit", "add_lead"] as const;
+/** Every action is about one existing job, except adding a new lead. */
+export const actionNeedsJob = (name: string): boolean => name !== "add_lead";
 const ACT_SET = new Set<string>(GRIZZ_ACT_TOOLS);
 export const isGrizzAction = (name: unknown): boolean => typeof name === "string" && ACT_SET.has(name);
 
@@ -63,7 +67,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 export function actionBlocked(name: string, input: unknown): string | null {
   if (!isGrizzAction(name)) return "That isn't something you can do from here. Tell them where in the app it is done.";
   const a = isObj(input) ? input : {};
-  if (typeof a.job_id !== "string" || !UUID.test(a.job_id.trim())) return "That needs a real job id. Look the job up first.";
+  if (actionNeedsJob(name) && (typeof a.job_id !== "string" || !UUID.test(a.job_id.trim()))) return "That needs a real job id. Look the job up first.";
+  if (name === "add_lead" && (typeof a.customer_name !== "string" || !a.customer_name.trim() || typeof a.description !== "string" || !a.description.trim())) return "A new lead needs the customer's name and what they need done. Ask for what is missing.";
   if (name === "update_job" && a.status === "complete") return "Marking a job complete is done on the job itself in Creed. Give them a link to the job instead.";
   return null;
 }
@@ -192,7 +197,17 @@ export type DisplayItem =
   | { kind: "user"; text: string }
   | { kind: "grizz"; text: string }
   | { kind: "step"; tools: string[] }
-  | { kind: "action"; id: string; name: string; input: Record<string, unknown>; state: ActionState };
+  | { kind: "action"; id: string; name: string; input: Record<string, unknown>; state: ActionState; jobId?: string };
+
+/** The job an action ended on: the one it named, else the one its result made (a new lead). */
+function actionJobId(input: unknown, result: string | undefined): string | undefined {
+  const named = isObj(input) && typeof input.job_id === "string" ? input.job_id.trim() : "";
+  if (UUID.test(named)) return named;
+  try {
+    const made = result ? (JSON.parse(result) as { job_id?: unknown }).job_id : undefined;
+    return typeof made === "string" && UUID.test(made) ? made : undefined;
+  } catch { return undefined; }
+}
 
 export function displayItems(messages: ChatMessage[]): DisplayItem[] {
   const out: DisplayItem[] = [];
@@ -220,7 +235,8 @@ export function displayItems(messages: ChatMessage[]): DisplayItem[] {
       if (r?.content.startsWith(BLOCKED)) continue;
       if (!r && actionBlocked(u.name, u.input)) continue;
       const state: ActionState = !r ? "pending" : r.content.startsWith(DECLINED) ? "declined" : r.is_error ? "failed" : "done";
-      out.push({ kind: "action", id: u.id, name: u.name, input: isObj(u.input) ? u.input : {}, state });
+      const jobId = state === "done" ? actionJobId(u.input, r?.content) : undefined;
+      out.push({ kind: "action", id: u.id, name: u.name, input: isObj(u.input) ? u.input : {}, state, ...(jobId ? { jobId } : {}) });
     }
   }
   return out;
@@ -294,15 +310,16 @@ export function systemPrompt(f: PromptFacts): string {
 
 Today is ${f.weekday}, ${f.today} (${f.tz}). Dates the tools return are in that time zone.
 
-What you can look up: this business's own records (schedule, jobs, customers, quotes, invoices, open appointment times). Start with business_summary for broad questions like "how are we doing" or "what needs me today". Run the lookups you need without asking first, and run independent lookups together.
+What you can look up: this business's own records (schedule, jobs, customers, quotes, invoices, open appointment times), who is on the clock right now and hours worked today (whos_on_clock), revenue and profit for a period (profit_summary) and what the next payroll would pay (payroll_due). Start with business_summary for broad questions like "how are we doing" or "what needs me today". Run the lookups you need without asking first, and run independent lookups together.
 
-What you can do, each only after they approve it: put a job on the calendar or move a visit (schedule_job), add a note to a job or set its status to accepted, scheduled or active (update_job), and have Creed draft a quote for a lead (draft_quote; a draft they review, never sent). When they ask for one of these, call the tool. The app then shows them a card with exactly what will happen and Confirm / Cancel buttons, and nothing changes until they tap Confirm. So do not ask "shall I?" in words first, and never say something is done until the tool result says so.
+What you can do, each only after they approve it: put a job on the calendar, or change the time or crew of a visit on its day (schedule_job); move a visit to a different day (move_visit); add a note to a job or set its status to accepted, scheduled or active (update_job); add a new lead they tell you about, like a call they just took (add_lead); and have Creed draft a quote for a lead (draft_quote; a draft they review, never sent). When they ask for one of these, call the tool. The app then shows them a card with exactly what will happen and Confirm / Cancel buttons, and nothing changes until they tap Confirm. So do not ask "shall I?" in words first, and never say something is done until the tool result says so.
 - Before you call an action, look up what it needs: the right job (if two could match, ask which), a free time (get_open_slots or list_schedule) and crew names exactly as the records spell them.
 - One action per request unless they clearly asked for several.
+- For add_lead use only what they told you. Never make up a phone, email or address; ask for the customer's name or what they need if either is missing.
 - After the result: one short line on what was done, with a link to the job. If the result says they declined, don't try again; ask what they'd like changed. If it failed, say why in plain words.
 - draft_quote may come back with questions instead of a draft. Ask them those questions in plain words, then call it again with their answers.
 
-What you cannot do: message or call customers, send quotes or invoices, take or record payments, delete or archive anything, add new customers or jobs, or mark a job complete (that is done on the job itself). When asked, say plainly that you can't do it from here, then point to the place in the app where it is done, with a link when you have one.
+What you cannot do: message or call customers, send quotes or invoices, take or record payments, delete or archive anything, pay the crew, clock anyone in or out, or mark a job complete (that is done on the job itself). When asked, say plainly that you can't do it from here, then point to the place in the app where it is done, with a link when you have one.
 
 How to answer:
 - Lead with the answer. Keep it short enough to read at a glance on a phone: a sentence or two, or a short list. No headers and no tables.
