@@ -5,7 +5,7 @@ import { apiFetch } from "@/lib/api";
 import { t, getLang } from "@/lib/i18n";
 import { goWithIntent } from "@/lib/nav-intent";
 import { useGrizz } from "@/lib/grizz/client";
-import { MAX_USER_CHARS, displayItems, parseReply } from "@/lib/grizz/turn";
+import { MAX_USER_CHARS, actionDates, displayItems, parseReply, type ActionState, type JobLabel } from "@/lib/grizz/turn";
 import { Icon } from "./Icon";
 import Grizz, { GrizzFace } from "./Grizz";
 import AiNote from "./AiNote";
@@ -24,15 +24,122 @@ function Rich({ text }: { text: string }) {
   return <>{text.split(/\*\*(.+?)\*\*/g).map((p, i) => (i % 2 === 1 ? <b key={i}>{p}</b> : <span key={i}>{p}</span>))}</>;
 }
 
+const GREEN = "#1e9e5a";
+
+/** "09:00" / "14:30" → "9:00 AM" / "2:30 PM"; anything else as written. */
+function niceTime(v: unknown): string {
+  const m = typeof v === "string" ? v.trim().match(/^(\d{1,2}):(\d{2})$/) : null;
+  if (!m) return typeof v === "string" ? v.trim().slice(0, 20) : "";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** The days of a visit in plain words: "Thu, Dec 4" or "Thu, Dec 4 to Sat, Dec 6 (3 days)". */
+function niceDates(days: string[]): string {
+  const f = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(getLang() === "es" ? "es" : "en-US", { weekday: "short", month: "short", day: "numeric" });
+  if (!days.length) return "";
+  const run = days.every((d, i) => i === 0 || new Date(`${d}T12:00:00Z`).getTime() - new Date(`${days[i - 1]}T12:00:00Z`).getTime() === 86_400_000);
+  if (days.length > 2 && run) return `${f(days[0])} ${t("grizzChat.act.to")} ${f(days[days.length - 1])} (${days.length} ${t("grizzChat.act.days")})`;
+  return days.map(f).join(", ");
+}
+
+interface CardProps {
+  name: string;
+  input: Record<string, unknown>;
+  state: ActionState;
+  job?: JobLabel;
+  /** This card's answer so far, when several cards are waiting. */
+  choice?: boolean;
+  working: boolean;
+  locked: boolean;
+  onDecide: (yes: boolean) => void;
+  onOpen: () => void;
+}
+
 /**
- * Ask Grizz — the chat (owner / manager). Phase 1 is read-only: Grizz looks
- * things up in the business's records and links into the app; he can't change
- * anything. The transcript and the step loop live in lib/grizz/client.ts, the
- * rules in lib/grizz/turn.ts. This file only draws it.
+ * One action Grizz wants to take, spelled out before anything happens. Who
+ * and where come from the server's own read of the job; the rest is exactly
+ * what will be sent if they tap Confirm.
+ */
+function ActionCard({ name, input, state, job, choice, working, locked, onDecide, onOpen }: CardProps) {
+  const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const rows: [string, string][] = [];
+  let title = t("grizzChat.act.update");
+  let icon = "edit";
+  if (name === "schedule_job") {
+    title = t("grizzChat.act.schedule"); icon = "schedule";
+    const days = niceDates(actionDates(input));
+    rows.push([t("grizzChat.act.when"), `${days || "?"} · ${niceTime(input.time) || t("grizzChat.act.allDay")}`]);
+    const crew = Array.isArray(input.crew) ? input.crew.filter((c): c is string => typeof c === "string").join(", ") : "";
+    if (crew) rows.push([t("grizzChat.act.crew"), crew]);
+    if (str(input.note)) rows.push([t("grizzChat.act.note"), str(input.note)]);
+  } else if (name === "update_job") {
+    const status = str(input.status, 20);
+    title = status && str(input.note) ? t("grizzChat.act.update") : status ? t("grizzChat.act.status") : t("grizzChat.act.addNote");
+    if (status) rows.push([t("grizzChat.act.newStatus"), `${job?.status ? `${t(`grizzChat.status.${job.status}`)} → ` : ""}${t(`grizzChat.status.${status}`)}`]);
+    if (str(input.note)) rows.push([t("grizzChat.act.note"), str(input.note, 2000)]);
+  } else if (name === "draft_quote") {
+    title = t("grizzChat.act.draft"); icon = "quote";
+    const answers = Array.isArray(input.answers) ? input.answers.filter((a) => a && typeof a === "object") as { answer?: unknown; skip?: unknown }[] : [];
+    const given = answers.map((a) => str(a.answer, 120)).filter(Boolean);
+    if (given.length) rows.push([t("grizzChat.act.answers"), given.join(" · ")]);
+    if (input.skip_questions === true) rows.push([t("grizzChat.act.unknowns"), t("grizzChat.act.assume")]);
+  }
+  const tone = state === "done" ? GREEN : state === "pending" ? GOLD : "var(--color-dim)";
+  const btn: React.CSSProperties = { flex: 1, fontSize: 16, padding: "11px 10px", minHeight: 46 };
+  return (
+    <div style={{ alignSelf: "stretch", border: `1.5px solid ${tone}`, borderRadius: 14, padding: "12px 14px", background: state === "pending" ? `${GOLD}12` : "transparent", opacity: state === "declined" ? 0.7 : 1 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <Icon name={icon} size={18} color={tone} />
+        <b style={{ fontSize: 16, flex: 1 }}>{title}</b>
+      </div>
+      <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{job?.customer || job?.address || t("grizzChat.act.thisJob")}</div>
+      {job?.customer && job.address && <div className="dim" style={{ fontSize: 14.5, lineHeight: 1.4 }}>{job.address}</div>}
+      {rows.map(([k, v], i) => (
+        <div key={i} style={{ display: "flex", gap: 8, fontSize: 15.5, lineHeight: 1.45, marginTop: 6 }}>
+          <span className="dim" style={{ flexShrink: 0, minWidth: 64 }}>{k}</span>
+          <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{v}</span>
+        </div>
+      ))}
+      {state === "pending" && (
+        <>
+          <div className="dim" style={{ fontSize: 13.5, marginTop: 8 }}>{name === "draft_quote" ? t("grizzChat.act.draftNote") : t("grizzChat.act.quiet")}</div>
+          {working ? (
+            <div role="status" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 15.5 }}>
+              <GrizzFace size={20} /><span>{choice === false ? t("grizzChat.act.cancelled") : name === "draft_quote" ? t("grizzChat.act.drafting") : t("grizzChat.act.working")}</span>
+            </div>
+          ) : (
+            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <button className="bo" disabled={locked} onClick={() => onDecide(false)} style={{ ...btn, opacity: choice === true ? 0.45 : 1, borderColor: choice === false ? "#e2342f" : undefined }}>{t("grizzChat.act.cancel")}</button>
+              <button className="bg" disabled={locked} onClick={() => onDecide(true)} style={{ ...btn, opacity: choice === false ? 0.45 : 1, outline: choice === true ? `2px solid ${GREEN}` : "none", outlineOffset: 2 }}>{t("grizzChat.act.confirm")}</button>
+            </div>
+          )}
+        </>
+      )}
+      {state !== "pending" && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, fontSize: 15, color: tone, fontWeight: 600 }}>
+          {state === "done" && <Icon name="check" size={16} color={GREEN} />}
+          <span style={{ flex: 1 }}>{t(`grizzChat.act.${state}`)}</span>
+          {state === "done" && typeof input.job_id === "string" && (
+            <button onClick={onOpen} style={{ background: "none", border: "none", color: "var(--color-primary)", fontSize: 15, fontWeight: 600, cursor: "pointer", padding: "4px 2px", textTransform: "none", letterSpacing: 0, fontFamily: "inherit" }}>{t("grizzChat.act.openJob")} ›</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Ask Grizz — the chat (owner / manager). Grizz looks things up in the
+ * business's records and links into the app. He can also propose an action
+ * (schedule a job, add a note / set a status, draft a quote): it shows as a
+ * card and runs only when they tap Confirm. The transcript and the step loop
+ * live in lib/grizz/client.ts, the rules in lib/grizz/turn.ts. This file only
+ * draws it.
  */
 export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
   const darkMode = useStore((s) => s.darkMode);
-  const { messages, busy, error, failedText, send, reset } = useGrizz();
+  const { messages, busy, acting, error, failedText, canResume, pending, choices, labels, send, decide, resume, reset } = useGrizz();
   const [input, setInput] = useState("");
   const [mic, setMic] = useState<"idle" | "rec" | "busy">("idle");
   const rec = useRef<MediaRecorder | null>(null);
@@ -44,7 +151,7 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [items.length, busy, error]);
+  }, [items.length, busy, error, pending.length]);
 
   // A question that failed goes back in the box so it isn't lost.
   useEffect(() => { if (error && failedText) setInput((cur) => cur || failedText); }, [error, failedText]);
@@ -145,6 +252,19 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
 
           {items.map((it, i) => {
             if (it.kind === "user") return <div key={i} style={bubble(true)}>{it.text}</div>;
+            if (it.kind === "action") {
+              const waiting = it.state === "pending" && pending.some((p) => p.id === it.id);
+              return (
+                <ActionCard
+                  key={i} name={it.name} input={it.input} job={labels[it.id]}
+                  // A card with nothing waiting behind it (the chat moved on) can't be answered.
+                  state={it.state === "pending" && !waiting ? "declined" : it.state}
+                  choice={choices[it.id]} working={waiting && acting} locked={busy}
+                  onDecide={(yes) => void decide(it.id, yes, getLang())}
+                  onOpen={() => goWithIntent(setPage, { page: "jobs", jobId: String(it.input.job_id) })}
+                />
+              );
+            }
             if (it.kind === "step") {
               return (
                 <div key={i} className="dim" style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 6, fontSize: 13.5, padding: "0 4px" }}>
@@ -168,7 +288,7 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
             );
           })}
 
-          {busy && (
+          {busy && !acting && (
             <div role="status" style={{ ...bubble(false), display: "flex", alignItems: "center", gap: 8 }}>
               <GrizzFace size={20} /><span className="dim">{t("grizzChat.thinking")}</span>
             </div>
@@ -177,9 +297,9 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
           {error && !busy && (
             <div role="alert" style={{ alignSelf: "stretch", border: "1px solid rgba(226,52,47,.45)", background: "rgba(226,52,47,.08)", borderRadius: 12, padding: "10px 12px", fontSize: 15, lineHeight: 1.5 }}>
               {t(`grizzChat.err.${error}`)}
-              {failedText && error !== "no_access" && error !== "daily_limit" && error !== "too_long" && (
+              {error !== "no_access" && error !== "daily_limit" && error !== "too_long" && error !== "act_unknown" && (failedText || canResume) && (
                 <div style={{ marginTop: 8 }}>
-                  <button className="bo" onClick={() => ask(failedText)} style={{ fontSize: 14, padding: "6px 12px" }}>{t("grizzChat.tryAgain")}</button>
+                  <button className="bo" onClick={() => (failedText ? ask(failedText) : void resume(getLang()))} style={{ fontSize: 14, padding: "6px 12px" }}>{t("grizzChat.tryAgain")}</button>
                 </div>
               )}
               {error === "too_long" && (

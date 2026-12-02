@@ -11,9 +11,8 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   find_customer, list_customers, get_customer, list_quotes, get_quote,
   list_invoices) through the same `lib/agent/server.ts runTool` (caller has
   `keyId: null` + `userId`, `via: "grizz"`; scopes from the role via
-  `grizzScopes`, so crew get none). It changes NOTHING: a write tool is never
-  offered to the model and `lib/grizz/step.ts` refuses one even if asked
-  (test "NEVER runs a tool that changes something"). Shape: stateless step
+  `grizzScopes`, so crew get none). Lookups run without asking; anything that
+  changes data waits for a tap (phase 2 below). Shape: stateless step
   loop. The phone holds the transcript (`lib/grizz/client.ts useGrizz`, kept
   while the app is open) and POSTs `/api/grizz`; each request is ONE
   `callClaude` (Sonnet 5.5, effort low, cached system + tools, call_type
@@ -26,8 +25,31 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   24 h counted from `ai_usage` rows, middleware 40 / min. Grizz lookups are
   logged in `api_activity` but hidden from the outside-connection activity
   list (`api/agent/keys`). Needs `ANTHROPIC_API_KEY` only; no migration.
-  Tests: `grizz.test.ts`. Phases not built: 2 = actions behind confirm cards,
-  3 = more app-only actions, 4 = everywhere / voice / morning brief.
+  Tests: `grizz.test.ts`.
+  **Phase 2, actions behind a confirm card (2026-12-01)**: Grizz may PROPOSE
+  `GRIZZ_ACT_TOOLS` (schedule_job, update_job for a note or status accepted /
+  scheduled / active, draft_quote); owner / manager scopes now include
+  schedule:write, jobs:write, quotes:draft. Rule to keep: the model's word is
+  never the permission. `grizzStep` NEVER runs an action; it returns it in
+  `pending` with the job's customer / address / status read by the SERVER
+  (`jobLabels`, this org only; an unknown job id is refused, no card). The
+  chat draws an `ActionCard` (who, where, exactly what will be sent) with
+  Confirm / Cancel. When every waiting card is answered the phone posts
+  `{act: true, messages, approved: [ids]}`; `grizzAct` (no AI call, not
+  counted in the daily cap) runs exactly the approved tool calls of the
+  transcript's LAST turn, one at a time, and answers the rest "declined".
+  `actionBlocked` keeps some things off a card entirely: no real job id, and
+  marking a job complete (owner's rule: that stays on the job itself).
+  add_work_order is not a Grizz action. Typing a message while a card waits
+  cancels it and sends the message with it. A card's state (pending / done /
+  declined / failed) is read from the transcript (`displayItems`); results
+  that start with `DECLINED` / `BLOCKED` mark the two "never ran" cases.
+  After a confirmed action the transcript is kept even if the next AI call
+  fails ("Try again" continues via `resume`); if the act request itself is
+  lost the cards stay and the error says to check the job first. The route's
+  `maxDuration` is 300 because a confirmed quote draft can take a minute or
+  two. Phases not built: 3 = more app-only actions (new lead / customer,
+  reminders), 4 = everywhere / voice / morning brief.
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work

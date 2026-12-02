@@ -3,10 +3,12 @@
  * no React: the server step (step.ts), the chat sheet (GrizzChat.tsx) and the
  * tests all read these.
  *
- * Phase 1 is READ-ONLY: Grizz may look things up (the agent API's read tools,
- * run through the same `runTool` as outside assistants) and link into the
- * app. He cannot change anything; a tool outside GRIZZ_READ_TOOLS is refused
- * on the server even if the model asks for it.
+ * Grizz may LOOK THINGS UP (the agent API's read tools, run through the same
+ * `runTool` as outside assistants) and link into the app. Since phase 2 he may
+ * also PROPOSE an action (GRIZZ_ACT_TOOLS): the server never runs one when the
+ * model asks. It comes back as a pending action, the chat shows a confirm
+ * card, and it runs only after the person taps Confirm. A tool in neither
+ * list is refused on the server whatever the model says.
  */
 import type { AgentScope } from "../agent/scopes";
 import type { NavIntent } from "../nav-intent";
@@ -36,22 +38,56 @@ export const GRIZZ_READ_TOOLS = [
 const READ_SET = new Set<string>(GRIZZ_READ_TOOLS);
 export const isGrizzTool = (name: unknown): boolean => typeof name === "string" && READ_SET.has(name);
 
-/** What each role may read through Grizz. Owners and managers see the whole
- *  business (as they do in the app); crew get nothing yet. */
+/** The actions Grizz may PROPOSE. Each one waits for a tap on its confirm
+ *  card. None contacts a customer, takes a payment or deletes anything. */
+export const GRIZZ_ACT_TOOLS = ["schedule_job", "update_job", "draft_quote"] as const;
+const ACT_SET = new Set<string>(GRIZZ_ACT_TOOLS);
+export const isGrizzAction = (name: unknown): boolean => typeof name === "string" && ACT_SET.has(name);
+
+/** What each role may do through Grizz. Owners and managers see the whole
+ *  business (as they do in the app) and may confirm actions; crew get nothing
+ *  yet. */
 export function grizzScopes(role: string | null | undefined): AgentScope[] {
   return role === "owner" || role === "manager"
-    ? ["customers:read", "jobs:read", "billing:read", "schedule:read"]
+    ? ["customers:read", "jobs:read", "billing:read", "schedule:read", "schedule:write", "jobs:write", "quotes:draft"]
     : [];
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * An action Grizz must not even propose, with what to tell the person instead
+ * (null = fine to put on a card). Marking a job complete stays on the job
+ * itself: that screen closes the work order and offers the review request.
+ */
+export function actionBlocked(name: string, input: unknown): string | null {
+  if (!isGrizzAction(name)) return "That isn't something you can do from here. Tell them where in the app it is done.";
+  const a = isObj(input) ? input : {};
+  if (typeof a.job_id !== "string" || !UUID.test(a.job_id.trim())) return "That needs a real job id. Look the job up first.";
+  if (name === "update_job" && a.status === "complete") return "Marking a job complete is done on the job itself in Creed. Give them a link to the job instead.";
+  return null;
+}
+
+/** How an action's answer starts when it never ran: the person tapped Cancel
+ *  (DECLINED), or it was refused before it became a card (BLOCKED). */
+export const DECLINED = '{"declined":true';
+export const BLOCKED = '{"blocked":true';
+export function declinedBlock(toolUseId: string): ToolResultBlock {
+  return { type: "tool_result", tool_use_id: toolUseId, content: `${DECLINED},"note":"They tapped Cancel, so nothing was changed. Don't propose it again unless they ask; ask what they'd like instead."}`, is_error: true };
+}
+export function blockedBlock(toolUseId: string, why: string): ToolResultBlock {
+  return { type: "tool_result", tool_use_id: toolUseId, content: `${BLOCKED},"error":${JSON.stringify(why)}}`, is_error: true };
 }
 
 export interface ToolDefLike { name: string; scope: AgentScope; description: string; inputSchema: Record<string, unknown> }
 export interface ClaudeTool { name: string; description: string; input_schema: Record<string, unknown> }
 
-/** The agent tools Grizz offers the model: read tools this role's scopes
- *  cover, in the list's own (stable) order so the prompt cache holds. */
+/** The agent tools Grizz offers the model: the lookups and actions this
+ *  role's scopes cover, in the list's own (stable) order so the prompt cache
+ *  holds. */
 export function grizzTools(defs: ToolDefLike[], scopes: AgentScope[]): ClaudeTool[] {
   return defs
-    .filter((d) => READ_SET.has(d.name) && scopes.includes(d.scope))
+    .filter((d) => (READ_SET.has(d.name) || ACT_SET.has(d.name)) && scopes.includes(d.scope))
     .map((d) => ({ name: d.name, description: d.description, input_schema: d.inputSchema }));
 }
 
@@ -65,8 +101,6 @@ export type ChatMessage =
   | { role: "assistant"; content: Block[] };
 
 export type CleanResult = { ok: true; messages: ChatMessage[] } | { ok: false; error: "bad_request" | "too_long" };
-
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /**
  * Check the transcript the phone sent before it goes to the model. User turns
@@ -133,15 +167,37 @@ export const toolUses = (content: Block[]): { id: string; name: string; input: u
 export const replyText = (content: Block[]): string =>
   content.filter((b) => b.type === "text" && typeof b.text === "string").map((b) => (b.text as string).trim()).filter(Boolean).join("\n\n");
 
+/** An action waiting for its confirm card. `job` is what the SERVER read for
+ *  that job id, so the card never shows the model's own wording for who and
+ *  where. */
+export interface JobLabel { customer: string; address: string; status: string }
+export interface PendingAction { id: string; name: string; input: Record<string, unknown>; job: JobLabel | null }
+export type ActionState = "pending" | "done" | "declined" | "failed";
+
+/** The days a schedule_job input covers (same reading as the tool's own). */
+export function actionDates(input: Record<string, unknown>): string[] {
+  const ymd = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (Array.isArray(input.dates) && input.dates.length) return input.dates.filter(ymd).slice(0, 14);
+  if (!ymd(input.start_date)) return [];
+  const n = Math.min(14, Math.max(1, Math.floor(Number(input.days) || 1)));
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(`${input.start_date}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + i);
+    return d.toISOString().slice(0, 10);
+  });
+}
+
 /** What the chat shows, derived from the transcript (the one source). */
 export type DisplayItem =
   | { kind: "user"; text: string }
   | { kind: "grizz"; text: string }
-  | { kind: "step"; tools: string[] };
+  | { kind: "step"; tools: string[] }
+  | { kind: "action"; id: string; name: string; input: Record<string, unknown>; state: ActionState };
 
 export function displayItems(messages: ChatMessage[]): DisplayItem[] {
   const out: DisplayItem[] = [];
-  for (const m of messages) {
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
     if (m.role === "user") {
       if (typeof m.content === "string") out.push({ kind: "user", text: m.content });
       else {
@@ -152,8 +208,20 @@ export function displayItems(messages: ChatMessage[]): DisplayItem[] {
     }
     const text = replyText(m.content);
     if (text) out.push({ kind: "grizz", text });
-    const tools = toolUses(m.content).map((u) => u.name);
+    const uses = toolUses(m.content);
+    const tools = uses.filter((u) => !isGrizzAction(u.name)).map((u) => u.name);
     if (tools.length) out.push({ kind: "step", tools });
+    // An action's state is read from the answer that follows it (none yet =
+    // its card is waiting). One refused before it became a card isn't shown.
+    const next = messages[i + 1];
+    const results = next && next.role === "user" && Array.isArray(next.content) ? next.content.filter((b): b is ToolResultBlock => b.type === "tool_result") : [];
+    for (const u of uses.filter((x) => isGrizzAction(x.name))) {
+      const r = results.find((x) => x.tool_use_id === u.id);
+      if (r?.content.startsWith(BLOCKED)) continue;
+      if (!r && actionBlocked(u.name, u.input)) continue;
+      const state: ActionState = !r ? "pending" : r.content.startsWith(DECLINED) ? "declined" : r.is_error ? "failed" : "done";
+      out.push({ kind: "action", id: u.id, name: u.name, input: isObj(u.input) ? u.input : {}, state });
+    }
   }
   return out;
 }
@@ -226,9 +294,15 @@ export function systemPrompt(f: PromptFacts): string {
 
 Today is ${f.weekday}, ${f.today} (${f.tz}). Dates the tools return are in that time zone.
 
-What you can do: look things up in this business's own records with your tools (schedule, jobs, customers, quotes, invoices, open appointment times). Start with business_summary for broad questions like "how are we doing" or "what needs me today". Run the lookups you need without asking first, and run independent lookups together.
+What you can look up: this business's own records (schedule, jobs, customers, quotes, invoices, open appointment times). Start with business_summary for broad questions like "how are we doing" or "what needs me today". Run the lookups you need without asking first, and run independent lookups together.
 
-What you cannot do yet: change anything. You cannot schedule, edit, send, message customers, take payments or delete. When asked to do one of those, say plainly that you can't do it from here yet, then point to the place in the app where it is done, with a link when you have one.
+What you can do, each only after they approve it: put a job on the calendar or move a visit (schedule_job), add a note to a job or set its status to accepted, scheduled or active (update_job), and have Creed draft a quote for a lead (draft_quote; a draft they review, never sent). When they ask for one of these, call the tool. The app then shows them a card with exactly what will happen and Confirm / Cancel buttons, and nothing changes until they tap Confirm. So do not ask "shall I?" in words first, and never say something is done until the tool result says so.
+- Before you call an action, look up what it needs: the right job (if two could match, ask which), a free time (get_open_slots or list_schedule) and crew names exactly as the records spell them.
+- One action per request unless they clearly asked for several.
+- After the result: one short line on what was done, with a link to the job. If the result says they declined, don't try again; ask what they'd like changed. If it failed, say why in plain words.
+- draft_quote may come back with questions instead of a draft. Ask them those questions in plain words, then call it again with their answers.
+
+What you cannot do: message or call customers, send quotes or invoices, take or record payments, delete or archive anything, add new customers or jobs, or mark a job complete (that is done on the job itself). When asked, say plainly that you can't do it from here, then point to the place in the app where it is done, with a link when you have one.
 
 How to answer:
 - Lead with the answer. Keep it short enough to read at a glance on a phone: a sentence or two, or a short list. No headers and no tables.

@@ -5,24 +5,46 @@
  * runs the step loop against /api/grizz: post the transcript, add the model's
  * turn, add the lookup results it returned, post again until done.
  *
- * The transcript only ever GROWS inside a question. A question that fails
- * partway is rolled back whole (the model's turns can't be left half-paired),
- * and its text is handed back so the box can offer it again.
+ * When a step comes back with PENDING actions the loop stops: the transcript
+ * ends on Grizz's turn and the chat shows a confirm card per action. Once
+ * every card is answered, `decide` posts the approved ids (`act: true`, no AI
+ * call), adds the results and carries on. Typing a new message instead
+ * cancels the waiting cards and sends the message with them.
+ *
+ * A question that fails before anything was changed is rolled back whole and
+ * its text handed back. After a confirmed action the transcript is KEPT (the
+ * change really happened) and "Try again" continues from there.
  */
 import { create } from "zustand";
 import { apiFetch } from "../api";
-import { MAX_STEPS, MAX_USER_CHARS, type Block, type ChatMessage, type ToolResultBlock } from "./turn";
+import { useStore } from "../store";
+import {
+  MAX_STEPS, MAX_USER_CHARS, declinedBlock,
+  type Block, type ChatMessage, type JobLabel, type PendingAction, type TextBlock, type ToolResultBlock,
+} from "./turn";
 
-export type GrizzError = "offline" | "signin" | "no_access" | "busy" | "daily_limit" | "ai_down" | "refusal" | "cut_off" | "too_long";
+export type GrizzError = "offline" | "signin" | "no_access" | "busy" | "daily_limit" | "ai_down" | "refusal" | "cut_off" | "too_long" | "act_unknown";
 const KNOWN: GrizzError[] = ["no_access", "busy", "daily_limit", "ai_down", "refusal", "cut_off", "too_long"];
 
 interface GrizzState {
   messages: ChatMessage[];
   busy: boolean;
+  /** Running confirmed actions right now (the cards show "Working…"). */
+  acting: boolean;
   error: GrizzError | null;
   /** The question that failed, so the box can put it back. */
   failedText: string;
+  /** The error came after a kept change: "Try again" continues, it doesn't re-ask. */
+  canResume: boolean;
+  /** Actions waiting on their cards, the lookups that came with them, and the answers so far. */
+  pending: PendingAction[];
+  held: ToolResultBlock[];
+  choices: Record<string, boolean>;
+  /** Who / where for every action card shown in this chat, by tool-call id. */
+  labels: Record<string, JobLabel>;
   send: (text: string, lang: string) => Promise<void>;
+  decide: (id: string, yes: boolean, lang: string) => Promise<void>;
+  resume: (lang: string) => Promise<void>;
   reset: () => void;
 }
 
@@ -38,20 +60,12 @@ function errorFrom(status: number, code: unknown): GrizzError {
   return "ai_down";
 }
 
-export const useGrizz = create<GrizzState>((set, get) => ({
-  messages: [],
-  busy: false,
-  error: null,
-  failedText: "",
-  reset: () => { gen++; set({ messages: [], busy: false, error: null, failedText: "" }); },
-  send: async (raw, lang) => {
-    const text = raw.trim().slice(0, MAX_USER_CHARS);
-    if (!text || get().busy) return;
-    const mine = gen;
-    const base = get().messages;
-    let msgs: ChatMessage[] = [...base, { role: "user", content: text }];
-    set({ messages: msgs, busy: true, error: null, failedText: "" });
-    const fail = (error: GrizzError) => { if (mine === gen) set({ messages: base, busy: false, error, failedText: text }); };
+const EMPTY = { messages: [] as ChatMessage[], busy: false, acting: false, error: null, failedText: "", canResume: false, pending: [] as PendingAction[], held: [] as ToolResultBlock[], choices: {}, labels: {} };
+
+export const useGrizz = create<GrizzState>((set, get) => {
+  /** The step loop from a transcript that ends on the user. */
+  const run = async (start: ChatMessage[], lang: string, mine: number, fail: (e: GrizzError) => void) => {
+    let msgs = start;
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
         const res = await apiFetch("/api/grizz", {
@@ -59,19 +73,110 @@ export const useGrizz = create<GrizzState>((set, get) => ({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ messages: msgs, lang }),
         });
-        const j = (await res.json().catch(() => ({}))) as { assistant?: Block[]; toolResults?: ToolResultBlock[]; done?: boolean; error?: unknown };
+        const j = (await res.json().catch(() => ({}))) as { assistant?: Block[]; toolResults?: ToolResultBlock[]; pending?: PendingAction[]; done?: boolean; error?: unknown };
         if (mine !== gen) return;
         if (!res.ok || j.error || !Array.isArray(j.assistant)) return fail(errorFrom(res.status, j.error));
         msgs = [...msgs, { role: "assistant", content: j.assistant }];
         if (j.done) { set({ messages: msgs, busy: false }); return; }
-        if (!Array.isArray(j.toolResults) || !j.toolResults.length) return fail("cut_off");
-        msgs = [...msgs, { role: "user", content: j.toolResults }];
+        const results = Array.isArray(j.toolResults) ? j.toolResults : [];
+        const pending = Array.isArray(j.pending) ? j.pending : [];
+        if (pending.length) {
+          // Stop and wait for the cards. The transcript ends on Grizz's turn.
+          const labels = { ...get().labels };
+          for (const p of pending) if (p.job) labels[p.id] = p.job;
+          set({ messages: msgs, busy: false, pending, held: results, choices: {}, labels });
+          return;
+        }
+        if (!results.length) return fail("cut_off");
+        msgs = [...msgs, { role: "user", content: results }];
         set({ messages: msgs });
       }
       // Still looking things up after MAX_STEPS rounds: stop rather than spin.
       fail("cut_off");
     } catch {
-      fail("offline");
+      if (mine === gen) fail("offline");
     }
-  },
-}));
+  };
+
+  return {
+    ...EMPTY,
+    reset: () => { gen++; set({ ...EMPTY }); },
+
+    send: async (raw, lang) => {
+      const text = raw.trim().slice(0, MAX_USER_CHARS);
+      const before = get();
+      if (!text || before.busy) return;
+      const mine = gen;
+      const last = before.messages[before.messages.length - 1];
+      let msgs: ChatMessage[];
+      if (before.pending.length) {
+        // Typed instead of tapping: the waiting actions are cancelled and the
+        // message rides along with their answers.
+        msgs = [...before.messages, { role: "user", content: [...before.held, ...before.pending.map((p) => declinedBlock(p.id)), { type: "text", text }] }];
+      } else if (last && last.role === "user" && Array.isArray(last.content)) {
+        // After a kept change whose follow-up failed: add to that same turn.
+        const more: (TextBlock | ToolResultBlock)[] = [...last.content, { type: "text", text }];
+        msgs = [...before.messages.slice(0, -1), { role: "user", content: more }];
+      } else {
+        msgs = [...before.messages, { role: "user", content: text }];
+      }
+      set({ messages: msgs, busy: true, error: null, failedText: "", canResume: false, pending: [], held: [], choices: {} });
+      await run(msgs, lang, mine, (error) => {
+        if (mine !== gen) return;
+        set({ messages: before.messages, pending: before.pending, held: before.held, choices: {}, busy: false, error, failedText: text, canResume: before.canResume });
+      });
+    },
+
+    decide: async (id, yes, lang) => {
+      const s = get();
+      if (s.busy || !s.pending.some((p) => p.id === id)) return;
+      const choices = { ...s.choices, [id]: yes };
+      if (s.pending.some((p) => choices[p.id] === undefined)) { set({ choices }); return; }
+      const mine = gen;
+      const approved = s.pending.filter((p) => choices[p.id]).map((p) => p.id);
+      set({ choices, busy: true, acting: approved.length > 0, error: null, failedText: "" });
+      let acted: ToolResultBlock[];
+      if (!approved.length) {
+        acted = s.pending.map((p) => declinedBlock(p.id));
+      } else {
+        try {
+          const res = await apiFetch("/api/grizz", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ act: true, messages: s.messages, approved }),
+          });
+          const j = (await res.json().catch(() => ({}))) as { toolResults?: ToolResultBlock[]; error?: unknown };
+          if (mine !== gen) return;
+          if (!res.ok || !Array.isArray(j.toolResults) || !j.toolResults.length) {
+            // Refused before anything ran (signed out, too fast): safe to tap again.
+            set({ busy: false, acting: false, choices: {}, error: res.status >= 500 ? "act_unknown" : errorFrom(res.status, j.error) });
+            return;
+          }
+          // One answer per waiting card, no more: an action refused before it
+          // became a card was already answered with the lookups (held).
+          const got = new Map(j.toolResults.map((r) => [r.tool_use_id, r]));
+          acted = s.pending.map((p) => got.get(p.id) || { type: "tool_result" as const, tool_use_id: p.id, content: JSON.stringify({ error: "No answer came back for this one. Tell them to check the job." }), is_error: true });
+        } catch {
+          // The request may or may not have landed: say so, keep the cards.
+          if (mine === gen) set({ busy: false, acting: false, choices: {}, error: "act_unknown" });
+          return;
+        }
+        // Show the change in the rest of the app without waiting for the poll.
+        void useStore.getState().loadAll().catch(() => {});
+      }
+      const msgs: ChatMessage[] = [...s.messages, { role: "user", content: [...s.held, ...acted] }];
+      set({ messages: msgs, pending: [], held: [], choices: {}, acting: false });
+      // From here the transcript is kept whatever happens: the change is real.
+      await run(msgs, lang, mine, (error) => { if (mine === gen) set({ busy: false, error, failedText: "", canResume: true }); });
+    },
+
+    resume: async (lang) => {
+      const s = get();
+      const last = s.messages[s.messages.length - 1];
+      if (s.busy || !last || last.role !== "user") return;
+      const mine = gen;
+      set({ busy: true, error: null, failedText: "" });
+      await run(s.messages, lang, mine, (error) => { if (mine === gen) set({ busy: false, error, failedText: "", canResume: true }); });
+    },
+  };
+});
