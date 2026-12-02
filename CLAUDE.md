@@ -437,7 +437,9 @@ When you ship a feature or add a migration, add the entry THERE, not here.
   `GrizzHost`, opened with `useGrizzUi().openChat`; optional read-aloud) is a
   chat for owner / manager: looks things up (incl. who's on the clock, profit,
   payroll due), and can schedule a job, move a visit, add a lead, add a note /
-  set a status or draft a quote, each ONLY after a tap on its confirm card
+  set a status, draft a quote, or plan a whole week with the route planner
+  (`plan_week`: built and written on the phone like Dispatch's Apply plan,
+  through `lib/dispatch-apply.ts`), each ONLY after a tap on its confirm card
   (never run on the model's say-so; never marks complete, contacts a customer,
   takes money, pays crew or deletes). Grizz-only tools live in
   `lib/grizz/own.ts` + `tools.ts`. See shipped-systems.md. No migration. Not

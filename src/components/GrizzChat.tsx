@@ -6,6 +6,7 @@ import { t, getLang } from "@/lib/i18n";
 import { goWithIntent } from "@/lib/nav-intent";
 import { useGrizz } from "@/lib/grizz/client";
 import { useGrizzUi } from "@/lib/grizz/ui";
+import type { WeekGrid } from "@/lib/grizz/week";
 import { canSpeak, primeVoice, setVoiceOn, speak, stopSpeaking, turnText, voiceOn } from "@/lib/grizz/speak";
 import { MAX_USER_CHARS, actionDates, displayItems, parseReply, type ActionState, type JobLabel } from "@/lib/grizz/turn";
 import { Icon } from "./Icon";
@@ -50,6 +51,8 @@ interface CardProps {
   input: Record<string, unknown>;
   state: ActionState;
   job?: JobLabel;
+  /** plan_week: the plan this phone built (what Confirm will write). */
+  week?: WeekGrid;
   /** The job to open once it is done (a new lead's comes from the result). */
   jobId?: string;
   /** This card's answer so far, when several cards are waiting. */
@@ -65,7 +68,55 @@ interface CardProps {
  * and where come from the server's own read of the job; the rest is exactly
  * what will be sent if they tap Confirm.
  */
-function ActionCard({ name, input, state, job, jobId, choice, working, locked, onDecide, onOpen }: CardProps) {
+/** The week a plan covers, stop by stop: day → tech → stops in route order. */
+function WeekRows({ week }: { week: WeekGrid }) {
+  const counts = [
+    week.newJobs ? `${t("disp.bookNew")} ${week.newJobs} ${t("disp.newJobs")}` : "",
+    week.moved ? `${t("disp.move")} ${week.moved} ${t("disp.bookedVisits")}` : "",
+    week.retimed ? `${t("disp.setTimes")} ${week.retimed} ${t("disp.bookedVisits")}` : "",
+  ].filter(Boolean).join(" · ");
+  const list = (title: string, rows: string[]) => rows.length > 0 && (
+    <div style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.45 }}>
+      <b>{title}</b>
+      {rows.map((r, i) => <div key={i} className="dim" style={{ overflowWrap: "anywhere" }}>{r}</div>)}
+    </div>
+  );
+  return (
+    <div>
+      <div style={{ fontSize: 15.5, fontWeight: 600, lineHeight: 1.4, marginTop: 2 }}>{counts}</div>
+      <div className="dim" style={{ fontSize: 14, lineHeight: 1.4, marginTop: 2 }}>{week.crew.join(", ")} · {week.hours}{week.miles ? ` · ${week.miles} ${t("grizzChat.act.weekMi")}` : ""}</div>
+      {week.days.map((d) => (
+        <div key={d.day} style={{ marginTop: 12 }}>
+          <div style={{ fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 16, letterSpacing: ".04em", textTransform: "uppercase", borderBottom: "1px solid var(--color-border-dark)", paddingBottom: 3 }}>{niceDates([d.day])}</div>
+          {d.techs.map((tech, i) => (
+            <div key={i} style={{ marginTop: 7 }}>
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: GOLD }}>{tech.name}{tech.miles ? <span className="dim" style={{ fontWeight: 400 }}> · {tech.miles} {t("grizzChat.act.weekMi")}</span> : null}</div>
+              {tech.stops.map((s, k) => (
+                <div key={k} style={{ display: "flex", gap: 8, fontSize: 15, lineHeight: 1.4, marginTop: 4 }}>
+                  <span style={{ flexShrink: 0, minWidth: 74, fontVariantNumeric: "tabular-nums" }}>{s.time}</span>
+                  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                    {s.address}
+                    {s.isNew && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 700, color: GREEN, border: `1px solid ${GREEN}`, borderRadius: 6, padding: "0 5px", whiteSpace: "nowrap" }}>{t("grizzChat.act.weekNew")}</span>}
+                    {(s.customer || s.with.length > 0 || s.part) && (
+                      <span className="dim" style={{ display: "block", fontSize: 13.5 }}>
+                        {[s.customer, s.part ? `${t("grizzChat.act.weekDay")} ${s.part}` : "", s.with.length ? `${t("grizzChat.act.weekWith")} ${s.with.join(", ")}` : ""].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+      {list(t("grizzChat.act.weekNoFit"), week.unplaced.map((u) => `${u.label} (${t("disp.why_" + u.reason)})`))}
+      {list(t("grizzChat.act.weekNoMap"), week.noLocation)}
+      {list(t("grizzChat.act.weekShort"), week.shortCrew.map((s) => `${s.label}: ${s.got}/${s.wanted}`))}
+    </div>
+  );
+}
+
+function ActionCard({ name, input, state, job, week, jobId, choice, working, locked, onDecide, onOpen }: CardProps) {
   const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
   const rows: [string, string][] = [];
   let title = t("grizzChat.act.update");
@@ -96,6 +147,8 @@ function ActionCard({ name, input, state, job, jobId, choice, working, locked, o
     if (str(input.email)) rows.push([t("grizzChat.act.email"), str(input.email, 200)]);
     if (where) rows.push([t("grizzChat.act.address"), where]);
     rows.push([t("grizzChat.act.needs"), str(input.description, 600)]);
+  } else if (name === "plan_week") {
+    title = t("grizzChat.act.week"); icon = "schedule";
   } else if (name === "draft_quote") {
     title = t("grizzChat.act.draft"); icon = "quote";
     const answers = Array.isArray(input.answers) ? input.answers.filter((a) => a && typeof a === "object") as { answer?: unknown; skip?: unknown }[] : [];
@@ -111,7 +164,9 @@ function ActionCard({ name, input, state, job, jobId, choice, working, locked, o
         <Icon name={icon} size={18} color={tone} />
         <b style={{ fontSize: 16, flex: 1 }}>{title}</b>
       </div>
-      <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{name === "add_lead" ? str(input.customer_name, 120) : job?.customer || job?.address || t("grizzChat.act.thisJob")}</div>
+      {name === "plan_week"
+        ? (week ? <><div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{niceDates([week.from])}{week.to !== week.from ? ` – ${niceDates([week.to])}` : ""}</div><WeekRows week={week} /></> : <div className="dim" style={{ fontSize: 15 }}>{t("grizzChat.act.weekGone")}</div>)
+        : <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{name === "add_lead" ? str(input.customer_name, 120) : job?.customer || job?.address || t("grizzChat.act.thisJob")}</div>}
       {job?.customer && job.address && <div className="dim" style={{ fontSize: 14.5, lineHeight: 1.4 }}>{job.address}</div>}
       {rows.map(([k, v], i) => (
         <div key={i} style={{ display: "flex", gap: 8, fontSize: 15.5, lineHeight: 1.45, marginTop: 6 }}>
@@ -121,7 +176,7 @@ function ActionCard({ name, input, state, job, jobId, choice, working, locked, o
       ))}
       {state === "pending" && (
         <>
-          <div className="dim" style={{ fontSize: 13.5, marginTop: 8 }}>{name === "draft_quote" ? t("grizzChat.act.draftNote") : t("grizzChat.act.quiet")}</div>
+          <div className="dim" style={{ fontSize: 13.5, marginTop: 8 }}>{name === "draft_quote" ? t("grizzChat.act.draftNote") : name === "plan_week" ? t("grizzChat.act.weekNote") : t("grizzChat.act.quiet")}</div>
           {working ? (
             <div role="status" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 15.5 }}>
               <GrizzFace size={20} /><span>{choice === false ? t("grizzChat.act.cancelled") : name === "draft_quote" ? t("grizzChat.act.drafting") : t("grizzChat.act.working")}</span>
@@ -157,7 +212,7 @@ function ActionCard({ name, input, state, job, jobId, choice, working, locked, o
  */
 export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
   const darkMode = useStore((s) => s.darkMode);
-  const { messages, busy, acting, error, failedText, canResume, pending, choices, labels, send, decide, resume, reset } = useGrizz();
+  const { messages, busy, acting, error, failedText, canResume, pending, choices, labels, plans, planning, send, decide, resume, reset } = useGrizz();
   const [input, setInput] = useState("");
   const [mic, setMic] = useState<"idle" | "rec" | "busy">("idle");
   const rec = useRef<MediaRecorder | null>(null);
@@ -314,7 +369,7 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
               const waiting = it.state === "pending" && pending.some((p) => p.id === it.id);
               return (
                 <ActionCard
-                  key={i} name={it.name} input={it.input} job={labels[it.id]} jobId={it.jobId}
+                  key={i} name={it.name} input={it.input} job={labels[it.id]} week={plans[it.id]?.grid} jobId={it.jobId}
                   // A card with nothing waiting behind it (the chat moved on) can't be answered.
                   state={it.state === "pending" && !waiting ? "declined" : it.state}
                   choice={choices[it.id]} working={waiting && acting} locked={busy}
@@ -348,7 +403,7 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
 
           {busy && !acting && (
             <div role="status" style={{ ...bubble(false), display: "flex", alignItems: "center", gap: 8 }}>
-              <GrizzFace size={20} /><span className="dim">{t("grizzChat.thinking")}</span>
+              <GrizzFace size={20} /><span className="dim">{planning ? `${t("grizzChat.planning")}${planning.of > 1 ? ` ${t("grizzChat.locating")} ${planning.done}/${planning.of}` : ""}` : t("grizzChat.thinking")}</span>
             </div>
           )}
 

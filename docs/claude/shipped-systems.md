@@ -94,6 +94,32 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   on the clock, six short lines, no actions). Tests: `grizz-speak.test.ts`.
   No migration. Not built: a brief that arrives by itself each morning (push),
   a hands-free talk mode, Grizz for crew.
+  **Plan the week from the chat (2026-12-02)**: action `plan_week` ("plan next
+  week", "schedule everything that's waiting", "best routes") runs the
+  Dispatch Assistant's route planner. It is the one PHONE action
+  (`turn.ts isPhoneAction`): the model sends only the choices (week, days,
+  crew, hours, include_quotes, replan_booked, leave_out_job_ids); the server
+  checks their shape (`week.ts weekInputError` via `actionBlocked`) and returns
+  it as pending, and never runs it (`tools.ts planWeekHere` refuses). The
+  phone then builds the plan in `lib/grizz/week-client.ts buildWeek`, exactly
+  as the Dispatch screen does: same store data, same engine (`collectWeek` →
+  `toPlanInput` → `planWeek` → `planWrites`), same address locations kept on
+  the phone, and the Dispatch screen's saved settings as defaults (`c_disp_opts`:
+  who's off, hours; weekdays still ahead, next week when none are left). The
+  chat shows "Planning the week… Finding addresses 3/12", then ONE card with
+  the whole week (`planGrid`: day → tech → stops with time, customer, NEW,
+  "with <name>", plus what couldn't fit / wasn't found on the map). A plan
+  with nothing to write, or an unknown crew name, never becomes a card: it is
+  answered at once (a BLOCKED result) so Grizz says why. Confirm →
+  `applyWeek`: `planStillFits` first (a waiting job booked meanwhile, or a
+  touched visit moved / re-noted → nothing is written, "make the plan
+  again"), then `lib/dispatch-apply.ts applyPlanWrites`, now the ONE write
+  path shared with the Dispatch screen's Apply plan (schedule rows, job →
+  scheduled, crew alerts as one batch). No server act call is made for it.
+  Tests: `grizz-week.test.ts`. No migration. Limits: the plan lives in the
+  phone's memory, so its card can't be confirmed after the app is reloaded;
+  no route map on the card (the Dispatch tab has it); customers are not told
+  (the usual reminder texts still go out on their own schedule).
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work

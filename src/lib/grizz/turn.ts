@@ -12,6 +12,7 @@
  */
 import type { AgentScope } from "../agent/scopes";
 import type { NavIntent } from "../nav-intent";
+import { WEEK_TOOL, weekInputError } from "./week";
 
 export const GRIZZ_MODEL = "claude-sonnet-5-5";
 /** Thinking counts toward this, so it is well above a chat-sized answer. */
@@ -42,9 +43,13 @@ export const isGrizzTool = (name: unknown): boolean => typeof name === "string" 
 
 /** The actions Grizz may PROPOSE. Each one waits for a tap on its confirm
  *  card. None contacts a customer, takes a payment or deletes anything. */
-export const GRIZZ_ACT_TOOLS = ["schedule_job", "update_job", "draft_quote", "move_visit", "add_lead"] as const;
-/** Every action is about one existing job, except adding a new lead. */
-export const actionNeedsJob = (name: string): boolean => name !== "add_lead";
+export const GRIZZ_ACT_TOOLS = ["schedule_job", "update_job", "draft_quote", "move_visit", "add_lead", "plan_week"] as const;
+/** Every action is about one existing job, except adding a new lead and
+ *  planning the week. */
+export const actionNeedsJob = (name: string): boolean => name !== "add_lead" && name !== WEEK_TOOL;
+/** An action the PHONE carries out after Confirm (the server never runs it):
+ *  the week plan, built and written like the Dispatch screen's own. */
+export const isPhoneAction = (name: unknown): boolean => name === WEEK_TOOL;
 const ACT_SET = new Set<string>(GRIZZ_ACT_TOOLS);
 export const isGrizzAction = (name: unknown): boolean => typeof name === "string" && ACT_SET.has(name);
 
@@ -69,6 +74,7 @@ export function actionBlocked(name: string, input: unknown): string | null {
   const a = isObj(input) ? input : {};
   if (actionNeedsJob(name) && (typeof a.job_id !== "string" || !UUID.test(a.job_id.trim()))) return "That needs a real job id. Look the job up first.";
   if (name === "add_lead" && (typeof a.customer_name !== "string" || !a.customer_name.trim() || typeof a.description !== "string" || !a.description.trim())) return "A new lead needs the customer's name and what they need done. Ask for what is missing.";
+  if (name === WEEK_TOOL) return weekInputError(a);
   if (name === "update_job" && a.status === "complete") return "Marking a job complete is done on the job itself in Creed. Give them a link to the job instead.";
   return null;
 }
@@ -315,6 +321,7 @@ What you can look up: this business's own records (schedule, jobs, customers, qu
 What you can do, each only after they approve it: put a job on the calendar, or change the time or crew of a visit on its day (schedule_job); move a visit to a different day (move_visit); add a note to a job or set its status to accepted, scheduled or active (update_job); add a new lead they tell you about, like a call they just took (add_lead); and have Creed draft a quote for a lead (draft_quote; a draft they review, never sent). When they ask for one of these, call the tool. The app then shows them a card with exactly what will happen and Confirm / Cancel buttons, and nothing changes until they tap Confirm. So do not ask "shall I?" in words first, and never say something is done until the tool result says so.
 - Before you call an action, look up what it needs: the right job (if two could match, ask which), a free time (get_open_slots or list_schedule) and crew names exactly as the records spell them.
 - One action per request unless they clearly asked for several.
+- To schedule many jobs at once, plan a week or get the best routes, call plan_week right away with only what they asked to change (no lookups first). Its card shows the whole week; don't describe a plan you haven't seen. If it comes back saying there is nothing to plan or a name is unknown, tell them that plainly. After it is confirmed, say in a line or two what was booked, name anything that could not be fitted, and link to the schedule.
 - For add_lead use only what they told you. Never make up a phone, email or address; ask for the customer's name or what they need if either is missing.
 - After the result: one short line on what was done, with a link to the job. If the result says they declined, don't try again; ask what they'd like changed. If it failed, say why in plain words.
 - draft_quote may come back with questions instead of a draft. Ask them those questions in plain words, then call it again with their answers.

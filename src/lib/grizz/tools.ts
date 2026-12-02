@@ -183,7 +183,13 @@ const addLead: Handler = async (ctx, a) => {
   return ok({ job_id: job.id, customer_id: customerId, used_existing_customer: matched, status: "lead" }, `lead for ${l.name}`, job.id as string);
 };
 
+// The week plan is built and written on the phone (lib/grizz/week-client.ts),
+// from the same data and saved address locations as the Dispatch screen. It
+// is never run here, whatever a request says.
+const planWeekHere: Handler = async () => fail(400, "The week plan is made and saved on the phone, not here. Nothing was booked.");
+
 const OWN: Record<string, Handler> = {
+  plan_week: planWeekHere,
   whos_on_clock: whosOnClock,
   profit_summary: profitSummary,
   payroll_due: payrollDue,

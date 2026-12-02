@@ -19,9 +19,10 @@ import { create } from "zustand";
 import { apiFetch } from "../api";
 import { useStore } from "../store";
 import {
-  MAX_STEPS, MAX_USER_CHARS, declinedBlock,
+  MAX_STEPS, MAX_USER_CHARS, blockedBlock, declinedBlock, isPhoneAction,
   type Block, type ChatMessage, type JobLabel, type PendingAction, type TextBlock, type ToolResultBlock,
 } from "./turn";
+import { applyWeek, buildWeek, type BuiltWeek } from "./week-client";
 
 export type GrizzError = "offline" | "signin" | "no_access" | "busy" | "daily_limit" | "ai_down" | "refusal" | "cut_off" | "too_long" | "act_unknown";
 const KNOWN: GrizzError[] = ["no_access", "busy", "daily_limit", "ai_down", "refusal", "cut_off", "too_long"];
@@ -42,6 +43,10 @@ interface GrizzState {
   choices: Record<string, boolean>;
   /** Who / where for every action card shown in this chat, by tool-call id. */
   labels: Record<string, JobLabel>;
+  /** Week plans built on this phone, by tool-call id (their cards draw them). */
+  plans: Record<string, BuiltWeek>;
+  /** Building a week plan right now: how far the address lookups are. */
+  planning: { done: number; of: number } | null;
   send: (text: string, lang: string) => Promise<void>;
   decide: (id: string, yes: boolean, lang: string) => Promise<void>;
   resume: (lang: string) => Promise<void>;
@@ -60,7 +65,7 @@ function errorFrom(status: number, code: unknown): GrizzError {
   return "ai_down";
 }
 
-const EMPTY = { messages: [] as ChatMessage[], busy: false, acting: false, error: null, failedText: "", canResume: false, pending: [] as PendingAction[], held: [] as ToolResultBlock[], choices: {}, labels: {} };
+const EMPTY = { messages: [] as ChatMessage[], busy: false, acting: false, error: null, failedText: "", canResume: false, pending: [] as PendingAction[], held: [] as ToolResultBlock[], choices: {}, labels: {}, plans: {} as Record<string, BuiltWeek>, planning: null as { done: number; of: number } | null };
 
 export const useGrizz = create<GrizzState>((set, get) => {
   /** The step loop from a transcript that ends on the user. */
@@ -78,8 +83,23 @@ export const useGrizz = create<GrizzState>((set, get) => {
         if (!res.ok || j.error || !Array.isArray(j.assistant)) return fail(errorFrom(res.status, j.error));
         msgs = [...msgs, { role: "assistant", content: j.assistant }];
         if (j.done) { set({ messages: msgs, busy: false }); return; }
-        const results = Array.isArray(j.toolResults) ? j.toolResults : [];
-        const pending = Array.isArray(j.pending) ? j.pending : [];
+        let results = Array.isArray(j.toolResults) ? j.toolResults : [];
+        let pending = Array.isArray(j.pending) ? j.pending : [];
+        // A week plan is built here, on the phone, before its card can show.
+        // One with nothing to book is answered at once instead of carded.
+        const weeks = pending.filter((p) => isPhoneAction(p.name));
+        if (weeks.length) {
+          set({ messages: msgs });
+          const plans = { ...get().plans };
+          for (const p of weeks) {
+            set({ planning: { done: 0, of: 0 } });
+            const built = await buildWeek(p.input, (done, of) => { if (mine === gen) set({ planning: { done, of } }); });
+            if (mine !== gen) return;
+            if (built.ok) plans[p.id] = built.week;
+            else { results = [...results, blockedBlock(p.id, built.error)]; pending = pending.filter((x) => x.id !== p.id); }
+          }
+          set({ plans, planning: null });
+        }
         if (pending.length) {
           // Stop and wait for the cards. The transcript ends on Grizz's turn.
           const labels = { ...get().labels };
@@ -94,7 +114,7 @@ export const useGrizz = create<GrizzState>((set, get) => {
       // Still looking things up after MAX_STEPS rounds: stop rather than spin.
       fail("cut_off");
     } catch {
-      if (mine === gen) fail("offline");
+      if (mine === gen) { set({ planning: null }); fail("offline"); }
     }
   };
 
@@ -133,8 +153,11 @@ export const useGrizz = create<GrizzState>((set, get) => {
       const choices = { ...s.choices, [id]: yes };
       if (s.pending.some((p) => choices[p.id] === undefined)) { set({ choices }); return; }
       const mine = gen;
-      const approved = s.pending.filter((p) => choices[p.id]).map((p) => p.id);
-      set({ choices, busy: true, acting: approved.length > 0, error: null, failedText: "" });
+      const picked = s.pending.filter((p) => choices[p.id]);
+      // The server runs its own actions; a week plan is written from here.
+      const approved = picked.filter((p) => !isPhoneAction(p.name)).map((p) => p.id);
+      const mineToRun = picked.filter((p) => isPhoneAction(p.name));
+      set({ choices, busy: true, acting: picked.length > 0, error: null, failedText: "" });
       let acted: ToolResultBlock[];
       if (!approved.length) {
         acted = s.pending.map((p) => declinedBlock(p.id));
@@ -161,9 +184,15 @@ export const useGrizz = create<GrizzState>((set, get) => {
           if (mine === gen) set({ busy: false, acting: false, choices: {}, error: "act_unknown" });
           return;
         }
-        // Show the change in the rest of the app without waiting for the poll.
-        void useStore.getState().loadAll().catch(() => {});
       }
+      // Confirmed week plans, written the way the Dispatch screen writes its own.
+      for (const p of mineToRun) {
+        const done = await applyWeek(p.id, s.plans[p.id]);
+        if (mine !== gen) return;
+        acted = acted.map((r) => (r.tool_use_id === p.id ? done : r));
+      }
+      // Show the change in the rest of the app without waiting for the poll.
+      if (picked.length) void useStore.getState().loadAll().catch(() => {});
       const msgs: ChatMessage[] = [...s.messages, { role: "user", content: [...s.held, ...acted] }];
       set({ messages: msgs, pending: [], held: [], choices: {}, acting: false });
       // From here the transcript is kept whatever happens: the change is real.

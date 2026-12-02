@@ -59,6 +59,24 @@ export const GRIZZ_OWN_TOOLS: ToolDefLike[] = [
     },
   },
   {
+    name: "plan_week",
+    scope: "schedule:write",
+    description: "Plan a whole week at once with the route planner: books EVERY approved job still waiting for a day onto the crew's calendars, choosing who goes, which day, what order and what time so driving is shortest, around what is already booked (booked visits keep their promised times and crews; ones with no time or tech get one). Use for \"plan the week\", \"schedule everything that's waiting\", \"give me the best routes\", \"build next week's schedule\". Call it straight away, without looking up slots or jobs first: the phone builds the plan and shows the whole week (each day, each tech, stops in order with times) on one card, and nothing is booked until they confirm. Pass only what they asked to change; everything else uses their Dispatch settings (weekdays still ahead, everyone working, their usual hours). For one job, use schedule_job instead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        week: prop("string", "\"this\", \"next\", or any date in the week (YYYY-MM-DD). Omit for this week (next week when this one has no days left)."),
+        days: prop("array", "Days to plan, from mon tue wed thu fri sat. Omit for Monday to Friday.", { items: { type: "string", enum: ["mon", "tue", "wed", "thu", "fri", "sat"] } }),
+        crew: prop("array", "Who is working, by name. Omit for everyone (approved time off is already respected).", { items: { type: "string" } }),
+        start_time: prop("string", "Day starts, e.g. 08:00. Omit for their usual start."),
+        end_time: prop("string", "Day ends, e.g. 17:00. Omit for their usual end."),
+        include_quotes: prop("boolean", "Also book quoted jobs the customer has not approved yet (default false)."),
+        replan_booked: prop("boolean", "Allow already-booked one-person visits to move to another day or tech to cut driving (default false: booked visits stay on their day)."),
+        leave_out_job_ids: prop("array", "Waiting jobs to leave out of this plan, by job id.", { items: { type: "string" } }),
+      },
+    },
+  },
+  {
     name: "add_lead",
     scope: "jobs:write",
     description: "Add a NEW lead from what the person tells you (a call they just took, someone they met): the customer's name, what they need, and any phone, email or address given. Links to an existing customer with the same phone or email, otherwise adds the customer. Never invent a phone, email or address: leave out what you weren't told. Nothing is sent to the customer. Next step is usually draft_quote.",
