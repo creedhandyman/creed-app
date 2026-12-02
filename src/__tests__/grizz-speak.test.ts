@@ -2,7 +2,7 @@
  * Ask Grizz phase 4 — what is read aloud, the "open the chat from anywhere"
  * state, and the brief's place in the prompt.
  */
-import { MAX_SPOKEN_CHARS, speakable, turnText } from "@/lib/grizz/speak";
+import { GRIZZ_PITCH, GRIZZ_PITCH_MALE, GRIZZ_RATE, MAX_SPOKEN_CHARS, isMaleVoice, pickVoice, speakable, turnText } from "@/lib/grizz/speak";
 import { useGrizzUi } from "@/lib/grizz/ui";
 import { systemPrompt } from "@/lib/grizz/turn";
 
@@ -33,6 +33,30 @@ describe("speakable: what the voice reads", () => {
     expect(turnText([{ type: "text", text: "Moved it." }, { type: "tool_use", id: "a", name: "move_visit", input: {} }, { type: "text", text: "Anything else?" }])).toBe("Moved it.\nAnything else?");
     expect(turnText("plain")).toBe("");
     expect(turnText([{ type: "tool_use", id: "a", name: "x", input: {} }])).toBe("");
+  });
+});
+
+describe("Grizz's voice is a deep man's voice", () => {
+  const v = (name: string, lang: string, voiceURI = name) => ({ name, lang, voiceURI });
+  it("picks a man's voice in the right language, home region first", () => {
+    const voices = [v("Microsoft Zira - English (United States)", "en-US"), v("Google UK English Male", "en-GB"), v("Microsoft David - English (United States)", "en-US"), v("Jorge", "es-ES")];
+    expect(pickVoice(voices, "en")?.name).toMatch(/David/);
+    expect(pickVoice(voices, "es")?.name).toBe("Jorge");
+    expect(pickVoice([v("Google UK English Male", "en-GB"), v("Samantha", "en-US")], "en")?.name).toBe("Google UK English Male");
+  });
+  it("knows Android's unnamed voices by their code, and never takes a woman's", () => {
+    expect(isMaleVoice(v("English United States", "en_US", "en-us-x-iom-local"))).toBe(true);
+    expect(isMaleVoice(v("English United States", "en_US", "en-us-x-sfg-local"))).toBe(false);
+    expect(isMaleVoice(v("Google UK English Female", "en-GB"))).toBe(false);
+    expect(isMaleVoice(v("Samantha", "en-US"))).toBe(false);
+    expect(pickVoice([v("English United States", "en_US", "en-us-x-sfg-local"), v("English United States", "en_US", "en-us-x-iom-local")], "en")?.voiceURI).toBe("en-us-x-iom-local");
+  });
+  it("with no man's voice on the phone, uses the default and pitches it lower", () => {
+    expect(pickVoice([v("Samantha", "en-US"), v("Jorge", "es-ES")], "en")).toBeNull();
+    expect(pickVoice([], "en")).toBeNull();
+    expect(GRIZZ_PITCH).toBeLessThan(GRIZZ_PITCH_MALE);
+    expect(GRIZZ_PITCH_MALE).toBeLessThan(1);
+    expect(GRIZZ_RATE).toBeLessThan(1);
   });
 });
 

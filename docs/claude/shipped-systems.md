@@ -83,7 +83,11 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   the chat header (kept on the phone, `c_grizz_voice`, off by default) reads
   each new answer with the phone's own voice (`lib/grizz/speak.ts`, browser
   speechSynthesis: no AI call, no cost); `speakable` is the rule for what is
-  read (link labels not ids, no markup, at most 700 characters). The brief is
+  read (link labels not ids, no markup, at most 700 characters). The voice is
+  a deep man's (owner, 2026-12-02): `pickVoice` takes a man's voice in the
+  language when the phone has one (by name, or Android's voice code), and the
+  pitch is lowered either way (`GRIZZ_PITCH` 0.55 on the default voice, 0.75 on
+  a man's), slightly slower. The brief is
   NOT a scheduled job or a push: it is the question `grizzChat.briefAsk` sent
   when they tap the button (one normal Grizz question against the daily cap);
   the prompt says what a brief is (business_summary + today's schedule + who's
