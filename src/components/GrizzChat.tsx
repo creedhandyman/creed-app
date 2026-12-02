@@ -5,6 +5,8 @@ import { apiFetch } from "@/lib/api";
 import { t, getLang } from "@/lib/i18n";
 import { goWithIntent } from "@/lib/nav-intent";
 import { useGrizz } from "@/lib/grizz/client";
+import { useGrizzUi } from "@/lib/grizz/ui";
+import { canSpeak, primeVoice, setVoiceOn, speak, stopSpeaking, turnText, voiceOn } from "@/lib/grizz/speak";
 import { MAX_USER_CHARS, actionDates, displayItems, parseReply, type ActionState, type JobLabel } from "@/lib/grizz/turn";
 import { Icon } from "./Icon";
 import Grizz, { GrizzFace } from "./Grizz";
@@ -175,15 +177,41 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
   // Leaving with the mic open: stop it (the recorder's onstop frees the mic).
   useEffect(() => () => { try { rec.current?.state === "recording" && rec.current.stop(); } catch { /* */ } }, []);
 
+  // Read answers aloud (this phone's own voice). Off until they turn it on.
+  const [voice, setVoice] = useState(false);
+  const [hasVoice, setHasVoice] = useState(false);
+  useEffect(() => { setHasVoice(canSpeak()); setVoice(voiceOn()); return () => stopSpeaking(); }, []);
+  // Only answers that arrive while the chat is open are read, each once.
+  const spoken = useRef(messages.length);
+  useEffect(() => {
+    if (busy) return;
+    const fresh = messages.length > spoken.current;
+    spoken.current = messages.length;
+    const last = messages[messages.length - 1];
+    if (!fresh || !voice || !last || last.role !== "assistant") return;
+    speak(turnText(last.content), getLang());
+  }, [busy, messages, voice]);
+
   const ask = (text: string) => {
     if (busy || !text.trim()) return;
     setInput("");
+    stopSpeaking();
+    if (voice) primeVoice();
     void send(text, getLang());
   };
+
+  // Opened with a question (Home's "Today's brief"): send it, unless cards
+  // are waiting (a new message would cancel them).
+  useEffect(() => {
+    const q = useGrizzUi.getState().takeAsk();
+    const s = useGrizz.getState();
+    if (q && !s.busy && !s.pending.length) void s.send(q, getLang());
+  }, []);
 
   const toggleMic = async () => {
     if (mic === "busy") return;
     if (mic === "rec") { try { rec.current?.stop(); } catch { setMic("idle"); } return; }
+    stopSpeaking();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const r = new MediaRecorder(stream);
@@ -239,7 +267,18 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
             {t("more.askGrizz")}
           </h3>
           {items.length > 0 && (
-            <button className="bo" onClick={() => { reset(); setInput(""); }} style={{ fontSize: 14, padding: "6px 11px" }}>{t("grizzChat.newChat")}</button>
+            <button className="bo" onClick={() => { stopSpeaking(); reset(); setInput(""); }} style={{ fontSize: 14, padding: "6px 11px" }}>{t("grizzChat.newChat")}</button>
+          )}
+          {hasVoice && (
+            <button
+              onClick={() => { const on = !voice; setVoice(on); setVoiceOn(on); if (on) primeVoice(); useStore.getState().showToast(t(on ? "grizzChat.voiceOn" : "grizzChat.voiceOff"), "info"); }}
+              aria-pressed={voice}
+              aria-label={t("grizzChat.voice")}
+              title={t("grizzChat.voice")}
+              style={{ background: voice ? `${GOLD}24` : "transparent", border: `1px solid ${voice ? GOLD : "transparent"}`, borderRadius: 10, cursor: "pointer", padding: 6, display: "flex" }}
+            >
+              <Icon name={voice ? "sound" : "soundOff"} size={20} color={voice ? GOLD : "var(--color-dim)"} />
+            </button>
           )}
           <button onClick={onClose} aria-label={t("guide.close")} style={{ background: "transparent", border: "none", cursor: "pointer", padding: 6, display: "flex" }}>
             <Icon name="close" size={22} color="var(--color-dim)" />
@@ -254,6 +293,9 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
               <div style={{ fontSize: 17, lineHeight: 1.5, maxWidth: 360, margin: "0 auto" }}>{t("grizzChat.greet")}</div>
               <div className="dim" style={{ fontSize: 14, marginTop: 6 }}>{t("grizzChat.readOnly")}</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center", marginTop: 16 }}>
+                <button onClick={() => ask(t("grizzChat.briefAsk"))} style={{ background: `${GOLD}24`, border: `1px solid ${GOLD}`, color: darkMode ? GOLD : "#7a5900", borderRadius: 999, padding: "9px 14px", fontSize: 15, fontWeight: 600, cursor: "pointer" }}>
+                  {t("grizzChat.brief")}
+                </button>
                 {[1, 2, 3, 4].map((n) => (
                   <button key={n} onClick={() => ask(t(`grizzChat.chip${n}`))} style={{ background: "transparent", border: `1px solid ${GOLD}66`, color: GOLD, borderRadius: 999, padding: "9px 14px", fontSize: 15, cursor: "pointer" }}>
                     {t(`grizzChat.chip${n}`)}

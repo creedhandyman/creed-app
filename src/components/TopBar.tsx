@@ -2,6 +2,8 @@
 import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { Icon, type IconName } from "./Icon";
+import { GrizzFace } from "./Grizz";
+import { useGrizzUi } from "@/lib/grizz/ui";
 
 /**
  * The ONE screen header: [back] [icon tile] TITLE ……… [right slot].
@@ -12,6 +14,8 @@ import { Icon, type IconName } from "./Icon";
  *  - `onBack` adds the chevron on the left (screens reached from More / a
  *    deep link). Omit it on the bottom-nav tabs.
  *  - `right` holds the screen's own controls (Select, date nav, a status chip…).
+ *  - Ask Grizz sits at the far right on every screen, for the people who have
+ *    the chat (owner / manager: wherever AppShell has mounted GrizzHost).
  */
 export default function TopBar({ title, icon, color = "var(--color-primary)", onBack, backLabel, right }: {
   title: ReactNode;
@@ -21,6 +25,8 @@ export default function TopBar({ title, icon, color = "var(--color-primary)", on
   backLabel?: string;
   right?: ReactNode;
 }) {
+  const grizz = useGrizzUi((s) => s.hosted);
+  const openChat = useGrizzUi((s) => s.openChat);
   return (
     <div className="topbar">
       {onBack && (
@@ -34,7 +40,16 @@ export default function TopBar({ title, icon, color = "var(--color-primary)", on
         </span>
       )}
       <h2 className="topbar-title">{title}</h2>
-      {right && <div className="topbar-right">{right}</div>}
+      {(right || grizz) && (
+        <div className="topbar-right">
+          {right}
+          {grizz && (
+            <button type="button" className="iconbtn" onClick={() => openChat()} aria-label={t("more.askGrizz")} title={t("more.askGrizz")}>
+              <GrizzFace size={24} />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

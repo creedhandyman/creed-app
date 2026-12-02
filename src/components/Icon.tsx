@@ -96,6 +96,8 @@ import {
   Share2,
   ExternalLink,
   MessageSquare,
+  Volume2,
+  VolumeX,
   type LucideIcon,
 } from "lucide-react";
 
@@ -203,6 +205,8 @@ const ICONS: Record<string, LucideIcon> = {
   folder: Folder,
   tip: Lightbulb,
   texts: MessageSquare,
+  sound: Volume2,
+  soundOff: VolumeX,
 };
 
 export type IconName = keyof typeof ICONS | string;

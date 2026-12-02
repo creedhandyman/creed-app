@@ -11,6 +11,8 @@ import BrandFooter from "../BrandFooter";
 import { OwnerDay, TechDay, fill } from "../DayCards";
 import CountUp from "@/components/CountUp";
 import { useBackLayer } from "@/lib/back-layer";
+import { GrizzFace } from "../Grizz";
+import { useGrizzUi } from "@/lib/grizz/ui";
 import { computeQuests, parseQuestConfig } from "@/lib/quests";
 import { goWithIntent } from "@/lib/nav-intent";
 import { readLocalClock } from "@/lib/clock";
@@ -124,6 +126,8 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
   const { on: isClocked, sj: clockedJob } = readLocalClock();
 
   const [showNotifs, setShowNotifs] = useState(false);
+  const grizzHosted = useGrizzUi((s) => s.hosted);
+  const openGrizz = useGrizzUi((s) => s.openChat);
   useBackLayer(showNotifs, () => setShowNotifs(false));
 
   // ── Shared building blocks ──
@@ -189,6 +193,21 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
       {showNotifs && <NotificationsPanel onClose={() => setShowNotifs(false)} onOpenJob={openJob} onOpenOps={openOps} onOpenTexts={openTexts} />}
 
       {isAdmin && openOps && <GettingStarted setPage={setPage} openOps={openOps} />}
+
+      {/* Ask Grizz, and the day in one tap. The brief runs only when asked
+          for (it is an AI call), never on its own. */}
+      {isAdmin && grizzHosted && (
+        <div className="cd" onClick={() => openGrizz()} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px 9px 12px", marginBottom: 14, cursor: "pointer" }}>
+          <GrizzFace size={30} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 16, letterSpacing: ".3px" }}>{t("more.askGrizz")}</div>
+            <div className="dim" style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t("more.askGrizzSubAdmin")}</div>
+          </div>
+          <button onClick={(e) => { e.stopPropagation(); openGrizz(t("grizzChat.briefAsk")); }} style={{ flexShrink: 0, background: "rgba(245,180,0,.14)", border: "1px solid rgba(245,180,0,.55)", color: darkMode ? "#f5b400" : "#7a5900", borderRadius: 999, padding: "9px 13px", fontSize: 14.5, fontWeight: 600, cursor: "pointer", textTransform: "none", letterSpacing: 0, fontFamily: "inherit", minHeight: 40 }}>
+            {t(new Date().getHours() < 12 ? "grizzChat.briefAm" : "grizzChat.brief")}
+          </button>
+        </div>
+      )}
 
       {/* Variant body — flex-grows to fill the screen; blocks distribute evenly */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 14 }}>

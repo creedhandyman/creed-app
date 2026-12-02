@@ -70,7 +70,26 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   result. "Assign a tech" needs no tool: schedule_job on the visit's day
   updates its crew. NOT built: follow-ups / reminders on a job (the app has no
   such feature to write to). Tests: `grizz-own.test.ts`. No migration.
-  Phase 4 (everywhere / voice replies / morning brief) not built.
+  **Phase 4, everywhere + spoken answers + the brief (2026-12-01)**: there is
+  ONE chat, mounted by AppShell for owner / manager (`components/GrizzHost.tsx`)
+  and opened through `lib/grizz/ui.ts useGrizzUi` (`openChat(ask?)`); never
+  mount `GrizzChat` in a screen again. `TopBar` shows a Grizz button at the far
+  right of every screen header while a host is mounted (`hosted`), so a new
+  screen gets it for free; Home has no TopBar, so it has an "Ask Grizz" row
+  with a "Today's brief" / "Morning brief" (before noon) button. The More tile
+  opens the same chat. A link tapped in the chat closes it first and navigates
+  only after the chat's history entry is handed back (GrizzHost `go`), or the
+  back button would undo the navigation. Spoken answers: a speaker switch in
+  the chat header (kept on the phone, `c_grizz_voice`, off by default) reads
+  each new answer with the phone's own voice (`lib/grizz/speak.ts`, browser
+  speechSynthesis: no AI call, no cost); `speakable` is the rule for what is
+  read (link labels not ids, no markup, at most 700 characters). The brief is
+  NOT a scheduled job or a push: it is the question `grizzChat.briefAsk` sent
+  when they tap the button (one normal Grizz question against the daily cap);
+  the prompt says what a brief is (business_summary + today's schedule + who's
+  on the clock, six short lines, no actions). Tests: `grizz-speak.test.ts`.
+  No migration. Not built: a brief that arrives by itself each morning (push),
+  a hands-free talk mode, Grizz for crew.
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work

@@ -21,6 +21,7 @@ import FlipAnalyzer from "./screens/FlipAnalyzer";
 import Texts from "./screens/Texts";
 import Coachmark from "./Coachmark";
 import OfflineBanner from "./OfflineBanner";
+import GrizzHost from "./GrizzHost";
 import { t } from "@/lib/i18n";
 import { setNavIntent } from "@/lib/nav-intent";
 import { useCrewHeartbeat } from "@/lib/crew-heartbeat";
@@ -231,6 +232,8 @@ export default function AppShell() {
       <OfflineBanner />
       <VerticalNav page={page} setPage={goToPage} isAdmin={isAdmin} opsTab={opsInitialTab} openOps={goToOps} openSettings={openSettingsNav} />
       <div className="mc" key={`${page}:${resetKey}`}>{renderPage()}</div>
+      {/* Ask Grizz: one chat over every screen (owner / manager). */}
+      {isAdmin && <GrizzHost setPage={goToPage} />}
       {/* The "quote" tip is mounted inside QuoteForge's hub (not here) so it
           doesn't float over the editor / inspection / Voice Walk sub-screens. */}
       {/* Crew can't dispatch, so they get their own schedule tip (own id). */}

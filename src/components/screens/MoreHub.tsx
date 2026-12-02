@@ -4,7 +4,7 @@ import { useStore } from "@/lib/store";
 import { Icon, type IconName } from "@/components/Icon";
 import TopBar from "@/components/TopBar";
 import UserGuideModal from "@/components/UserGuideModal";
-import GrizzChat from "@/components/GrizzChat";
+import { useGrizzUi } from "@/lib/grizz/ui";
 import Grizz from "@/components/Grizz";
 import { t } from "@/lib/i18n";
 import { useBackLayer } from "@/lib/back-layer";
@@ -29,13 +29,12 @@ export default function MoreHub({ setPage, openSettings, openOps }: Props) {
   const org = useStore((s) => s.org);
   const darkMode = useStore((s) => s.darkMode);
   const [showGuide, setShowGuide] = useState(false);
-  // Ask Grizz = the chat for owners / managers (GrizzChat, which links to the
-  // guide); crew still open the "How Creed works" guide directly.
-  const [showChat, setShowChat] = useState(false);
+  // Ask Grizz = the chat for owners / managers (the one AppShell mounts, see
+  // GrizzHost); crew still open the "How Creed works" guide directly.
+  const openChat = useGrizzUi((s) => s.openChat);
   const textsUnread = useTextsStore((s) => s.unread);
   // Android back closes Ask Grizz instead of leaving More.
   useBackLayer(showGuide, () => setShowGuide(false));
-  useBackLayer(showChat, () => setShowChat(false));
 
   const name = user?.name || "—";
   const initials =
@@ -79,7 +78,7 @@ export default function MoreHub({ setPage, openSettings, openOps }: Props) {
       : []),
     // AI repair helper (photo → step-by-step) — everyone, crew included.
     { id: "fixit", icon: "troubleshoot", name: t("more.troubleshoot"), sub: t("more.troubleshootSub"), color: "#94a3b8", tint: "rgba(148,163,184,.16)", onClick: () => setPage("troubleshoot") },
-    { id: "grizz", icon: "info", name: t("more.askGrizz"), sub: t(isAdmin ? "more.askGrizzSubAdmin" : "more.askGrizzSub"), color: "#f5b400", tint: "rgba(245,180,0,.14)", onClick: () => (isAdmin ? setShowChat(true) : setShowGuide(true)) },
+    { id: "grizz", icon: "info", name: t("more.askGrizz"), sub: t(isAdmin ? "more.askGrizzSubAdmin" : "more.askGrizzSub"), color: "#f5b400", tint: "rgba(245,180,0,.14)", onClick: () => (isAdmin ? openChat() : setShowGuide(true)) },
   ];
 
   return (
@@ -122,7 +121,6 @@ export default function MoreHub({ setPage, openSettings, openOps }: Props) {
         })}
       </div>
 
-      {showChat && <GrizzChat onClose={() => setShowChat(false)} setPage={setPage} openGuide={() => { setShowChat(false); setShowGuide(true); }} />}
       {showGuide && <UserGuideModal onClose={() => setShowGuide(false)} />}
     </div>
   );
