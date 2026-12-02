@@ -43,8 +43,12 @@ export function upcomingVisits(rows: SchedRowForCustomer[], today: string, max =
     const endRaw = ymd(r.end_date);
     const end = YMD.test(endRaw) && endRaw > date ? endRaw : null;
     if ((end || date) < today) continue;
+    // The note's 🕐 is what every edit path keeps current (Schedule, Google
+    // Calendar sync, the agent's schedule_job); start_time is only written by
+    // online bookings and can go stale after a retime, so it's the fallback
+    // (same order as BookingRequests).
     const st = (r.start_time || "").match(/^(\d{1,2}):(\d{2})/);
-    const time = st ? `${st[1].padStart(2, "0")}:${st[2]}` : parseSchedTime(r.note);
+    const time = parseSchedTime(r.note) || (st ? `${st[1].padStart(2, "0")}:${st[2]}` : "");
     out.push({ date, end, time, requested: r.booking_status === "requested" });
   }
   out.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
