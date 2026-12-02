@@ -33,8 +33,11 @@ import { askQuoteQuestions } from "../quote-questions-server";
 export interface AgentCtx {
   supabase: SupabaseClient;
   orgId: string;
-  keyId: string;
+  /** The api_keys row behind the call; null when a signed-in person asks
+   *  Grizz inside the app (then userId says who). */
+  keyId: string | null;
   scopes: AgentScope[];
+  userId?: string;
 }
 
 export type ToolResult = { ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string };
@@ -292,7 +295,7 @@ export async function logActivity(supabase: SupabaseClient, row: {
 }
 
 /** Every call goes through here: scope → rate limit → tool → activity log. */
-export async function runTool(ctx: AgentCtx, name: string, args: unknown, via: "rest" | "mcp"): Promise<ToolResult> {
+export async function runTool(ctx: AgentCtx, name: string, args: unknown, via: "rest" | "mcp" | "grizz"): Promise<ToolResult> {
   const def = toolByName(name);
   const a = (args && typeof args === "object" && !Array.isArray(args) ? args : {}) as Record<string, unknown>;
   const jobId = typeof a.job_id === "string" ? a.job_id : null;
@@ -302,10 +305,15 @@ export async function runTool(ctx: AgentCtx, name: string, args: unknown, via: "
   };
   if (!def) return done({ ok: false, status: 404, error: `unknown tool: ${String(name).slice(0, 40)}` }, "");
   if (!ctx.scopes.includes(def.scope)) return done({ ok: false, status: 403, error: `this key lacks the ${def.scope} scope` }, "");
-  if (!memoryLimit(`agent:${ctx.keyId}`, RATE.perMinute, 60_000)) return done({ ok: false, status: 429, error: "too many calls, slow down" }, "");
-  const { count } = await ctx.supabase.from("api_activity").select("id", { count: "exact", head: true })
-    .eq("key_id", ctx.keyId).gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
-  if ((count || 0) >= RATE.perHour) return done({ ok: false, status: 429, error: "hourly call limit reached" }, "");
+  // A key is limited per key. In-app Grizz has no key: it is limited per
+  // person here, and by its own daily message cap (lib/grizz/step.ts).
+  const who = ctx.keyId ? `agent:${ctx.keyId}` : `grizz:${ctx.userId || ctx.orgId}`;
+  if (!memoryLimit(who, RATE.perMinute, 60_000)) return done({ ok: false, status: 429, error: "too many calls, slow down" }, "");
+  if (ctx.keyId) {
+    const { count } = await ctx.supabase.from("api_activity").select("id", { count: "exact", head: true })
+      .eq("key_id", ctx.keyId).gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
+    if ((count || 0) >= RATE.perHour) return done({ ok: false, status: 429, error: "hourly call limit reached" }, "");
+  }
   try {
     const out = await HANDLERS[def.name](ctx, a);
     return done(out.result, out.summary, out.jobId ?? jobId);

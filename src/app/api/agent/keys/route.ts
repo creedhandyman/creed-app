@@ -28,7 +28,9 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ error: "setup", detail: error.message }, { status: 503 });
   const { data: activity } = await sb.from("api_activity")
     .select("id, key_id, tool, via, ok, status, summary, job_id, created_at")
-    .eq("org_id", prof.orgId).order("created_at", { ascending: false }).limit(30);
+    // In-app Grizz lookups are logged too (via "grizz"); this list is about
+    // outside connections, so they are left out of it.
+    .eq("org_id", prof.orgId).or("via.is.null,via.neq.grizz").order("created_at", { ascending: false }).limit(30);
   return NextResponse.json({ keys: keys || [], activity: activity || [] });
 }
 

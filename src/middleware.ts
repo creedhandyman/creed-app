@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const config = {
   matcher: [
     "/api/ai/:path*",
+    "/api/grizz",
     "/api/render",
     "/api/transcribe",
     "/api/sms",
@@ -50,6 +51,9 @@ export const config = {
 const LIMITS: Record<string, number> = {
   "/api/ai": 5,
   "/api/ai/receipt": 10,
+  // Ask Grizz: one question is 2-8 calls (one per lookup round); the route
+  // has its own per-person and daily caps.
+  "/api/grizz": 40,
   "/api/render": 3,
   // Voice Walk ticks its checklist live with a short pass every ~3s (≤20/min
   // while recording) plus the end-of-room pass. Each pass is ~5s of audio, so

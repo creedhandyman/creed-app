@@ -7,7 +7,8 @@
 import { serviceClient } from "./api-auth";
 
 /** Who/what a call is logged under. call_type is free TEXT: parse | ping |
- *  voicewalk | assist | troubleshoot | receipt | tax | render | transcribe | other. */
+ *  voicewalk | assist | troubleshoot | receipt | tax | render | transcribe |
+ *  grizz (Ask Grizz; its daily cap counts these rows) | other. */
 export interface AiUsageLog {
   orgId?: string | null;
   userId?: string | null;

@@ -2,6 +2,32 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Ask Grizz chat, phase 1: read-only (2026-12-01, branch grizz-chat)**.
+  More → Ask Grizz opens a chat (`components/GrizzChat.tsx`, a sheet) for
+  owner / manager; crew still get the help guide (also linked from the chat's
+  empty state). Grizz answers questions about the business by looking things
+  up with the Agent API's READ tools (`lib/grizz/turn.ts GRIZZ_READ_TOOLS`:
+  business_summary, list_schedule, get_open_slots, list_jobs, get_job,
+  find_customer, list_customers, get_customer, list_quotes, get_quote,
+  list_invoices) through the same `lib/agent/server.ts runTool` (caller has
+  `keyId: null` + `userId`, `via: "grizz"`; scopes from the role via
+  `grizzScopes`, so crew get none). It changes NOTHING: a write tool is never
+  offered to the model and `lib/grizz/step.ts` refuses one even if asked
+  (test "NEVER runs a tool that changes something"). Shape: stateless step
+  loop. The phone holds the transcript (`lib/grizz/client.ts useGrizz`, kept
+  while the app is open) and POSTs `/api/grizz`; each request is ONE
+  `callClaude` (Sonnet 5.5, effort low, cached system + tools, call_type
+  `grizz`) plus the lookups it asked for; the phone loops up to `MAX_STEPS`
+  (8). Assistant turns go back to the server exactly as they came (thinking
+  blocks included), history only grows; a question that fails is rolled back
+  whole and its text goes back in the box. Replies link into the app with
+  `[[job:<uuid>|label]]` / `[[open:jobs:unpaid|label]]` tokens (`parseReply`
+  → `nav-intent`). Limits: 30 steps / min per person, `DAILY_CALLS` (300) per
+  24 h counted from `ai_usage` rows, middleware 40 / min. Grizz lookups are
+  logged in `api_activity` but hidden from the outside-connection activity
+  list (`api/agent/keys`). Needs `ANTHROPIC_API_KEY` only; no migration.
+  Tests: `grizz.test.ts`. Phases not built: 2 = actions behind confirm cards,
+  3 = more app-only actions, 4 = everywhere / voice / morning brief.
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work
