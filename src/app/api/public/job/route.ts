@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceClient } from "@/lib/api-auth";
 import { customerSafeBlob } from "@/lib/ai-hours";
+import { upcomingVisits, type CustomerVisit, type SchedRowForCustomer } from "@/lib/customer-visits";
+import { ymdInZone } from "@/lib/dates";
+import { isValidTimeZone } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
 
@@ -102,8 +105,28 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // When the crew is coming, from the schedule (the source of truth; the
+    // job's own job_date is the day the lead/quote was made). Day + start
+    // time only: the note's crew names stay internal. Best-effort: a failure
+    // here just means the page shows no visit line.
+    let visits: CustomerVisit[] = [];
+    if (job.org_id) {
+      try {
+        const { data: tzRow } = await supabase
+          .from("organizations").select("booking_tz").eq("id", job.org_id).maybeSingle();
+        const tz = isValidTimeZone(tzRow?.booking_tz) ? (tzRow!.booking_tz as string) : "America/Chicago";
+        const { data: rows, error: schedErr } = await supabase
+          .from("schedule")
+          .select("sched_date, end_date, note, start_time, booking_status")
+          .eq("org_id", job.org_id)
+          .eq("job_id", id)
+          .limit(200);
+        if (!schedErr && rows) visits = upcomingVisits(rows as SchedRowForCustomer[], ymdInZone(Date.now(), 0, tz));
+      } catch { /* no visit line */ }
+    }
+
     // aiHrs + the consent record's IP are internal — see ai-hours.ts.
-    return NextResponse.json({ job: { ...job, rooms: customerSafeBlob(job.rooms) }, org });
+    return NextResponse.json({ job: { ...job, rooms: customerSafeBlob(job.rooms) }, org, visits });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
     // eslint-disable-next-line no-console
