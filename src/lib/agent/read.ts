@@ -67,6 +67,21 @@ export interface JobLite {
   archived?: boolean | null;
 }
 
+/**
+ * A job's customer name is the name typed on the job, else the LINKED
+ * customer's name. Many jobs carry only the link (`customer_id`) with an empty
+ * `client`, so reading `client` alone showed real customers as blank (3 of 5
+ * unpaid invoices, 2026-12-02). Fills the blank ones in place.
+ */
+export function fillClients<T extends { client?: string | null; customer_id?: string | null }>(jobs: T[], names: Map<string, string>): T[] {
+  for (const j of jobs) {
+    if (String(j.client || "").trim() || !j.customer_id) continue;
+    const name = (names.get(j.customer_id) || "").trim();
+    if (name) j.client = name;
+  }
+  return jobs;
+}
+
 /** Does the visit touch [from, to]? */
 export const visitInRange = (r: SchedRowLike, from: string, to: string) => r.sched_date <= to && (r.end_date || r.sched_date) >= from;
 

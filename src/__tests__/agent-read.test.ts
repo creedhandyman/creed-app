@@ -238,3 +238,19 @@ describe("tools through the runner", () => {
     expect(r.data).toMatchObject({ checklist_done: "1 of 2", notes: "Dog in yard", photo_count: 2, quote: { state: "approved" }, invoice: { state: "unpaid", balance: 500 } });
   });
 });
+
+describe("a job's customer name", () => {
+  const { fillClients } = require("@/lib/agent/read") as typeof import("@/lib/agent/read");
+  it("takes the linked customer's name when none is typed on the job", () => {
+    const names = new Map([["c1", "Dana White"], ["c2", "  "]]);
+    const jobs = fillClients([
+      { id: "a", client: "", customer_id: "c1" },
+      { id: "b", client: "   ", customer_id: "c1" },
+      { id: "c", client: "Key renter", customer_id: "c1" },
+      { id: "d", client: null, customer_id: "c2" },
+      { id: "e", client: "", customer_id: null },
+      { id: "f", client: "", customer_id: "gone" },
+    ], names);
+    expect(jobs.map((j) => j.client)).toEqual(["Dana White", "Dana White", "Key renter", null, "", ""]);
+  });
+});

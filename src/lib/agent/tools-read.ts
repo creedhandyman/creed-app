@@ -12,8 +12,9 @@ import { readTierRooms, readTierNames } from "../quote-blob";
 import { siteOrigin } from "../site-url";
 import { localNow, readBookingSettings, addDays } from "../booking";
 import { isUuid } from "./plan";
+import { residentContact } from "../resident";
 import {
-  appendNote, checkStatusChange, checklistOf, cleanNote, cleanStatuses, customerHit, invoiceState, jobTitle,
+  appendNote, checkStatusChange, checklistOf, cleanNote, cleanStatuses, customerHit, fillClients, invoiceState, jobTitle,
   quoteState, resolveRange, sortVisits, visitInRange, visitOut, type JobLite, type SchedRowLike, type VisitOut,
 } from "./read";
 
@@ -48,6 +49,21 @@ async function rowsInRange(ctx: AgentCtx, from: string, to: string): Promise<Sch
   return ((data || []) as SchedRowLike[]).filter((r) => visitInRange(r, from, to));
 }
 
+/**
+ * Every job read here goes through this before it is shown: a job with no
+ * name typed on it takes its linked customer's name (read.ts fillClients).
+ */
+export async function withNames<T extends { client?: string | null; customer_id?: string | null }>(ctx: AgentCtx, jobs: T[]): Promise<T[]> {
+  const ids = [...new Set(jobs.filter((j) => !String(j.client || "").trim() && j.customer_id).map((j) => j.customer_id as string))];
+  if (!ids.length) return jobs;
+  const names = new Map<string, string>();
+  for (const part of chunks(ids)) {
+    const { data } = await ctx.supabase.from("customers").select("id, name").eq("org_id", ctx.orgId).in("id", part);
+    for (const c of (data || []) as { id: string; name?: string | null }[]) names.set(c.id, c.name || "");
+  }
+  return fillClients(jobs, names);
+}
+
 async function jobsByIds(ctx: AgentCtx, ids: string[], cols = JOB_LIGHT): Promise<JobRow[]> {
   const out: JobRow[] = [];
   for (const part of chunks([...new Set(ids)].filter(Boolean))) {
@@ -55,6 +71,7 @@ async function jobsByIds(ctx: AgentCtx, ids: string[], cols = JOB_LIGHT): Promis
     if (error) throw new Error(error.message);
     out.push(...((data || []) as unknown as JobRow[]));
   }
+  await withNames(ctx, out);
   return out;
 }
 
@@ -110,7 +127,7 @@ const listJobs: Handler = async (ctx, a) => {
   if (custId) q = q.eq("customer_id", custId as string);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(2000);
   if (error) return fail(500, error.message);
-  let jobs = (data || []) as unknown as JobRow[];
+  let jobs = await withNames(ctx, (data || []) as unknown as JobRow[]);
 
   if (custText) {
     const { data: cs } = await sb.from("customers").select("id, name, phone, email").eq("org_id", ctx.orgId).limit(10000);
@@ -143,7 +160,9 @@ const getJob: Handler = async (ctx, a) => {
   const { data } = await ctx.supabase.from("jobs").select(`${JOB_LIGHT}, rooms, invoice_sent_at`).eq("org_id", ctx.orgId).eq("id", a.job_id).maybeSingle();
   if (!data) return fail(404, "no such job in this business");
   const j = data as unknown as JobRow;
+  await withNames(ctx, [j]);
   const blob: RoomsBlob = tryReadBlob(j.rooms) || {};
+  const resident = residentContact(j.rooms);
   const visits = ((await visitsForJobs(ctx, [j.id])).get(j.id) || []).map((r) => visitOut(r, j)).sort(sortVisits);
   let customer: Record<string, unknown> | null = null;
   if (j.customer_id) {
@@ -159,6 +178,8 @@ const getJob: Handler = async (ctx, a) => {
     summary: typeof blob.summaryEdit?.long === "string" && blob.summaryEdit.long ? blob.summaryEdit.long : card.title,
     request: typeof blob.leadDescription === "string" ? blob.leadDescription.slice(0, 2000) : null,
     customer,
+    // The person living at the property, when the customer is a property manager.
+    resident: resident.name || resident.phone || resident.email ? resident : null,
     trade: j.trade || null,
     created_at: j.created_at || null,
     visits,
@@ -225,7 +246,7 @@ const getCustomer: Handler = async (ctx, a) => {
   if (!c) return fail(404, "no such customer in this business");
   const { data: ad } = await sb.from("addresses").select("street, city, state, zip").eq("org_id", ctx.orgId).eq("customer_id", c.id).limit(50);
   const { data: js } = await sb.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).eq("customer_id", c.id).order("created_at", { ascending: false }).limit(100);
-  const jobs = (js || []) as unknown as JobRow[];
+  const jobs = fillClients((js || []) as unknown as JobRow[], new Map([[c.id as string, (c.name as string) || ""]]));
   const titles = await titlesFor(ctx, jobs.slice(0, 50));
   const showMoney = ctx.scopes.includes("billing:read");
   const billed = jobs.filter((j) => j.status === "invoiced" || j.status === "paid");
@@ -255,7 +276,7 @@ const listQuotes: Handler = async (ctx, a) => {
   else q = q.in("status", ["quoted", "accepted", "scheduled", "active", "complete", "invoiced", "paid"]);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(2000);
   if (error) return fail(500, error.message);
-  const rows = ((data || []) as unknown as JobRow[]).filter((j) => state === "all" || quoteState(j) === state);
+  const rows = (await withNames(ctx, (data || []) as unknown as JobRow[])).filter((j) => state === "all" || quoteState(j) === state);
   const page = rows.slice(0, limit);
   const titles = await titlesFor(ctx, page);
   return okOut({
@@ -274,6 +295,7 @@ const getQuote: Handler = async (ctx, a) => {
   const { data } = await ctx.supabase.from("jobs").select(`${JOB_LIGHT}, rooms, total_labor, total_mat, total_hrs`).eq("org_id", ctx.orgId).eq("id", a.job_id).maybeSingle();
   if (!data) return fail(404, "no such job in this business");
   const j = data as unknown as JobRow & { total_labor?: number; total_mat?: number; total_hrs?: number };
+  await withNames(ctx, [j]);
   const blob: RoomsBlob = tryReadBlob(j.rooms) || {};
   type It = { detail?: string; comment?: string; laborHrs?: number; materials?: { n?: string; qty?: number }[]; tiers?: string[] };
   const rooms = readTierRooms<{ name?: string; items?: It[] }>(blob);
@@ -303,7 +325,7 @@ const listInvoices: Handler = async (ctx, a) => {
   const { data, error } = await ctx.supabase.from("jobs").select(`${JOB_LIGHT}, invoice_sent_at`).eq("org_id", ctx.orgId)
     .in("status", statuses).not("archived", "is", true).order("created_at", { ascending: false }).limit(2000);
   if (error) return fail(500, error.message);
-  const rows = (data || []) as unknown as JobRow[];
+  const rows = await withNames(ctx, (data || []) as unknown as JobRow[]);
   const unpaid = rows.filter((j) => j.status === "invoiced");
   const page = rows.slice(0, limit);
   const titles = await titlesFor(ctx, page);
@@ -363,7 +385,7 @@ const businessSummary: Handler = async (ctx) => {
   const { data, error } = await ctx.supabase.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).not("archived", "is", true)
     .in("status", ["lead", "quoted", "accepted", "scheduled", "active", "complete", "invoiced"]).limit(5000);
   if (error) return fail(500, error.message);
-  const open = (data || []) as unknown as JobRow[];
+  const open = await withNames(ctx, (data || []) as unknown as JobRow[]);
   const byId = new Map(open.map((j) => [j.id, j]));
   const missing = rows.map((r) => r.job_id || "").filter((id) => id && !byId.has(id));
   for (const j of await jobsByIds(ctx, missing)) byId.set(j.id, j);

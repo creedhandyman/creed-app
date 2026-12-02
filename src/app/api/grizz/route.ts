@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
 import { callClaude } from "@/lib/anthropic-server";
 import type { AgentCtx } from "@/lib/agent/server";
+import { withNames } from "@/lib/agent/tools-read";
 import { GRIZZ_ALL_TOOLS, grizzRunTool } from "@/lib/grizz/tools";
 import { memoryLimit } from "@/lib/rate-limit";
 import { localNow, readBookingSettings } from "@/lib/booking";
@@ -27,9 +28,10 @@ export const maxDuration = 300;
  */
 async function jobLabels(ctx: AgentCtx, ids: string[]): Promise<Record<string, JobLabel>> {
   if (!ids.length) return {};
-  const { data } = await ctx.supabase.from("jobs").select("id, client, property, status").eq("org_id", ctx.orgId).in("id", ids.slice(0, 20));
+  const { data } = await ctx.supabase.from("jobs").select("id, client, customer_id, property, status").eq("org_id", ctx.orgId).in("id", ids.slice(0, 20));
   const out: Record<string, JobLabel> = {};
-  for (const j of (data || []) as { id: string; client?: string | null; property?: string | null; status?: string | null }[]) {
+  const rows = await withNames(ctx, (data || []) as { id: string; client?: string | null; customer_id?: string | null; property?: string | null; status?: string | null }[]);
+  for (const j of rows) {
     out[j.id] = { customer: String(j.client || "").slice(0, 80), address: String(j.property || "").slice(0, 120), status: String(j.status || "") };
   }
   return out;

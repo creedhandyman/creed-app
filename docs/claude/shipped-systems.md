@@ -151,6 +151,15 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   connection. Not heard by ear and not tried on a phone yet (desktop preview:
   first words about 2 s after the answer; a phone will be slower). Tests:
   `grizz-speak.test.ts` (voice pick, pitch floor, sentence cutting).
+  **Customer names (2026-12-02)**: a job's customer is the name typed on the
+  job (`jobs.client`), else the LINKED customer's name (`customer_id`). Many
+  jobs carry only the link, so reading `client` alone made Grizz call real
+  customers blank (3 of 5 unpaid invoices). Every job the agent tools read
+  now passes through `tools-read.ts withNames` (pure rule: `read.ts
+  fillClients`), as do the confirm-card labels (`api/grizz/route.ts`) and the
+  week card (`week-client.ts`, from the store's customers). `get_job` also
+  returns `resident` (the tenant from `lib/resident.ts`) when one is on file.
+  New job reads in these tools must go through `withNames`.
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work

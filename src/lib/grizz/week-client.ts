@@ -13,6 +13,7 @@ import { localYmd } from "../day-plan";
 import { hhmmToMin, planWeek, type LatLng } from "../route-plan";
 import { nothingToPlan, planGrid, planStillFits, resolveWeek, weekResult, type WeekGrid } from "./week";
 import type { ToolResultBlock } from "./turn";
+import { fillClients } from "../agent/read";
 
 /** The Dispatch screen's saved settings (who's off, working hours). */
 const OPTS_KEY = "c_disp_opts";
@@ -81,7 +82,7 @@ async function build(input: unknown, onStep: (done: number, of: number) => void)
     const quotedWaiting = c.includeQuoted ? 0 : collectWeek({ jobs: st.jobs, schedule: st.schedule, timeEntries: [], crew: [], days: [], includeQuoted: true, dayMin }).pool.filter((p) => p.job.status === "quoted").length;
     return { ok: false, error: nothingToPlan({ waiting: pool.length, quotedWaiting, includeQuoted: c.includeQuoted, leftOut: pool.length - wanted.length, noLocation: noLocation.length, unplaced: plan.unplaced.length }) };
   }
-  return { ok: true, week: { grid: planGrid({ plan, choice: c, booked, pool, jobs: st.jobs, noLocation, posts, patches }), posts, patches, booked } };
+  return { ok: true, week: { grid: planGrid({ plan, choice: c, booked, pool, jobs: fillClients(st.jobs.map((j) => ({ id: j.id, client: j.client, customer_id: j.customer_id })), new Map(st.customers.map((c) => [c.id, c.name || ""]))), noLocation, posts, patches }), posts, patches, booked } };
 }
 
 /** Confirm was tapped: write the plan exactly as the card showed it. */
