@@ -444,6 +444,10 @@ When you ship a feature or add a migration, add the entry THERE, not here.
   takes money, pays crew or deletes). Grizz-only tools live in
   `lib/grizz/own.ts` + `tools.ts`. See shipped-systems.md. No migration. Not
   yet tried with the real AI or on a real phone; the mic is untested.
+  Read-aloud (2026-12-02): `neural-voice.ts sayAnswer` is the one way the chat
+  speaks: an opt-in on-device neural voice (Piper, one-time 63 MB download,
+  free) when it's on the phone, else the phone's own voice. Voices are chosen
+  by licence (joe / ald only) and `onnxruntime-web` stays pinned at 1.18.0.
 
 - **Clarifying questions before pricing SHIPPED (2026-11-26)** — Quick Quote /
   lead review asks 3-5 price-changing questions before Generate prices; skipped

@@ -120,6 +120,37 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   phone's memory, so its card can't be confirmed after the app is reloaded;
   no route map on the card (the Dispatch tab has it); customers are not told
   (the usual reminder texts still go out on their own schedule).
+  **Smoother voice (2026-12-02)**: two layers. (1) The phone's own voice
+  (`speak.ts`): pitch only eased down now (0.8, or 0.92 on a man's voice; the
+  old 0.55 was what sounded robotic), and `pickVoice` prefers the "Natural /
+  Enhanced / Premium / Online / Neural" voices a phone may have. (2) An
+  opt-in ON-DEVICE neural voice, `lib/grizz/neural-voice.ts`: Piper via
+  `@mintplex-labs/piper-tts-web` + `onnxruntime-web` (pinned EXACTLY at
+  1.18.0: the library loads that version's wasm from cdnjs), loaded only by
+  a dynamic import. With read-aloud on, the chat offers it once ("Want a
+  smoother voice? One-time 63 MB download"; `c_grizz_voice_hd` "1" / "0").
+  The file is kept in the browser's private storage (OPFS dir `piper`), then
+  every answer is made on the phone: no AI call, no cost, words never leave
+  the device. `sayAnswer` is the ONE way the chat speaks: neural when ready,
+  else the phone's voice; `stopAllSpeech` stops both. Answers are cut into
+  sentences (`speak.ts spokenChunks`, short first piece) and the next piece
+  is made while the current one plays, through one shared Audio element
+  unlocked by the send tap (`primeNeural`), played at 0.93 speed with
+  `preservesPitch = false` (a little deeper, no robot sound). Rules: never
+  call the library's `download()` (it returns before the file is saved and
+  the engine then reads an empty file, "No graph was found"): `getNeural`
+  starts a session, which fetches, waits for the save, then loads. A failed
+  start must clear `TtsSession._instance`, or every later try gets the broken
+  session back. Any failure falls back to the phone's voice for that answer;
+  two in a row deletes the file and brings the offer back. Voices are picked
+  by LICENCE: `en_US-joe-medium` (CC0) and `es_MX-ald-medium` (Unlicense);
+  never `ryan` (non-commercial). Open points: both were fine-tuned from the
+  `lessac` voice, whose dataset licence was not verified; the phonemizer
+  (espeak-ng, GPL-3) is fetched from jsDelivr at run time, and the voice
+  files from Hugging Face, so the first use of each session needs a
+  connection. Not heard by ear and not tried on a phone yet (desktop preview:
+  first words about 2 s after the answer; a phone will be slower). Tests:
+  `grizz-speak.test.ts` (voice pick, pitch floor, sentence cutting).
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work

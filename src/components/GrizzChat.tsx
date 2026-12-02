@@ -7,7 +7,8 @@ import { goWithIntent } from "@/lib/nav-intent";
 import { useGrizz } from "@/lib/grizz/client";
 import { useGrizzUi } from "@/lib/grizz/ui";
 import type { WeekGrid } from "@/lib/grizz/week";
-import { canSpeak, primeVoice, setVoiceOn, speak, stopSpeaking, turnText, voiceOn } from "@/lib/grizz/speak";
+import { canSpeak, primeVoice, setVoiceOn, turnText, voiceOn } from "@/lib/grizz/speak";
+import { NEURAL_MB, checkNeural, declineNeural, getNeural, neuralChoice, neuralSupported, primeNeural, sayAnswer, stopAllSpeech, useNeuralVoice } from "@/lib/grizz/neural-voice";
 import { MAX_USER_CHARS, actionDates, displayItems, parseReply, type ActionState, type JobLabel } from "@/lib/grizz/turn";
 import { Icon } from "./Icon";
 import Grizz, { GrizzFace } from "./Grizz";
@@ -235,7 +236,17 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
   // Read answers aloud (this phone's own voice). Off until they turn it on.
   const [voice, setVoice] = useState(false);
   const [hasVoice, setHasVoice] = useState(false);
-  useEffect(() => { setHasVoice(canSpeak()); setVoice(voiceOn()); return () => stopSpeaking(); }, []);
+  useEffect(() => { setHasVoice(canSpeak()); setVoice(voiceOn()); void checkNeural(getLang()); return () => stopAllSpeech(); }, []);
+  // The smoother voice (a one-time download they ask for; then it runs on the phone).
+  const hd = useNeuralVoice();
+  const [hdAsk, setHdAsk] = useState(false);
+  useEffect(() => { setHdAsk(neuralSupported() && neuralChoice() === ""); }, []);
+  const getHd = async () => {
+    setHdAsk(false);
+    const got = await getNeural(getLang());
+    useStore.getState().showToast(t(got ? "grizzChat.hdReady" : "grizzChat.hdFail"), got ? "success" : "warning");
+    if (!got) setHdAsk(true);
+  };
   // Only answers that arrive while the chat is open are read, each once.
   const spoken = useRef(messages.length);
   useEffect(() => {
@@ -244,14 +255,14 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
     spoken.current = messages.length;
     const last = messages[messages.length - 1];
     if (!fresh || !voice || !last || last.role !== "assistant") return;
-    speak(turnText(last.content), getLang());
+    void sayAnswer(turnText(last.content), getLang());
   }, [busy, messages, voice]);
 
   const ask = (text: string) => {
     if (busy || !text.trim()) return;
     setInput("");
-    stopSpeaking();
-    if (voice) primeVoice();
+    stopAllSpeech();
+    if (voice) { primeVoice(); primeNeural(); }
     void send(text, getLang());
   };
 
@@ -266,7 +277,7 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
   const toggleMic = async () => {
     if (mic === "busy") return;
     if (mic === "rec") { try { rec.current?.stop(); } catch { setMic("idle"); } return; }
-    stopSpeaking();
+    stopAllSpeech();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const r = new MediaRecorder(stream);
@@ -322,11 +333,11 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
             {t("more.askGrizz")}
           </h3>
           {items.length > 0 && (
-            <button className="bo" onClick={() => { stopSpeaking(); reset(); setInput(""); }} style={{ fontSize: 14, padding: "6px 11px" }}>{t("grizzChat.newChat")}</button>
+            <button className="bo" onClick={() => { stopAllSpeech(); reset(); setInput(""); }} style={{ fontSize: 14, padding: "6px 11px" }}>{t("grizzChat.newChat")}</button>
           )}
           {hasVoice && (
             <button
-              onClick={() => { const on = !voice; setVoice(on); setVoiceOn(on); if (on) primeVoice(); useStore.getState().showToast(t(on ? "grizzChat.voiceOn" : "grizzChat.voiceOff"), "info"); }}
+              onClick={() => { const on = !voice; setVoice(on); setVoiceOn(on); if (on) primeVoice(); else stopAllSpeech(); useStore.getState().showToast(t(on ? "grizzChat.voiceOn" : "grizzChat.voiceOff"), "info"); }}
               aria-pressed={voice}
               aria-label={t("grizzChat.voice")}
               title={t("grizzChat.voice")}
@@ -339,6 +350,21 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
             <Icon name="close" size={22} color="var(--color-dim)" />
           </button>
         </div>
+
+        {/* The smoother voice: offered once, only while read-aloud is on. */}
+        {voice && (hd.status === "downloading" || (hdAsk && hd.status !== "ready")) && (
+          <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", border: `1px solid ${GOLD}66`, background: `${GOLD}12`, borderRadius: 12, padding: "9px 12px", marginBottom: 10, fontSize: 14.5, lineHeight: 1.4 }}>
+            {hd.status === "downloading" ? (
+              <span role="status" style={{ flex: 1 }}>{t("grizzChat.hdGetting")} {hd.pct}%</span>
+            ) : (
+              <>
+                <span style={{ flex: 1, minWidth: 180 }}>{t("grizzChat.hd").replace("{mb}", String(NEURAL_MB))}</span>
+                <button className="bo" onClick={() => { declineNeural(); setHdAsk(false); }} style={{ fontSize: 14, padding: "7px 11px" }}>{t("grizzChat.hdNo")}</button>
+                <button className="bb" onClick={() => void getHd()} style={{ fontSize: 14, padding: "7px 13px" }}>{t("grizzChat.hdGet")}</button>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Messages */}
         <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 6 }}>
