@@ -96,6 +96,28 @@ export function GrizzFace({ size = 16, style }: { size?: number; style?: CSSProp
   );
 }
 
+/** Grizz as a one-colour line icon (a bear's head, drawn like the app's other
+ *  icons): the Ask Grizz button in every screen header, tinted with that
+ *  screen's colour. Uses `currentColor`. */
+export function GrizzMark({ size = 20, strokeWidth = 1.75 }: { size?: number; strokeWidth?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ display: "block", flexShrink: 0 }}>
+      {/* ears */}
+      <path d="M5.4 10 A2.9 2.9 0 1 1 8.6 6.8" />
+      <path d="M18.6 10 A2.9 2.9 0 1 0 15.4 6.8" />
+      {/* head */}
+      <circle cx="12" cy="13.5" r="7.5" />
+      {/* eyes */}
+      <circle cx="9.3" cy="12.2" r="0.6" fill="currentColor" />
+      <circle cx="14.7" cy="12.2" r="0.6" fill="currentColor" />
+      {/* muzzle + nose */}
+      <ellipse cx="12" cy="16.5" rx="2.3" ry="1.8" />
+      <ellipse cx="12" cy="15.7" rx="0.85" ry="0.55" fill="currentColor" />
+      <path d="M12 16.3 v0.9" />
+    </svg>
+  );
+}
+
 export default function Grizz({
   pose,
   size = 166,

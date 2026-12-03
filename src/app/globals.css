@@ -746,6 +746,13 @@ button:focus-visible {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+/* Ask Grizz in the header: the same tinted tile as the screen's icon. */
+.iconbtn.topbar-grizz {
+  border-radius: 10px;
+  color: var(--c, var(--color-primary));
+  background: color-mix(in srgb, var(--c, var(--color-primary)) 15%, transparent);
+  border-color: color-mix(in srgb, var(--c, var(--color-primary)) 38%, transparent);
+}
 
 /* Icon buttons packed tight in a .row (gap 4px — Edit/Delete pairs): the
    later sibling's halo paints on top, so a full 5px reach would cover the

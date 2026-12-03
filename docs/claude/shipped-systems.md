@@ -2,6 +2,23 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Ask Grizz header icon + questions per tab (2026-12-02)** — part of Ask
+  Grizz (see its entry). The header button on every `TopBar` screen is now
+  `GrizzMark` (Grizz.tsx: a bear's head drawn as a one-colour line icon,
+  `currentColor`) in a tile tinted with the screen's own `color`
+  (`.iconbtn.topbar-grizz`, same 15% tint as `.topbar-ic`), so both ends of the
+  header match. Home's Ask Grizz row and the chat itself keep the full-colour
+  bear. The chat's ready-made questions come from pure
+  `lib/grizz/prompts.ts` (`grizzPrompts({page, opsTab}, grizzNow(...))`, tests
+  `grizz-prompts.test.ts`): AppShell passes `page` / `opsInitialTab` through
+  `GrizzHost` to `GrizzChat`, which works them out ONCE per opening from what
+  is loaded (leads, quotes sent and not approved, jobs to schedule / to
+  invoice / unpaid, people on the clock, today's visits, the hour). Order:
+  what is happening now on this tab, then the general ones, then the tab's
+  other questions as filler; always 4, no duplicates; "today" before 4 pm,
+  "tomorrow" after. Keys `grizzChat.p.*` (en + es) replaced `chip1-4`. Add a
+  question only if Grizz's tools can answer it. Checked on fake data only.
+
 - **Change orders (2026-12-02)** — extra work (or a credit) agreed AFTER a
   job's quote was approved. Jobs → a job → Money → **Change orders**
   (`components/ChangeOrders.tsx`): anyone on the job can write one down (a

@@ -6,6 +6,7 @@ import { t, getLang } from "@/lib/i18n";
 import { goWithIntent } from "@/lib/nav-intent";
 import { useGrizz } from "@/lib/grizz/client";
 import { useGrizzUi } from "@/lib/grizz/ui";
+import { grizzNow, grizzPrompts } from "@/lib/grizz/prompts";
 import type { WeekGrid } from "@/lib/grizz/week";
 import { canSpeak, primeVoice, setVoiceOn, turnText, voiceOn } from "@/lib/grizz/speak";
 import { NEURAL_MB, checkNeural, declineNeural, getNeural, neuralChoice, neuralSupported, primeNeural, sayAnswer, stopAllSpeech, useNeuralVoice } from "@/lib/grizz/neural-voice";
@@ -19,6 +20,9 @@ interface Props {
   setPage: (p: string) => void;
   /** Opens the "How Creed works" guide (the old Ask Grizz). */
   openGuide: () => void;
+  /** The screen the chat was opened over (its ready-made questions follow it). */
+  page?: string;
+  opsTab?: string | null;
 }
 
 const GOLD = "#f5b400";
@@ -211,8 +215,17 @@ function ActionCard({ name, input, state, job, week, jobId, choice, working, loc
  * live in lib/grizz/client.ts, the rules in lib/grizz/turn.ts. This file only
  * draws it.
  */
-export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
+export default function GrizzChat({ onClose, setPage, openGuide, page, opsTab }: Props) {
   const darkMode = useStore((s) => s.darkMode);
+  // The ready-made questions follow the tab the chat was opened on and what
+  // is going on right now (lib/grizz/prompts.ts). Worked out once per opening,
+  // so they don't shuffle under a thumb when the 15 s poll lands.
+  const [prompts] = useState(() => {
+    const st = useStore.getState();
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return grizzPrompts({ page, opsTab }, grizzNow({ jobs: st.jobs, timeEntries: st.timeEntries, schedule: st.schedule, today, hour: d.getHours() }));
+  });
   const { messages, busy, acting, error, failedText, canResume, pending, choices, labels, plans, planning, send, decide, resume, reset } = useGrizz();
   const [input, setInput] = useState("");
   const [mic, setMic] = useState<"idle" | "rec" | "busy">("idle");
@@ -377,9 +390,9 @@ export default function GrizzChat({ onClose, setPage, openGuide }: Props) {
                 <button onClick={() => ask(t("grizzChat.briefAsk"))} style={{ background: `${GOLD}24`, border: `1px solid ${GOLD}`, color: darkMode ? GOLD : "#7a5900", borderRadius: 999, padding: "9px 14px", fontSize: 15, fontWeight: 600, cursor: "pointer" }}>
                   {t("grizzChat.brief")}
                 </button>
-                {[1, 2, 3, 4].map((n) => (
-                  <button key={n} onClick={() => ask(t(`grizzChat.chip${n}`))} style={{ background: "transparent", border: `1px solid ${GOLD}66`, color: GOLD, borderRadius: 999, padding: "9px 14px", fontSize: 15, cursor: "pointer" }}>
-                    {t(`grizzChat.chip${n}`)}
+                {prompts.map((key) => (
+                  <button key={key} onClick={() => ask(t(key))} style={{ background: "transparent", border: `1px solid ${GOLD}66`, color: GOLD, borderRadius: 999, padding: "9px 14px", fontSize: 15, cursor: "pointer" }}>
+                    {t(key)}
                   </button>
                 ))}
               </div>

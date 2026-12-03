@@ -11,7 +11,12 @@ import UserGuideModal from "./UserGuideModal";
  * the header button, the More tile and Home's brief row open it through
  * lib/grizz/ui.ts.
  */
-export default function GrizzHost({ setPage }: { setPage: (p: string) => void }) {
+export default function GrizzHost({ setPage, page, opsTab }: {
+  setPage: (p: string) => void;
+  /** The screen the chat is opened over: its ready-made questions follow it. */
+  page?: string;
+  opsTab?: string | null;
+}) {
   const { open, guide, setHosted, closeChat, openGuide, closeGuide } = useGrizzUi();
   useEffect(() => { setHosted(true); return () => setHosted(false); }, [setHosted]);
   // Android back closes the chat / guide instead of leaving the screen.
@@ -37,7 +42,7 @@ export default function GrizzHost({ setPage }: { setPage: (p: string) => void })
 
   return (
     <>
-      {open && <GrizzChat onClose={closeChat} setPage={go} openGuide={openGuide} />}
+      {open && <GrizzChat onClose={closeChat} setPage={go} openGuide={openGuide} page={page} opsTab={opsTab} />}
       {guide && <UserGuideModal onClose={closeGuide} />}
     </>
   );
