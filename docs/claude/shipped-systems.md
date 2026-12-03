@@ -1125,6 +1125,13 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   bell dot on Home; Crew Map is owner/manager only; managers can't touch owner
   rows or grant owner (UI + profiles_guard); promotions confirm. Delete account
   = `/api/account/delete` (deletes profile + auth user; refused for owners).
+  **Back hard stop (2026-12-02, owner: going back kept looping)**: the first
+  phone back retraces one step; a second back with no tap in between goes Home
+  (sheets closed, history unwound to the bottom entry, so the next back leaves
+  the app). Lives in `back-layer.ts`. Push history ONLY with `pushEntry` (it
+  stamps `creedDepth`, which the unwind needs), call `resetBackCount` on a page
+  move, and give a layer that must never be skipped `{ hold: true }` (quote
+  still building, Voice Walk). Tests `back-layer.test.ts`.
   `getLang()` falls back to the phone language; onboarding has EN/ES.
 - **Shop (custom) quests (2026-10-08)**: owners/managers make their own
   quests from Quests → Quests tab → **Shop quests** (`ShopQuestsManager.tsx`;

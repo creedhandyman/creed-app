@@ -743,7 +743,7 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
   useBackLayer(voiceRoomIdx !== null && !voiceBackRearm, () => {
     useStore.getState().showToast(tr("insp.backInVoiceWalk"), "info");
     setVoiceBackRearm(true);
-  });
+  }, { hold: true });
   // Per-room background processing status, keyed by room NAME (since
   // VoiceWalk's strip is keyed that way). Drives the ⏳/✓ chip badges.
   const [voiceProcessingStatus, setVoiceProcessingStatus] =

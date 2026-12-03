@@ -2396,7 +2396,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
     if (templateEdit) return exitEditor();
     if (mode === "edit" || (mode === "manual" && rooms.length > 0)) return exitEditor();
     setMode(null); // paste · empty manual · template
-  });
+  }, { hold: parsing || (mode === "quick" && !!qqWalk) });
 
   // Shown while the editor is building / editing a service instead of a quote.
   const templateBanner = templateEdit && (

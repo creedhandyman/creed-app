@@ -22,6 +22,8 @@ import Texts from "./screens/Texts";
 import Coachmark from "./Coachmark";
 import OfflineBanner from "./OfflineBanner";
 import GrizzHost from "./GrizzHost";
+import { isBackStop, pushEntry, resetBackCount } from "@/lib/back-layer";
+import { useGrizzUi } from "@/lib/grizz/ui";
 import { t } from "@/lib/i18n";
 import { setNavIntent } from "@/lib/nav-intent";
 import { useCrewHeartbeat } from "@/lib/crew-heartbeat";
@@ -78,13 +80,14 @@ export default function AppShell() {
     // app). Merging into Next's state keeps its markers.
     const seed = setTimeout(() => {
       const cur = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
-      window.history.replaceState({ ...cur, creedPage: "dash" }, "");
+      // creedDepth: a reload keeps the entries underneath, so keep the count.
+      window.history.replaceState({ ...cur, creedPage: "dash", creedDepth: cur.creedDepth ?? 0 }, "");
       // Onboarding can ask to land on the quote screen first (one-shot,
       // sessionStorage). It goes ON TOP of the dashboard entry, so back
       // returns Home. Only "qf" is honoured.
       let sp: string | null = null;
       try { sp = sessionStorage.getItem("c_start_page"); if (sp) sessionStorage.removeItem("c_start_page"); } catch { /* storage blocked */ }
-      if (sp === "qf") { window.history.pushState({ ...cur, creedPage: "qf" }, ""); setPage("qf"); }
+      if (sp === "qf") { pushEntry({ ...cur, creedPage: "qf" }); setPage("qf"); }
       // A text-reply push opens "/?texts=<phone>": land on that conversation
       // (on top of Home, so back returns there) and tidy the address.
       const qs = new URLSearchParams(window.location.search);
@@ -93,19 +96,31 @@ export default function AppShell() {
       // on top of Home) and tidy the address.
       const jp = qs.get("job");
       if (!tp && jp && /^[0-9a-f-]{36}$/i.test(jp)) {
-        window.history.replaceState({ ...cur, creedPage: "dash" }, "", "/");
-        window.history.pushState({ ...cur, creedPage: "jobs" }, "");
+        window.history.replaceState({ ...cur, creedPage: "dash", creedDepth: cur.creedDepth ?? 0 }, "", "/");
+        pushEntry({ ...cur, creedPage: "jobs" });
         setNavIntent({ page: "jobs", jobId: jp });
         setPage("jobs");
       }
       if (tp) {
-        window.history.replaceState({ ...cur, creedPage: "dash" }, "", "/");
-        window.history.pushState({ ...cur, creedPage: "texts" }, "");
+        window.history.replaceState({ ...cur, creedPage: "dash", creedDepth: cur.creedDepth ?? 0 }, "", "/");
+        pushEntry({ ...cur, creedPage: "texts" });
         setTextsTarget({ phone: tp });
         setPage("texts");
       }
     }, 0);
     const onPop = (e: PopStateEvent) => {
+      // Second back in a row: Home, with every sheet and level closed.
+      if (isBackStop(e)) {
+        setShowSettings(false);
+        setPage("dash");
+        setResetKey((k) => k + 1);
+        setEditJobId(null);
+        setJobDetailId(null);
+        useGrizzUi.getState().closeChat();
+        useGrizzUi.getState().closeGuide();
+        window.scrollTo(0, 0);
+        return;
+      }
       const st = (e.state || {}) as { creedPage?: string; creedSettings?: boolean };
       fromPop.current = true;
       if (st.creedSettings) {
@@ -125,7 +140,8 @@ export default function AppShell() {
   // hardware back closes it; the X button walks the same path (history.back)
   // so the entry is always consumed either way.
   const openSettingsNav = () => {
-    window.history.pushState({ creedSettings: true }, "");
+    resetBackCount();
+    pushEntry({ creedSettings: true });
     setShowSettings(true);
   };
 
@@ -151,7 +167,7 @@ export default function AppShell() {
     if (p !== "qf") setEditJobId(null);
     // Record the navigation in browser history (unless we're HANDLING a
     // back/forward right now) so the system back button retraces screens.
-    if (!fromPop.current && p !== page) window.history.pushState({ creedPage: p }, "");
+    if (!fromPop.current && p !== page) { resetBackCount(); pushEntry({ creedPage: p }); }
     // Scroll to top when switching screens
     window.scrollTo(0, 0);
     if (p !== "sched") setScheduleJobName(null);
