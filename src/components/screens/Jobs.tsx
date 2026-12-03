@@ -37,6 +37,8 @@ import { wrapPrint, openPrint } from "@/lib/print-template";
 import { formatHours } from "@/lib/dates";
 import { haversineMiles, ROAD_FACTOR, geocodeAddress, driveMinutes, cityContext } from "@/lib/geo";
 import { residentOnJob } from "@/lib/resident";
+import { buildJobTimeline } from "@/lib/job-timeline";
+import JobTimeline from "../JobTimeline";
 import { nextCustomerSmsConsent, residentSmsConsentOf, residentTextConsent } from "@/lib/sms-consent";
 import { isPropertyManager, type MessagePick } from "@/lib/sms-recipient";
 import {
@@ -342,7 +344,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
   }, []);
   // Phase 3: sub-screen opened from the detail's Work section (work order /
   // receipts). null = show the detail (or the list). Back clears it.
-  const [subScreen, setSubScreen] = useState<{ id: string; kind: "workorder" | "receipts" } | null>(null);
+  const [subScreen, setSubScreen] = useState<{ id: string; kind: "workorder" | "receipts" | "timeline" } | null>(null);
   // Opened straight onto a job (bell, a Home row, Schedule's "Open job"):
   // back returns to where you came from, not to a job list you never saw.
   // That detail gets no layer of its own (the page entry IS its back step).
@@ -1859,6 +1861,10 @@ ${invoicePhotosHtml}
               <span className="lf"><span className="ic" style={{ color: "var(--color-warning)" }}><Icon name="receipt" size={15} /></span> {t("jobs.receiptsAndPhotos")}</span>
               <Icon name="next" size={15} style={{ color: "var(--color-dim)" }} />
             </div>
+            <div className="linkrow" onClick={() => setSubScreen({ id: dj.id, kind: "timeline" })}>
+              <span className="lf"><span className="ic"><Icon name="time" size={15} /></span> {t("jobs.timeline")}</span>
+              <Icon name="next" size={15} style={{ color: "var(--color-dim)" }} />
+            </div>
           </div>
 
           {/* Manage */}
@@ -1972,7 +1978,7 @@ ${invoicePhotosHtml}
             <Icon name="back" size={15} /> {t("jobs.jobBack")}
           </button>
           <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 19, letterSpacing: ".5px" }}>
-            {subScreen.kind === "workorder" ? t("jobs.workOrderUpper") : t("jobs.receiptsUpper")}
+            {subScreen.kind === "workorder" ? t("jobs.workOrderUpper") : subScreen.kind === "timeline" ? t("jobs.timelineUpper") : t("jobs.receiptsUpper")}
           </div>
           <span style={{ width: 56 }} />
         </div>
@@ -2047,6 +2053,17 @@ ${invoicePhotosHtml}
             </div>
           );
         })()}
+
+        {subScreen.kind === "timeline" && (
+          <JobTimeline events={buildJobTimeline({
+            job: sj,
+            shifts: entriesForJob(sj, jobs, timeEntries),
+            receipts: sjReceipts,
+            // This job's visits; an old row with no job id counts by its address.
+            visits: useStore.getState().schedule.filter((v) => (v.job_id ? v.job_id === sj.id : !!sj.property && v.job === sj.property)),
+            now: Date.now(),
+          })} />
+        )}
 
         {subScreen.kind === "receipts" && (
           <>

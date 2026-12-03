@@ -2,6 +2,27 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Job timeline (2026-12-02)** — Jobs → a job → Work → **Timeline**: one
+  feed of what happened on the job, newest first, visits still ahead on top
+  ("Coming up"). Built on read from records already on the phone, no fetch,
+  no migration: request / job created, quote sent / opened (with count) /
+  follow-up / approved (signer, how, option, total from `blob.approval`),
+  visits (time + crew via `visitSnap`), one line per shift (who, how long,
+  from-to; an open one says "still on the clock"; hand-entered hours are a
+  day with no clock time), photos grouped per day and kind, receipts and
+  refunds, invoice sent, paid, review requested. ALL rules live in the pure
+  `lib/job-timeline.ts buildJobTimeline` (+ `timelineDays`, `photoTime`);
+  `components/JobTimeline.tsx` only draws it; Jobs feeds it
+  `entriesForJob` / `receiptsForJob` and the job's schedule rows (a legacy
+  row with no job id counts by address). A photo's time is the 13-digit
+  number its file name starts with (photos store no date); one with no
+  readable stamp is left out, not guessed. Money is shown as recorded
+  (`amount_paid`, receipts): the timeline never works out what is owed.
+  Tests: `job-timeline.test.ts`. Not in it yet: the texts thread and each
+  separate payment (both need a fetch), work-order ticks (no time is saved
+  for them), status changes (not recorded anywhere). Event sentences are
+  English only; the screen's own labels are translated.
+
 - **Ask Grizz chat, phase 1: read-only (2026-12-01, branch grizz-chat)**.
   More → Ask Grizz opens a chat (`components/GrizzChat.tsx`, a sheet) for
   owner / manager; crew still get the help guide (also linked from the chat's
