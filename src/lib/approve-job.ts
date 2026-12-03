@@ -16,6 +16,7 @@ import { itemInTier, type TierKey } from "./tiers";
 import { scopeFingerprint, type ApprovalRecord, type ApprovalVia } from "./approval";
 import { tryReadBlob } from "./job-blob";
 import { readSentTier } from "./quote-blob";
+import { coSum } from "./change-orders";
 
 type JobRow = { status?: string | null; rooms?: unknown; total?: number | string | null };
 
@@ -42,13 +43,17 @@ export function applyApproval(
   if (blob && (tier === "base" || tier === "better" || tier === "best")) {
     const tt = blob.tierTotals as Record<string, number> | undefined;
     if (blob.tieredQuote === true && tt && typeof tt[tier] === "number" && tt[tier] >= 0) {
-      patch.total = tt[tier];
+      // Plus change orders already approved on the job (a job worked before
+      // its quote was ever signed can have them): change-orders.ts row rule.
+      const co = coSum(blob);
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      patch.total = r2(tt[tier] + co.amount);
       blob.acceptedTier = tier;
       const bk = (blob.tierBreakdown as Record<string, { labor?: number; mat?: number; hrs?: number }> | undefined)?.[tier];
       if (bk) {
-        if (typeof bk.labor === "number") patch.total_labor = bk.labor;
-        if (typeof bk.mat === "number") patch.total_mat = bk.mat;
-        if (typeof bk.hrs === "number") patch.total_hrs = bk.hrs;
+        if (typeof bk.labor === "number") patch.total_labor = r2(bk.labor + co.labor);
+        if (typeof bk.mat === "number") patch.total_mat = r2(bk.mat + co.mat);
+        if (typeof bk.hrs === "number") patch.total_hrs = r2(bk.hrs + co.hrs);
       }
       // Tasks carry their line's option membership; untagged/legacy tasks
       // fall back to itemInTier's cumulative reading (never silently hidden).

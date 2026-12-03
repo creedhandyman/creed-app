@@ -2,6 +2,56 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Change orders (2026-12-02)** — extra work (or a credit) agreed AFTER a
+  job's quote was approved. Jobs → a job → Money → **Change orders**
+  (`components/ChangeOrders.tsx`): anyone on the job can write one down (a
+  tech notes what they found, no price); owner / manager price it (price to
+  the customer all-in, plus optional extra hours + materials cost for their
+  own numbers), **Send to customer** (the app's send sheet with a ready text +
+  the job's status link) or **They said yes** (in person / phone / paper, with
+  who), and **Remove**. The customer answers on `/status`
+  (`components/StatusChangeOrders.tsx`: typed name + Approve, or "No thanks").
+  ALL rules in pure `lib/change-orders.ts` (tests `change-orders.test.ts`);
+  lives in `rooms.changeOrders`, **no table, no migration**.
+  - **THE ROW RULE**: the job row's total / labor / materials / hours = the
+    quote's numbers PLUS every approved change order (`coSum`). Approving
+    adds, removing an approved one subtracts, and every writer that recomputes
+    the row from the quote adds `coSum` back: `quote-save.ts` (re-saving the
+    quote), `quote-totals.ts tierRowTotals` (send-as-tier), `approve-job.ts`
+    (a quote signed after the fact). `quote-blob.ts readPricedRates` takes the
+    change-order labor back OUT before inferring an old quote's rate. Add
+    `coSum` to any NEW writer of those four columns. Because the row carries
+    it, the invoice total, balance, pay links, Financials and the margin bars
+    follow with no other change.
+  - Only on accepted / scheduled / active / complete / invoiced jobs
+    (`canChangeOrder`). draft → sent → approved | declined; "void" = removed.
+    A draft with no price can't be sent or approved. Editing a sent one takes
+    it back to draft. Refused when the result would be below $0 or below what
+    the customer already paid; an approved one on a PAID job is locked.
+  - Approving adds ONE crew task (`custom: true`, `coId`, room "Change order
+    #n") so it shows in Work mode and survives the quote ↔ work-order sync;
+    removing takes it out unless the crew already ticked it.
+  - Money-changing steps (approve / decline / remove) go through
+    `/api/jobs/change-order`: customer = the status-link token or a portal
+    session that owns the job (approve or decline a SENT one only; the price
+    their page showed must still match); office = `requireOwner`, org-scoped.
+    Drafting / editing / sending are `patchBlob` writes (no money). The owner
+    gets the "quote approved" style alert when the CUSTOMER answers
+    (`notifyQuoteApproved` with `changeOrder`; same notification type, so no
+    CHECK-constraint migration).
+  - Customers never see drafts, removed ones, the office's hours / materials
+    cost or who wrote it: `customerChangeOrders` filters the blob in
+    `/api/public/job` and `/api/portal/me`.
+  - Also shown: the invoice (own line each, first line = the estimate without
+    them), the job timeline (sent / approved / declined / removed), and Grizz
+    `get_job` (`change_orders`).
+  - The sheets are drawn with `createPortal` to `document.body`: inside the
+    Money card a fixed sheet rendered see-through against the card.
+  - Not done: no signature pad (typed name only), the customer portal page
+    lists nothing yet (the status link is the place), the quote PDF does not
+    print them, Grizz can't create one, no reminder if the customer doesn't
+    answer. Tried end to end on fake data only, not on a real phone.
+
 - **Live job margin (2026-12-02)** — quoted vs actual SO FAR on a job being
   worked: an hours bar and a materials bar, green → amber → red. On the Jobs
   list card for `scheduled` / `active` jobs (slim pair + "Heading over" /

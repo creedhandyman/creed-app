@@ -21,6 +21,7 @@ const LOOK: Record<TimelineKind, { icon: string; color: string }> = {
   invoice_sent: { icon: "doc", color: "#7c83ff" },
   paid: { icon: "money", color: "#b57bff" },
   review: { icon: "star", color: "#f5c542" },
+  change_order: { icon: "edit", color: "var(--color-warning)" },
 };
 
 export default function JobTimeline({ events }: { events: TimelineEvent[] }) {

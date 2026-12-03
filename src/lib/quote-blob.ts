@@ -14,6 +14,7 @@
  * The quote's PHOTOS are deliberately not here: the editor and the PDF read them
  * differently on purpose (the PDF keeps `rendered` photos as such).
  */
+import { coSum } from "./change-orders";
 import type { JobDiscount } from "./types";
 import type { TaxMode } from "./tax";
 import type { RoomsBlob } from "./job-blob";
@@ -97,7 +98,8 @@ export function readPricedRates(
   const rooms = (Array.isArray(blob?.rooms) ? blob!.rooms : []) as { name?: unknown; items?: It[] }[];
   // Which lines the saved labor covers: every line, or (three-tier) one
   // priced tier's lines with that tier's saved labor.
-  let saved = Number(legacy.totalLabor);
+  // The row's labor includes approved change orders; the quote's does not.
+  let saved = Number(legacy.totalLabor) - coSum(blob).labor;
   let keep: (it: It) => boolean = () => true;
   const tb = blob?.tieredQuote === true ? (blob?.tierBreakdown as Record<string, { labor?: unknown }> | null) : null;
   if (tb && typeof tb === "object") {

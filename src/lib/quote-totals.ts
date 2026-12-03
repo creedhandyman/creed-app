@@ -16,6 +16,7 @@ import { tryReadBlob, type RoomsBlob } from "./job-blob";
 import { readSentTier } from "./quote-blob";
 import { RECOMMENDED_TIER, type TierKey } from "./tiers";
 import { leadDraftMoney } from "./lead-draft-info";
+import { coSum } from "./change-orders";
 
 const isTier = (v: unknown): v is TierKey => v === "base" || v === "better" || v === "best";
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -46,11 +47,14 @@ export function tierRowTotals(blob: RoomsBlob | null | undefined, fallback?: Tie
   const total = num(tt?.[key]);
   if (total === null) return null;
   const bk = (blob.tierBreakdown as Record<string, { labor?: unknown; mat?: unknown; hrs?: unknown }> | null | undefined)?.[key];
-  const out: RowTotals = { total };
+  // Plus approved change orders (change-orders.ts, THE ROW RULE).
+  const co = coSum(blob);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const out: RowTotals = { total: r2(total + co.amount) };
   const labor = num(bk?.labor), mat = num(bk?.mat), hrs = num(bk?.hrs);
-  if (labor !== null) out.total_labor = labor;
-  if (mat !== null) out.total_mat = mat;
-  if (hrs !== null) out.total_hrs = hrs;
+  if (labor !== null) out.total_labor = r2(labor + co.labor);
+  if (mat !== null) out.total_mat = r2(mat + co.mat);
+  if (hrs !== null) out.total_hrs = r2(hrs + co.hrs);
   return out;
 }
 

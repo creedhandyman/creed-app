@@ -39,6 +39,8 @@ import { haversineMiles, ROAD_FACTOR, geocodeAddress, driveMinutes, cityContext 
 import { residentOnJob } from "@/lib/resident";
 import { jobMargin } from "@/lib/job-margin";
 import JobMarginBars from "@/components/JobMargin";
+import ChangeOrders from "@/components/ChangeOrders";
+import { coAmountText, coSum, readChangeOrders, type ChangeOrder } from "@/lib/change-orders";
 import { buildJobTimeline } from "@/lib/job-timeline";
 import JobTimeline from "../JobTimeline";
 import { nextCustomerSmsConsent, residentSmsConsentOf, residentTextConsent } from "@/lib/sms-consent";
@@ -789,6 +791,21 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
     });
   };
 
+  // "Send to customer" on a change order: a ready text with what it is, the
+  // price, and the job link where they approve it. Only the customer gets it.
+  const sendChangeOrderMsg = async (job: Job, co: ChangeOrder) => {
+    let url = "";
+    try { url = await getStatusLink(job.id); } catch { url = ""; }
+    const prop = job.property || "your property";
+    const msg = `Hi ${job.client || "there"}! While working at ${prop} we found something extra: ${co.title} (${coAmountText(co.amount)}).${co.note ? ` ${co.note}` : ""}\n\nPlease review and approve it here before we go ahead: ${url}`;
+    setSendStrip({
+      jobId: job.id,
+      title: t("co.sendTitle"),
+      subject: `Change order — ${prop}`,
+      recipients: stripRecipients(job, msg).slice(0, 1),
+    });
+  };
+
   // Paid-to-date / balance — what the customer actually still owes.
   // (balanceOf + the invoice wording live in lib/job-send.ts, shared with
   // Work mode's "Complete & invoice" step.)
@@ -985,6 +1002,10 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
     // is derived as the reconciling remainder and every line foots to it
     // exactly, even if an org setting changed since the quote was saved.
     const subtotal = Math.round(((j.total_labor || 0) + (j.total_mat || 0)) * 100) / 100;
+    // Approved change orders print on their own lines; the first line is the
+    // original estimate without them (the row totals include them).
+    const invCos = readChangeOrders(j.rooms).filter((c) => c.status === "approved");
+    const invCo = coSum(j.rooms);
     // Malformed rooms → readBlob's {} → no discount line.
     const discParsed = readDiscount(readBlob(j.rooms).discount);
     // Flat-price quote: the invoice shows one price, never hours / labor split.
@@ -1075,11 +1096,18 @@ ${pics.map((p) => `  <figure style="margin:0;break-inside:avoid;page-break-insid
   <tbody>
     <tr>
       <td><b>${escapeHtml(workLine.title)}</b><br/><span class="dim" style="font-size:11px">${workLine.fromJob ? escapeHtml(j.property) + " · " : ""}Per accepted estimate, work completed ${escapeHtml(j.job_date || "")}</span></td>
-      ${flatInv ? "" : `<td class="r">${(j.total_hrs || 0).toFixed(1)}</td>
-      <td class="r">$${(j.total_labor || 0).toFixed(2)}</td>
-      <td class="r">$${(j.total_mat || 0).toFixed(2)}</td>`}
-      <td class="r">$${subtotal.toFixed(2)}</td>
+      ${flatInv ? "" : `<td class="r">${Math.max(0, (j.total_hrs || 0) - invCo.hrs).toFixed(1)}</td>
+      <td class="r">$${Math.max(0, (j.total_labor || 0) - invCo.labor).toFixed(2)}</td>
+      <td class="r">$${Math.max(0, (j.total_mat || 0) - invCo.mat).toFixed(2)}</td>`}
+      <td class="r">$${(subtotal - invCo.amount).toFixed(2)}</td>
     </tr>
+    ${invCos.map((c) => `<tr>
+      <td><b>Change order #${c.n}: ${escapeHtml(c.title)}</b>${c.note ? `<br/><span class="dim" style="font-size:11px">${escapeHtml(c.note)}</span>` : ""}</td>
+      ${flatInv ? "" : `<td class="r">${c.hours ? c.hours.toFixed(1) : ""}</td>
+      <td class="r">${c.amount < 0 ? "-" : ""}$${Math.abs(c.amount - (c.materials || 0)).toFixed(2)}</td>
+      <td class="r">$${(c.materials || 0).toFixed(2)}</td>`}
+      <td class="r">${c.amount < 0 ? "-" : ""}$${Math.abs(c.amount).toFixed(2)}</td>
+    </tr>`).join("")}
   </tbody>
 </table>
 
@@ -1749,6 +1777,7 @@ ${invoicePhotosHtml}
                 </>
               );
             })()}
+            <ChangeOrders job={dj} isAdmin={isAdmin} userName={user.name || ""} onSend={(co) => void sendChangeOrderMsg(dj, co)} />
             {(dj.status === "complete" || dj.status === "invoiced" || dj.status === "paid") && (() => {
               const { due: balanceDue } = balanceOf(dj);
               const btn = { fontSize: 14, padding: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 } as const;

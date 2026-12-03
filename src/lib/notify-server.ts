@@ -335,7 +335,11 @@ export async function notifyJobPaid(
  */
 export async function notifyQuoteApproved(
   supabase: SupabaseClient,
-  p: { jobId: string; orgId: string; total: number; property?: string | null; client?: string | null; option?: string | null },
+  p: {
+    jobId: string; orgId: string; total: number; property?: string | null; client?: string | null; option?: string | null;
+    /** The customer answered a CHANGE ORDER (not the quote): same alert type, its own wording. */
+    changeOrder?: { n: number; title: string; amount: string; declined?: boolean };
+  },
 ): Promise<void> {
   try {
     if (!p.orgId || !p.jobId) return;
@@ -344,15 +348,18 @@ export async function notifyQuoteApproved(
     const who = p.client || "Your customer";
     const what = p.property || "their job";
     const amt = `$${(Number(p.total) || 0).toFixed(2)}`;
-    const title = "Quote approved";
-    const body = `${who} approved & signed ${what} — ${amt}${p.option ? ` (${p.option})` : ""}. Tap to schedule it.`;
+    const co = p.changeOrder;
+    const title = co ? (co.declined ? "Change order declined" : "Change order approved") : "Quote approved";
+    const body = co
+      ? `${who} ${co.declined ? "declined" : "approved"} change order #${co.n} at ${what}: ${co.title} (${co.amount}).${co.declined ? "" : ` The job is now ${amt}.`}`
+      : `${who} approved & signed ${what} — ${amt}${p.option ? ` (${p.option})` : ""}. Tap to schedule it.`;
     await dispatchNotifications(supabase, {
       orgId: p.orgId,
       type: "quote_approved",
       title,
       body,
       jobId: p.jobId,
-      smsBody: `${title}: ${who} approved ${what} — ${amt}.`,
+      smsBody: co ? `${title}: ${who}, ${what}, ${co.title} (${co.amount}).` : `${title}: ${who} approved ${what} — ${amt}.`,
       recipients,
     });
   } catch (e) {

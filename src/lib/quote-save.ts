@@ -34,6 +34,7 @@
  * The pricing numbers (gt/tl/tm/th, tier totals…) are inputs: the price cascade
  * lives in pricing.ts and runs in the editor.
  */
+import { coSum } from "./change-orders";
 import type { JobFacts } from "./cautions";
 import type { Room } from "./types";
 import type { GuideStep } from "./parser";
@@ -299,6 +300,13 @@ export function buildQuoteSave(input: QuoteSaveInput): QuoteSaveResult {
     // pre-approval keeps every task (legacy single-tier tasks fall back to the
     // cumulative reading via itemInTier).
     if (isAccepted) blob.workOrder = workOrder.filter((w) => itemInTier(w, key));
+  }
+  // Approved change orders stay on the row when the quote is saved again
+  // (change-orders.ts, THE ROW RULE).
+  const co = coSum(blob);
+  if (co.count) {
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    total = r2(total + co.amount); labor = r2(labor + co.labor); mat = r2(mat + co.mat); hrs = r2(hrs + co.hrs);
   }
 
   const row = {

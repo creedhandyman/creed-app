@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceClient } from "@/lib/api-auth";
 import { customerSafeBlob } from "@/lib/ai-hours";
+import { customerChangeOrders } from "@/lib/change-orders";
 import { upcomingVisits, type CustomerVisit, type SchedRowForCustomer } from "@/lib/customer-visits";
 import { ymdInZone } from "@/lib/dates";
 import { isValidTimeZone } from "@/lib/tz";
@@ -126,7 +127,7 @@ export async function GET(req: NextRequest) {
     }
 
     // aiHrs + the consent record's IP are internal — see ai-hours.ts.
-    return NextResponse.json({ job: { ...job, rooms: customerSafeBlob(job.rooms) }, org, visits });
+    return NextResponse.json({ job: { ...job, rooms: customerChangeOrders(customerSafeBlob(job.rooms)) }, org, visits });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
     // eslint-disable-next-line no-console

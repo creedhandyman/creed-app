@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { verifySession, PORTAL_COOKIE_NAME } from "@/lib/portal-session";
 import { customerSafeBlob } from "@/lib/ai-hours";
+import { customerChangeOrders } from "@/lib/change-orders";
 import { availableCreditCents, referralLink } from "@/lib/referrals";
 import { siteOrigin } from "@/lib/site-url";
 
@@ -168,7 +169,7 @@ export async function GET(req: NextRequest) {
       customer: (({ sms_consent: _consent, ...rest }) => rest)(customerRes.data[0] as Record<string, unknown>),
       addresses: addressesRes.data || [],
       // aiHrs + the consent record's IP are internal — see ai-hours.ts.
-      jobs: jobs.map((j) => ({ ...j, rooms: customerSafeBlob(j.rooms) })),
+      jobs: jobs.map((j) => ({ ...j, rooms: customerChangeOrders(customerSafeBlob(j.rooms)) })),
       receipts,
       memberships: enrichedMemberships,
       plans,

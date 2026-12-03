@@ -5,6 +5,17 @@ const iso = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m -
 const NOW = at(2026, 12, 2, 12);
 const photo = (t: number, type: string) => ({ url: `https://x.supabase.co/storage/v1/object/public/photos/${t}_ab12.jpg`, type, label: "" });
 
+test("change orders show when sent and when decided", () => {
+  const { buildJobTimeline } = require("@/lib/job-timeline");
+  const rooms = JSON.stringify({ changeOrders: [
+    { id: "c1", n: 1, title: "Replace rotted fascia", amount: 240, status: "approved", created_at: "2026-12-01T15:00:00Z", sent_at: "2026-12-01T16:00:00Z", decided_at: "2026-12-01T17:00:00Z", approval: { via: "online", signer: "Ben Turner" } },
+    { id: "c2", n: 2, title: "Not sent", amount: 0, status: "draft", created_at: "2026-12-01T15:00:00Z" },
+  ] });
+  const ev = buildJobTimeline({ job: { id: "j", rooms }, now: Date.parse("2026-12-02T00:00:00Z") }).filter((e: { kind: string }) => e.kind === "change_order");
+  expect(ev.map((e: { title: string }) => e.title)).toEqual(["Change order approved", "Change order sent"]);
+  expect(ev[0].detail).toBe("#1 Replace rotted fascia (+$240.00) · online, by Ben Turner");
+});
+
 describe("job timeline", () => {
   const job = {
     id: "j1",

@@ -13,6 +13,7 @@ import { siteOrigin } from "../site-url";
 import { localNow, readBookingSettings, addDays } from "../booking";
 import { isUuid } from "./plan";
 import { residentOnJob } from "../resident";
+import { readChangeOrders } from "../change-orders";
 import {
   appendNote, checkStatusChange, checklistOf, cleanNote, cleanStatuses, customerHit, fillClients, invoiceState, jobTitle,
   quoteState, resolveRange, sortVisits, visitInRange, visitOut, type JobLite, type SchedRowLike, type VisitOut,
@@ -193,6 +194,11 @@ const getJob: Handler = async (ctx, a) => {
       : null,
     trade: j.trade || null,
     created_at: j.created_at || null,
+    // Extra work agreed after the quote. Approved ones are already in the job's total.
+    change_orders: readChangeOrders(blob).filter((c) => c.status !== "void").map((c) => ({
+      number: c.n, what: c.title, amount: c.amount,
+      status: c.status === "sent" ? "waiting for the customer" : c.status === "draft" ? "not sent yet" : c.status,
+    })),
     visits,
     checklist,
     checklist_done: `${checklist.filter((c) => c.done).length} of ${checklist.length}`,

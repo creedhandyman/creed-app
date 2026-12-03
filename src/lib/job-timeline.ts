@@ -28,10 +28,11 @@
 import { parseEntryDate, formatHours } from "./dates";
 import { readBlob } from "./job-blob";
 import { visitSnap } from "./schedule-notify";
+import { readChangeOrders, coAmountText, coApprovalText } from "./change-orders";
 
 export type TimelineKind =
   | "created" | "quote_sent" | "quote_viewed" | "quote_followup" | "approved"
-  | "visit" | "shift" | "photos" | "receipt" | "invoice_sent" | "paid" | "review";
+  | "visit" | "shift" | "photos" | "receipt" | "invoice_sent" | "paid" | "review" | "change_order";
 
 export interface TimelineEvent {
   kind: TimelineKind;
@@ -133,6 +134,18 @@ export function buildJobTimeline(input: {
       kind: "approved", at: approved, timed: true, title: "Quote approved",
       detail: [approval.signer && `by ${approval.signer}`, how, approval.tier && `option: ${approval.tier}`, Number(approval.total) > 0 && money(approval.total)].filter(Boolean).join(" · ") || undefined,
     });
+  }
+
+  // ── Change orders: sent, then approved / declined / cancelled ─────────────
+  for (const c of readChangeOrders(blob)) {
+    const what = `#${c.n} ${c.title}${c.amount ? ` (${coAmountText(c.amount)})` : ""}`;
+    const sentAt = ms(c.sent_at);
+    if (sentAt != null) add({ kind: "change_order", at: sentAt, timed: true, title: "Change order sent", detail: what });
+    const decided = ms(c.decided_at);
+    if (decided != null && c.status !== "draft" && c.status !== "sent") {
+      const word = c.status === "approved" ? "approved" : c.status === "declined" ? "declined" : "cancelled";
+      add({ kind: "change_order", at: decided, timed: true, title: `Change order ${word}`, detail: [what, coApprovalText(c).replace(/^Approved /, "")].filter(Boolean).join(" · ") });
+    }
   }
 
   // ── Visits ────────────────────────────────────────────────────────────────

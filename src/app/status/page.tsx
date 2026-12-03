@@ -17,6 +17,7 @@ import { pricingInputs, quoteSections } from "@/lib/pricing";
 import { readPricedRates } from "@/lib/quote-blob";
 import { apiFetch } from "@/lib/api";
 import { visitText, type CustomerVisit } from "@/lib/customer-visits";
+import StatusChangeOrders from "@/components/StatusChangeOrders";
 
 const STATUS_STEPS = [
   { key: "quoted", label: "Quoted", icon: "📝" },
@@ -726,6 +727,9 @@ function StatusContent() {
             <Icon name="download" size={16} /> Download Quote (PDF)
           </button>
         )}
+
+        {/* Extra work found during the job: approve or decline it here. */}
+        <StatusChangeOrders jobId={job.id} token={token} rooms={job.rooms} orgName={org?.name || "Your contractor"} defaultName={job.client || ""} total={Number(job.total) || 0} />
 
         {/* Signature + approval */}
         <div className="card" ref={signCardRef} style={{ scrollMarginTop: 12 }}>
