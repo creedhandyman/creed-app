@@ -24,7 +24,7 @@
  */
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { residentContact } from "@/lib/resident";
+import { residentOnJob } from "@/lib/resident";
 import { isPropertyManager, type RecipientRole } from "@/lib/sms-recipient";
 import { textBody } from "@/lib/sms-templates";
 import { smsHref as buildSmsHref } from "@/lib/job-send";
@@ -63,7 +63,7 @@ export default function SmsNotifyButtons({ jobId, compact, variant = "row" }: Pr
   // Tenant/resident contact from the job blob. On a PM job it's the only
   // recipient; elsewhere it's a separate chip only when they have their OWN
   // phone (same number = same person, no chips).
-  const res = job ? residentContact(job.rooms) : { name: "", phone: "", email: "" };
+  const res = job ? residentOnJob(job.rooms) : { name: "", phone: "", email: "" };
   const tenantPhone = pm
     ? res.phone
     : res.phone && res.phone.replace(/[^\d]/g, "") !== clientPhone.replace(/[^\d]/g, "") ? res.phone : "";

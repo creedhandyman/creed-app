@@ -12,7 +12,7 @@ import { readTierRooms, readTierNames } from "../quote-blob";
 import { siteOrigin } from "../site-url";
 import { localNow, readBookingSettings, addDays } from "../booking";
 import { isUuid } from "./plan";
-import { residentContact } from "../resident";
+import { residentOnJob } from "../resident";
 import {
   appendNote, checkStatusChange, checklistOf, cleanNote, cleanStatuses, customerHit, fillClients, invoiceState, jobTitle,
   quoteState, resolveRange, sortVisits, visitInRange, visitOut, type JobLite, type SchedRowLike, type VisitOut,
@@ -32,6 +32,8 @@ type JobRow = JobLite & {
   job_date?: string | null; created_at?: string | null; total?: number | null; amount_paid?: number | null; trade?: string | null;
   quote_sent_at?: string | null; quote_viewed_at?: string | null; quote_view_count?: number | null; approved_at?: string | null;
   client_signature?: string | null; paid_at?: string | null; rooms?: string | null; invoice_sent_at?: string | null;
+  /** The tenant's name, filled by titlesFor from the job blob. */
+  resident?: string;
 };
 
 /** The business's "today" + time zone. */
@@ -78,6 +80,12 @@ async function jobsByIds(ctx: AgentCtx, ids: string[], cols = JOB_LIGHT): Promis
 /** Titles need the blob; fetched only for the jobs being returned. */
 async function titlesFor(ctx: AgentCtx, jobs: JobRow[]): Promise<Map<string, string>> {
   const rows = await jobsByIds(ctx, jobs.map((j) => j.id), "id, rooms, trade, property");
+  // The same read gives each job's resident (the tenant on a property-manager job).
+  for (const r of rows) {
+    const name = residentOnJob(r.rooms).name;
+    const job = name ? jobs.find((j) => j.id === r.id) : null;
+    if (job) job.resident = name;
+  }
   return new Map(rows.map((r) => [r.id, jobTitle(tryReadBlob(r.rooms) || {}, r)]));
 }
 
@@ -98,6 +106,7 @@ function jobCard(j: JobRow, title: string, visits: VisitOut[]) {
   const crew = [...new Set(visits.flatMap((v) => v.crew))];
   return {
     job_id: j.id, title, customer: j.client || "", customer_id: j.customer_id || null, address: j.property || "",
+    ...(j.resident ? { resident: j.resident } : {}),
     status: j.status, archived: !!j.archived, total: Math.round((Number(j.total) || 0) * 100) / 100,
     job_date: j.job_date || null, visits: visits.map(({ schedule_id, date, end_date, time, time_label, crew: c }) => ({ schedule_id, date, end_date, time, time_label, crew: c })),
     crew, link: appLink(j.id),
@@ -162,7 +171,7 @@ const getJob: Handler = async (ctx, a) => {
   const j = data as unknown as JobRow;
   await withNames(ctx, [j]);
   const blob: RoomsBlob = tryReadBlob(j.rooms) || {};
-  const resident = residentContact(j.rooms);
+  const { fromText: residentFromText, ...resident } = residentOnJob(j.rooms);
   const visits = ((await visitsForJobs(ctx, [j.id])).get(j.id) || []).map((r) => visitOut(r, j)).sort(sortVisits);
   let customer: Record<string, unknown> | null = null;
   if (j.customer_id) {
@@ -179,7 +188,9 @@ const getJob: Handler = async (ctx, a) => {
     request: typeof blob.leadDescription === "string" ? blob.leadDescription.slice(0, 2000) : null,
     customer,
     // The person living at the property, when the customer is a property manager.
-    resident: resident.name || resident.phone || resident.email ? resident : null,
+    resident: resident.name || resident.phone || resident.email
+      ? { ...resident, ...(residentFromText ? { source: "read from the work-order text, not yet saved on the job" } : {}) }
+      : null,
     trade: j.trade || null,
     created_at: j.created_at || null,
     visits,

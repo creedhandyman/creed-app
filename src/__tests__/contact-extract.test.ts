@@ -126,3 +126,32 @@ describe("planContactFill", () => {
     expect(plan.customer).toBeNull();
   });
 });
+
+describe("the resident read from a work order's text (lib/resident residentOnJob)", () => {
+  const { residentOnJob, residentContact } = require("@/lib/resident") as typeof import("@/lib/resident");
+  const blob = (o: Record<string, unknown>) => JSON.stringify(o);
+  it("reads a labeled tenant, with a middle initial, phone and email", () => {
+    const r = residentOnJob(blob({ leadDescription: "[AppFolio WO #1-1] Basement has wet carpet. Tenant: Taylor P. Spyker, (304) 555-0155, tp@example.com. Permission to enter: yes. Maintenance limit $300." }));
+    expect(r).toEqual({ name: "Taylor P Spyker", phone: "(304) 555-0155", email: "tp@example.com", fromText: true });
+  });
+  it("is not what automatic messages use: residentContact stays on the saved fields", () => {
+    expect(residentContact(blob({ leadDescription: "Tenant: Mary Jones, 316-555-0142" }))).toEqual({ name: "", phone: "", email: "" });
+  });
+  it("never takes an unlabeled number, or one far from the label", () => {
+    expect(residentOnJob(blob({ leadDescription: "Stove replacement. $300 limit, contact Tyler Harrison 316-555-0100." })).fromText).toBe(false);
+    expect(residentOnJob(blob({ leadDescription: "Tenant reports lots of bugs. Resident says the globe is stuck. Call 316-555-0100." })).fromText).toBe(false);
+    const far = residentOnJob(blob({ leadDescription: "Tenant: Mary Jones. Permission to enter: yes. Pet: dog. Maintenance limit $300. Created 11/10. Site visit 11/20, office line 316-555-0100." }));
+    expect(far).toEqual({ name: "Mary Jones", phone: "", email: "", fromText: true });
+  });
+  it("a saved field wins, and a field saved empty stays empty", () => {
+    const text = "Tenant: Mary Jones, 316-555-0142";
+    expect(residentOnJob(blob({ leadDescription: text, residentName: "Maria J." }))).toEqual({ name: "Maria J.", phone: "(316) 555-0142", email: "", fromText: true });
+    expect(residentOnJob(blob({ leadDescription: text, residentName: "", residentPhone: "", residentEmail: "" }))).toEqual({ name: "", phone: "", email: "", fromText: false });
+    expect(residentOnJob(blob({ leadDescription: text, tenantName: "Sam", tenantPhone: "3165550111", tenantEmail: "" }))).toEqual({ name: "Sam", phone: "3165550111", email: "", fromText: false });
+  });
+  it("reads the job notes too, and survives a bad blob", () => {
+    expect(residentOnJob(blob({ jobNotes: "Resident: Ann Lee 316-555-0177" })).name).toBe("Ann Lee");
+    expect(residentOnJob("not json")).toEqual({ name: "", phone: "", email: "", fromText: false });
+    expect(residentOnJob(null)).toEqual({ name: "", phone: "", email: "", fromText: false });
+  });
+});

@@ -75,6 +75,8 @@ const NOT_NAME = new Set([
 /** A person's name at the START of a label segment: up to 4 words, stopping at
  *  punctuation, a digit, an @, or a word that isn't name-like. */
 function leadingName(seg: string): string {
+  // "Taylor P. Spyker": a middle initial's full stop does not end the name.
+  seg = seg.replace(/\b([A-Z])\.\s+(?=[A-Z][a-z])/g, "$1 ");
   const cut = seg.split(/[.,;:()|/\n\r]|\s[-–—]\s|\d|@/)[0] || "";
   const out: string[] = [];
   for (const w of cut.trim().split(/\s+/)) {
@@ -111,7 +113,13 @@ function firstOf(re: RegExp, s: string, skip: (v: string) => boolean): { value: 
 }
 
 /** Pull customer / resident / unlabeled contact details out of free text. */
-export function extractContacts(text: string, opts: { exclude?: (string | null | undefined)[] } = {}): ExtractedContacts {
+export function extractContacts(text: string, opts: {
+  exclude?: (string | null | undefined)[];
+  /** Only take a labeled person's phone / email from this many characters
+   *  after their label. For reading WITHOUT anyone reviewing the result
+   *  (lib/resident.ts): a number far down the same line may be someone else's. */
+  near?: number;
+} = {}): ExtractedContacts {
   const out: ExtractedContacts = { customer: EMPTY(), resident: EMPTY(), loose: EMPTY() };
   const src = (text || "").replace(/\\n/g, "\n");
   if (!src.trim()) return out;
@@ -135,7 +143,7 @@ export function extractContacts(text: string, opts: { exclude?: (string | null |
     const nextLabel = labels[i + 1]?.start ?? src.length;
     const nl = src.indexOf("\n", l.bodyStart);
     const end = Math.min(nextLabel, nl === -1 ? src.length : nl);
-    const seg = src.slice(l.bodyStart, end);
+    const seg = src.slice(l.bodyStart, opts.near ? Math.min(end, l.bodyStart + opts.near) : end);
     covered.push([l.start, end]);
     const slot = out[l.who];
     if (!slot.name) slot.name = leadingName(seg);

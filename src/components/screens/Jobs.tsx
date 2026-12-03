@@ -36,7 +36,7 @@ import TextsCard from "../TextsCard";
 import { wrapPrint, openPrint } from "@/lib/print-template";
 import { formatHours } from "@/lib/dates";
 import { haversineMiles, ROAD_FACTOR, geocodeAddress, driveMinutes, cityContext } from "@/lib/geo";
-import { residentContact } from "@/lib/resident";
+import { residentOnJob } from "@/lib/resident";
 import { nextCustomerSmsConsent, residentSmsConsentOf, residentTextConsent } from "@/lib/sms-consent";
 import { isPropertyManager, type MessagePick } from "@/lib/sms-recipient";
 import {
@@ -681,7 +681,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
     const list: StripRecipient[] = [
       { label: (job.client || cust?.name || "Client").split(/\s+/).slice(0, 2).join(" "), phone: clientPhone, email: cust?.email || "", message: clientMsg, pick: "client" },
     ];
-    const res = residentContact(job.rooms);
+    const res = residentOnJob(job.rooms);
     if (res.phone && res.phone.replace(/[^\d]/g, "") !== clientPhone.replace(/[^\d]/g, "")) {
       list.push({
         label: res.name ? `${t("jobs.tenantLabel")} · ${res.name.split(/\s+/)[0]}` : t("jobs.tenantLabel"),
@@ -1500,11 +1500,21 @@ ${invoicePhotosHtml}
                 on the rooms blob (residentName/Phone/Email); AppFolio
                 imports pre-fill via tenantName/tenantPhone (lib/resident). */}
             {(() => {
-              const res = residentContact(dj.rooms);
+              // Saved fields, else the tenant written into the work-order text.
+              const res = residentOnJob(dj.rooms);
+              const shown = { residentName: res.name, residentPhone: res.phone, residentEmail: res.email };
               const saveResident = (field: "residentName" | "residentPhone" | "residentEmail", val: string) => {
-                if (val === (((readBlob(dj.rooms)[field]) as string) || "")) return; // unchanged / blank stays blank
+                if (val === shown[field]) return; // unchanged
+                // Clearing a value read from the text saves it EMPTY, so it stays cleared.
                 return patchBlob(dj.id, { [field]: val }).then((r) => { if (r.ok && r.changed) void loadAll(); });
               };
+              // One tap puts what was read from the text on file (reviews and
+              // automatic texts only ever use saved details).
+              const keepRead = () => patchBlob(dj.id, (b) => ({
+                ...(typeof b.residentName !== "string" && res.name ? { residentName: res.name } : {}),
+                ...(typeof b.residentPhone !== "string" && res.phone ? { residentPhone: res.phone } : {}),
+                ...(typeof b.residentEmail !== "string" && res.email ? { residentEmail: res.email } : {}),
+              })).then((r) => { if (r.ok && r.changed) void loadAll(); });
               const inputStyle = { flex: 1, maxWidth: 180, textAlign: "right" as const, background: "transparent", border: "none", borderBottom: "1px dashed var(--color-border-dark, #2a2a3e)", padding: "2px 4px", fontSize: 14, color: "inherit" };
               return (
                 <>
@@ -1523,6 +1533,12 @@ ${invoicePhotosHtml}
                     <input key={`re-${dj.id}`} type="email" defaultValue={res.email} placeholder="—" aria-label={t("jobs.residentEmail")}
                       onBlur={(e) => saveResident("residentEmail", e.target.value.trim())} style={inputStyle} />
                   </div>
+                  {res.fromText && (
+                    <div className="drow" style={{ alignItems: "center", gap: 8 }}>
+                      <span className="dim" style={{ fontSize: 14, lineHeight: 1.4, flex: 1 }}>{t("jobs.residentRead")}</span>
+                      <button className="bo" onClick={() => void keepRead()} style={{ fontSize: 14, padding: "6px 12px", flexShrink: 0 }}>{t("jobs.residentKeep")}</button>
+                    </div>
+                  )}
                   {/* The resident's OWN yes to automatic texts (reminders, review
                       requests). The customer's consent never covers them. Tied
                       to the number on file (lib/sms-consent residentTextConsent). */}

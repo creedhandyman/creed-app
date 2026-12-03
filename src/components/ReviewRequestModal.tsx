@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { db, supabase } from "@/lib/supabase";
-import { residentContact } from "@/lib/resident";
+import { residentOnJob } from "@/lib/resident";
 import { t } from "@/lib/i18n";
 import { Icon } from "./Icon";
 import type { Job, Customer } from "@/lib/types";
@@ -47,7 +47,7 @@ export default function ReviewRequestModal({ job, onClose, onSent }: Props) {
     const orgName = org?.name || "us";
     // Greet the RESIDENT when one is on file (PM jobs) — same preference
     // the automated cron uses (lib/resident.ts).
-    const resident = residentContact(job.rooms);
+    const resident = residentOnJob(job.rooms);
     const firstName = (resident.name || job.client || c?.name || "").split(/\s+/)[0] || "";
 
     setMessage(
@@ -60,7 +60,7 @@ export default function ReviewRequestModal({ job, onClose, onSent }: Props) {
 
   // Resident contact beats the paying customer's — a PM's number here
   // would ask the same manager for a review after every work order.
-  const resident = residentContact(job.rooms);
+  const resident = residentOnJob(job.rooms);
   const phone = resident.phone || customer?.phone || "";
   const email = resident.email || customer?.email || "";
 

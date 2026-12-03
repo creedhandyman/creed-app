@@ -160,6 +160,26 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   week card (`week-client.ts`, from the store's customers). `get_job` also
   returns `resident` (the tenant from `lib/resident.ts`) when one is on file.
   New job reads in these tools must go through `withNames`.
+  **Resident read from the work-order text (2026-12-02)**: most
+  property-manager work orders arrive with the tenant only in the text
+  ("Tenant: Mary Jones, (316) 555-0142, mary@x.com", written by an assistant
+  or a paste), so the saved resident fields were empty on nearly every job.
+  `lib/resident.ts residentOnJob(rooms)` = the saved fields, and for any field
+  NEVER saved, the labeled tenant in `leadDescription` / `jobNotes`
+  (`contact-extract.ts extractContacts(text, {near: 90})`: label required,
+  phone / email only within 90 characters of it; a middle initial no longer
+  cuts the name). A field saved empty stays empty (how a wrong read is
+  cleared). `fromText` marks a read value. Used where a person is looking or
+  sending by hand: Jobs detail (fields prefilled + a "Read from the work
+  order · Save" row that writes them), the Jobs text strip,
+  `SmsNotifyButtons`, `ReviewRequestModal`, and Grizz / agent `get_job`
+  (`resident`, with a `source` note when read) and `list_jobs` cards
+  (`resident` name). AUTOMATIC senders keep `residentContact` (saved fields
+  only): the review-request cron, `sms-recipient`, inbound-text matching.
+  Nobody is contacted automatically on a number read from free text until it
+  is saved. Tests in `contact-extract.test.ts`. No migration, no data
+  written: 13 existing jobs gained a shown resident; the other
+  property-manager jobs have no tenant written anywhere.
 - **Grizz's cautions (2026-11-30, branch grizz-cautions)**. Replaces the
   per-line scope checklist ("Grizz's checklist") on the quote screen. Bernard:
   a simple cautions section with only the safety issues the quoted work
