@@ -2,6 +2,26 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Live job margin (2026-12-02)** — quoted vs actual SO FAR on a job being
+  worked: an hours bar and a materials bar, green → amber → red. On the Jobs
+  list card for `scheduled` / `active` jobs (slim pair + "Heading over" /
+  "Over the quote") and on the job screen's Money card under the three tiles
+  (any status with a saved quote), where owner / manager also see "Left after
+  labor and materials so far: $X of the $P price". All rules in pure
+  `lib/job-margin.ts jobMargin` (tests `job-margin.test.ts`); drawn by
+  `components/JobMargin.tsx`; Jobs feeds it via `marginOf(job, recovered?)`
+  (`entriesForJob`, `receiptsForJob`, profile rates). Rules to keep: quoted
+  numbers come from `jobMoney`; a shift still OPEN counts up to now (capped at
+  16 h so a forgotten clock-out can't fake a blown budget); materials = the
+  job's receipts (cost) against the quoted materials (customer price); amber
+  from 80% used, red past 100%; pace: with 4+ work-order tasks and a quarter
+  or more ticked, hours ÷ share-done heading 10%+ past the quote turns a green
+  bar amber; labor cost = recorded pay else hours × current rate, no rate =
+  $0 and said so (pay.ts rule). It is a running figure: booked profit stays in
+  `financials.ts profitSnapshot`. No fetch, no migration; the list refreshes
+  with the 15 s poll. Not done: no push alert when a job turns amber, and
+  Grizz does not read it yet. Checked on fake data only.
+
 - **Job timeline (2026-12-02)** — Jobs → a job → Work → **Timeline**: one
   feed of what happened on the job, newest first, visits still ahead on top
   ("Coming up"). Built on read from records already on the phone, no fetch,

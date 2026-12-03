@@ -37,6 +37,8 @@ import { wrapPrint, openPrint } from "@/lib/print-template";
 import { formatHours } from "@/lib/dates";
 import { haversineMiles, ROAD_FACTOR, geocodeAddress, driveMinutes, cityContext } from "@/lib/geo";
 import { residentOnJob } from "@/lib/resident";
+import { jobMargin } from "@/lib/job-margin";
+import JobMarginBars from "@/components/JobMargin";
 import { buildJobTimeline } from "@/lib/job-timeline";
 import JobTimeline from "../JobTimeline";
 import { nextCustomerSmsConsent, residentSmsConsentOf, residentTextConsent } from "@/lib/sms-consent";
@@ -245,6 +247,14 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
   // address-match — but we only attribute them to the OLDEST job at that
   // address so a second job at the same property starts clean instead of
   // inheriting the prior job's history.
+  // Quoted vs actual so far (lib/job-margin): the bars on an active job's
+  // card and on the job screen. `recovered` = paid hours an old pay run deleted.
+  const payRates = new Map(profiles.map((p) => [p.id, p.rate || 0]));
+  const marginOf = (j: Job, recovered?: { hrs: number; cost: number }) => jobMargin({
+    job: j, entries: entriesForJob(j, jobs, timeEntries), receipts: receiptsForJob(j, receipts),
+    rates: payRates, recovered, now: Date.now(),
+  });
+
   const getJobLabor = (thisJob: Job) => {
     const jobProp = thisJob.property;
     const isOldest = isOldestAtAddress(thisJob, jobs);
@@ -1719,6 +1729,9 @@ ${invoicePhotosHtml}
                     )}
                   </div>
                 </div>
+                {money.state === "quote" && (
+                  <JobMarginBars m={marginOf(dj, { hrs: labor.recoveredHrs, cost: labor.recoveredCost })} showMoney={isAdmin} />
+                )}
                 {labor.byPerson.length > 0 && (
                   <div style={{ paddingTop: 10 }}>
                     <div className="sl" style={{ marginBottom: 5 }}>{t("jobs.timeLogged")}</div>
@@ -2545,6 +2558,9 @@ ${invoicePhotosHtml}
                     {cardSummary}
                   </div>
                 )}
+
+                {/* A job being worked: hours and materials used vs quoted. */}
+                {(j.status === "active" || j.status === "scheduled") && <JobMarginBars m={marginOf(j)} compact />}
 
                 {/* Row 2 — status chip · next-action hint + chevron */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 9, gap: 8 }}>
