@@ -341,7 +341,8 @@ export default function GrizzChat({ onClose, setPage, openGuide, page, opsTab }:
       <div className="sheet cd" onClick={(e) => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", height: "88dvh", overflow: "hidden" }}>
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexShrink: 0 }}>
-          <Grizz pose="point" size={30} />
+          {/* Tap him for a hop and a one-liner, like everywhere else he shows up. */}
+          <Grizz pose="point" size={30} chatty bubbleAlign="left" bubbleBelow style={{ flexShrink: 0 }} />
           <h3 style={{ fontFamily: "Oswald, sans-serif", fontSize: 20, color: GOLD, margin: 0, textTransform: "uppercase", letterSpacing: ".05em", flex: 1 }}>
             {t("more.askGrizz")}
           </h3>
@@ -383,7 +384,7 @@ export default function GrizzChat({ onClose, setPage, openGuide, page, opsTab }:
         <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 6 }}>
           {items.length === 0 && !busy && (
             <div style={{ margin: "auto 0", textAlign: "center", padding: "8px 6px" }}>
-              <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}><Grizz pose="wave" size={84} /></div>
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}><Grizz pose="wave" size={84} chatty bubbleBelow /></div>
               <div style={{ fontSize: 17, lineHeight: 1.5, maxWidth: 360, margin: "0 auto" }}>{t("grizzChat.greet")}</div>
               <div className="dim" style={{ fontSize: 14, marginTop: 6 }}>{t("grizzChat.readOnly")}</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center", marginTop: 16 }}>

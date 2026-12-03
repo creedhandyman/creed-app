@@ -2,6 +2,13 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Ask Grizz bears are tappable (2026-12-02)** — the bear on Home's Ask Grizz
+  row and the two inside the chat (header + the big waving one) are `<Grizz
+  chatty>`: a tap gives the hop and a one-liner, like the guide's bear. On Home
+  the bear sits in a span that stops the tap, so only the REST of the row opens
+  the chat. `bubbleBelow` (new Grizz prop) puts the speech bubble under him
+  where a panel would cut off one above (the chat sheet, the top of Home).
+
 - **Ask Grizz header icon + questions per tab (2026-12-02)** — part of Ask
   Grizz (see its entry). The header button on every `TopBar` screen is now
   `GrizzMark` (Grizz.tsx: a bear's head drawn as a one-colour line icon,

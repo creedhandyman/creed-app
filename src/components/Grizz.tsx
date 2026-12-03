@@ -15,8 +15,8 @@ export type GrizzPose = "wave" | "point" | "cheer";
 
 const FUR = "#5f452c";
 
-const QUIPS = 12;
-const ANNOYED = 3;
+const QUIPS = 32;
+const ANNOYED = 6;
 const ANNOYED_EVERY = 7;
 
 const HAMMER = (
@@ -124,6 +124,7 @@ export default function Grizz({
   bob = false,
   chatty = false,
   bubbleAlign = "center",
+  bubbleBelow = false,
   style,
 }: {
   pose: GrizzPose;
@@ -133,6 +134,9 @@ export default function Grizz({
   chatty?: boolean;
   /** Which edge of Grizz the speech bubble hugs (use "left" near the left screen edge). */
   bubbleAlign?: "left" | "center" | "right";
+  /** Put the speech bubble under him (when he sits at the top of a panel
+   *  that would cut off a bubble above). */
+  bubbleBelow?: boolean;
   style?: CSSProperties;
 }) {
   const [hop, setHop] = useState(0); // bumps every tap to restart the CSS animation
@@ -243,9 +247,9 @@ export default function Grizz({
           role="status"
           className="grizz-say"
           style={{
-            position: "absolute", bottom: "92%", zIndex: 5, width: "max-content", maxWidth: 210,
+            position: "absolute", ...(bubbleBelow ? { top: "108%" } : { bottom: "92%" }), zIndex: 5, width: "max-content", maxWidth: 230,
             padding: "8px 11px", borderRadius: 12, textAlign: "left",
-            background: "#fff", color: "#1a1a22", fontSize: 12.5, lineHeight: 1.35, fontWeight: 600,
+            background: "#fff", color: "#1a1a22", fontSize: 14, lineHeight: 1.35, fontWeight: 600,
             boxShadow: "0 8px 22px -8px rgba(0,0,0,.6)", pointerEvents: "none",
             ...edge,
           }}

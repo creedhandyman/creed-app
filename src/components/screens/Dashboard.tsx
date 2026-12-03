@@ -11,7 +11,7 @@ import BrandFooter from "../BrandFooter";
 import { OwnerDay, TechDay, fill } from "../DayCards";
 import CountUp from "@/components/CountUp";
 import { useBackLayer } from "@/lib/back-layer";
-import { GrizzFace } from "../Grizz";
+import Grizz from "../Grizz";
 import { useGrizzUi } from "@/lib/grizz/ui";
 import { computeQuests, parseQuestConfig } from "@/lib/quests";
 import { goWithIntent } from "@/lib/nav-intent";
@@ -198,7 +198,10 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
           for (it is an AI call), never on its own. */}
       {isAdmin && grizzHosted && (
         <div className="cd" onClick={() => openGrizz()} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px 9px 12px", marginBottom: 14, cursor: "pointer" }}>
-          <GrizzFace size={30} />
+          {/* Tap the bear for a hop and a one-liner; the rest of the row opens the chat. */}
+          <span onClick={(e) => e.stopPropagation()} style={{ flexShrink: 0 }}>
+            <Grizz pose="wave" size={36} chatty bubbleAlign="left" bubbleBelow />
+          </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 16, letterSpacing: ".3px" }}>{t("more.askGrizz")}</div>
             <div className="dim" style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t("more.askGrizzSubAdmin")}</div>
