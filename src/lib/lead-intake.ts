@@ -33,6 +33,9 @@ export interface LeadInput {
   /** undefined = the form didn't ask. */
   smsConsent?: boolean;
   smsConsentText: string;
+  /** When the customer answered the consent box (ISO). A held lead restored
+   *  later keeps its submission time; default = now. */
+  consentAt?: string;
   ip: string;
   fromTag: string;
   mailTag: string;
@@ -95,7 +98,7 @@ export async function createLead(
   }
 
   const referrer = l.referralCode ? await findReferrer(supabase, orgId, l.referralCode) : null;
-  const consentAt = new Date().toISOString();
+  const consentAt = l.consentAt && !Number.isNaN(Date.parse(l.consentAt)) ? l.consentAt : new Date().toISOString();
   const { data: jobRow, error: jobErr } = await supabase.from("jobs").insert({
     org_id: orgId,
     property: addressLine || l.street || "(address pending)",
@@ -185,6 +188,7 @@ export function heldPayload(l: LeadInput): Record<string, unknown> {
 export function inputFromHeld(r: {
   name?: string | null; phone?: string | null; email?: string | null; street?: string | null; city?: string | null; state?: string | null;
   zip?: string | null; description?: string | null; payload?: Record<string, unknown> | null; from_tag?: string | null; email_tag?: string | null;
+  created_at?: string | null;
 }): LeadInput {
   const p = (r.payload || {}) as Record<string, unknown>;
   const s = (v: unknown) => (typeof v === "string" ? v : "");
@@ -196,5 +200,8 @@ export function inputFromHeld(r: {
     referrerTechId: s(p.referrerTechId), referralCode: s(p.referralCode),
     smsConsent: typeof p.smsConsent === "boolean" ? p.smsConsent : undefined,
     smsConsentText: s(p.smsConsentText), ip: s(p.ip), fromTag: s(r.from_tag), mailTag: s(r.email_tag),
+    // The consent was given when the form was sent, not when the owner
+    // restored it from the spam hold days later (2.0 sweep).
+    ...(r.created_at ? { consentAt: r.created_at } : {}),
   };
 }

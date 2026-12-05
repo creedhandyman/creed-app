@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const { data: claimed } = await sb.from("lead_review")
     .update({ status: "restored", reviewed_at: now, reviewed_by: prof.userId })
     .eq("org_id", orgId).eq("id", body.id).eq("status", "flagged")
-    .select("id, name, phone, email, street, city, state, zip, description, payload, from_tag, email_tag");
+    .select("id, name, phone, email, street, city, state, zip, description, payload, from_tag, email_tag, created_at");
   const row = claimed?.[0];
   if (!row) return NextResponse.json({ error: "already handled" }, { status: 409 });
   const made = await createLead(sb, orgId, inputFromHeld(row), {

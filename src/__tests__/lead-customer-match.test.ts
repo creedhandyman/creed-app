@@ -8,7 +8,7 @@ jest.mock("@/lib/lead-draft", () => ({ draftLeadQuote: jest.fn() }));
 jest.mock("@/lib/sms-consent-server", () => ({ recordCustomerSmsConsent: jest.fn() }));
 jest.mock("@/lib/referrals-server", () => ({ findReferrer: jest.fn(), recordReferralLead: jest.fn() }));
 
-import { findLeadCustomer } from "@/lib/lead-intake";
+import { findLeadCustomer, inputFromHeld } from "@/lib/lead-intake";
 
 type Row = { id: string; org_id: string; name?: string; phone?: string | null; email?: string | null };
 
@@ -46,5 +46,18 @@ describe("findLeadCustomer", () => {
   it("never matches another org's customer or a short number", async () => {
     expect(await findLeadCustomer(fakeDb(rows), ORG, "316-555-0199", null)).toBeNull();
     expect(await findLeadCustomer(fakeDb(rows), ORG, "0101", null)).toBeNull();
+  });
+});
+
+describe("a restored held lead keeps when consent was given (2.0 sweep)", () => {
+  it("consentAt is the submission time", () => {
+    const l = inputFromHeld({ name: "Pat", phone: "3165550101", payload: { smsConsent: true, smsConsentText: "OK to text" }, created_at: "2026-12-01T15:00:00Z" });
+    expect(l.consentAt).toBe("2026-12-01T15:00:00Z");
+    expect(l.smsConsent).toBe(true);
+  });
+  it("the restore route reads created_at", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const src = require("fs").readFileSync(require("path").join(__dirname, "..", "app", "api", "leads", "review", "route.ts"), "utf8");
+    expect(src).toContain("from_tag, email_tag, created_at\")");
   });
 });
