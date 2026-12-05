@@ -21,16 +21,17 @@ export default function QuoteForm() {
   const startedAt = useRef(Date.now());
   const captchaBox = useRef<HTMLDivElement>(null);
   const [captcha, setCaptcha] = useState("");
+  const widgetId = useRef<string | null>(null);
 
   // Optional Cloudflare Turnstile (LEADS.turnstileSiteKey).
   useEffect(() => {
     const key = LEADS.turnstileSiteKey;
     if (!key || !captchaBox.current) return;
-    type TS = { render: (el: HTMLElement, o: Record<string, unknown>) => string };
+    type TS = { render: (el: HTMLElement, o: Record<string, unknown>) => string; reset?: (id?: string) => void };
     const w = window as unknown as { turnstile?: TS };
     const draw = () => {
       if (!w.turnstile || !captchaBox.current) return;
-      w.turnstile.render(captchaBox.current, {
+      widgetId.current = w.turnstile.render(captchaBox.current, {
         sitekey: key, theme: "dark",
         callback: (t: string) => setCaptcha(t),
         "expired-callback": () => setCaptcha(""),
@@ -90,6 +91,13 @@ export default function QuoteForm() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong sending your request.");
       setState("err");
+      // The token is single-use and the server has spent it: draw a new
+      // check so the retry is not refused too.
+      if (captcha) {
+        setCaptcha("");
+        const w = window as unknown as { turnstile?: { reset?: (id?: string) => void } };
+        w.turnstile?.reset?.(widgetId.current || undefined);
+      }
     }
   }
 

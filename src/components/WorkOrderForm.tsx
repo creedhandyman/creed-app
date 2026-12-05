@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { useStore } from "@/lib/store";
+import { useCallback, useRef, useState } from "react";
+import Turnstile, { TURNSTILE_SITE_KEY } from "@/components/Turnstile";
 
 interface Props {
   /** The business's web address name (site_slug); the lead route finds the
@@ -16,6 +16,17 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
   const [description, setDescription] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  // Same spam checks as the /lead page (lib/lead-spam.ts + lead-guard): when
+  // the form appeared, a honeypot, and Turnstile when it is configured.
+  // Without the token /api/leads refused every work order once Turnstile was
+  // turned on (2.0 sweep).
+  const startedAt = useRef(Date.now());
+  const [hp, setHp] = useState("");
+  const [captcha, setCaptcha] = useState("");
+  const onCaptcha = useCallback((tok: string) => setCaptcha(tok), []);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const freshCaptcha = () => { setCaptcha(""); setCaptchaKey((k) => k + 1); };
 
   const ready = !!(name.trim() && phone.trim() && description.trim());
 
@@ -25,6 +36,8 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
   // signed-out visitors.
   const submit = async () => {
     if (!ready) return;
+    if (TURNSTILE_SITE_KEY && !captcha) { setError("Please complete the \"I'm not a robot\" check."); return; }
+    setError("");
     setSubmitting(true);
     try {
       const res = await fetch("/api/leads", {
@@ -36,13 +49,20 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
           phone: phone.trim(),
           street: address.trim(),
           description: description.trim(),
+          hp,
+          started_at: startedAt.current,
+          turnstile_token: captcha || undefined,
         }),
       });
-      if (!res.ok) throw new Error(`lead ${res.status}`);
-      setSubmitted(true);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError((data as { error?: string })?.error || "Failed to submit — please call us directly.");
+        freshCaptcha();
+      } else setSubmitted(true);
     } catch (e) {
       console.error(e);
-      useStore.getState().showToast("Failed to submit — please call us directly", "error");
+      setError("Failed to submit — please call us directly.");
+      freshCaptcha();
     }
     setSubmitting(false);
   };
@@ -91,6 +111,14 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
           placeholder="Describe the work you need done *"
           style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 15, height: 90, resize: "vertical", marginBottom: 10 }}
         />
+        {/* Honeypot: hidden from people (and screen readers), filled by bots. */}
+        <div aria-hidden="true" style={{ position: "absolute", left: -5000, width: 1, height: 1, overflow: "hidden" }}>
+          <label>Leave this empty<input tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" name="hp_x91" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
+        </div>
+        <Turnstile key={captchaKey} onToken={onCaptcha} />
+        {error && (
+          <div role="alert" style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 8, padding: "8px 10px", marginBottom: 10, fontSize: 14, color: "#ff8888" }}>{error}</div>
+        )}
         <button
           onClick={submit}
           disabled={submitting || !ready}

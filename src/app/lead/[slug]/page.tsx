@@ -86,6 +86,10 @@ function LeadIntakeInner() {
   const [hp, setHp] = useState("");
   const [captcha, setCaptcha] = useState("");
   const onCaptcha = useCallback((tok: string) => setCaptcha(tok), []);
+  // A Turnstile token is single-use: after a failed send the server has
+  // already spent it, so redraw the check for the retry.
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const freshCaptcha = () => { setCaptcha(""); setCaptchaKey((k) => k + 1); };
 
   useEffect(() => {
     if (!slug) { setOrgLoading(false); return; }
@@ -168,12 +172,14 @@ function LeadIntakeInner() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data?.error || "Something went wrong — please call us directly.");
+        freshCaptcha();
         setSubmitting(false);
         return;
       }
       setSubmitted(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Network error — please try again.");
+      freshCaptcha();
     }
     setSubmitting(false);
   };
@@ -306,7 +312,7 @@ function LeadIntakeInner() {
         <div aria-hidden="true" style={{ position: "absolute", left: -5000, width: 1, height: 1, overflow: "hidden" }}>
           <label>Leave this empty<input tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" name="hp_x91" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
         </div>
-        <Turnstile onToken={onCaptcha} />
+        <Turnstile key={captchaKey} onToken={onCaptcha} />
 
         {error && (
           <div style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 8, padding: "8px 10px", marginBottom: 11, fontSize: 14, color: "#ff8888" }}>
