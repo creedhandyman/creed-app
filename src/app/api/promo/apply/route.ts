@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
-import { findTimedPromo, promoEndFor, type TimedPromo } from "@/lib/promo-timed";
+import Stripe from "stripe";
+import { findTimedPromo, promoEndFor, stripeTrialExtension, type TimedPromo } from "@/lib/promo-timed";
 import { orgTrialEnd } from "@/lib/trial";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +64,7 @@ async function applyTimed(promo: TimedPromo, orgId: string) {
   const sb = serviceClient();
   const { data: org, error: orgErr } = await sb
     .from("organizations")
-    .select("id, trial_start, trial_ends_at, subscription_status")
+    .select("id, trial_start, trial_ends_at, subscription_status, stripe_subscription_id")
     .eq("id", orgId)
     .single();
   if (orgErr || !org) return NextResponse.json({ ok: false, error: "Business not found" }, { status: 404 });
@@ -88,6 +89,18 @@ async function applyTimed(promo: TimedPromo, orgId: string) {
   }
 
   const end = promoEndFor(promo, orgTrialEnd(org));
+  // Already trialing in Stripe: Stripe bills on its own trial end, so move
+  // that first; if Stripe refuses, the code is not used up.
+  const ext = stripeTrialExtension(org, end);
+  if (ext) {
+    if (!process.env.STRIPE_SECRET_KEY) return NextResponse.json({ ok: false, error: "Billing isn't set up" }, { status: 500 });
+    try {
+      await new Stripe(process.env.STRIPE_SECRET_KEY).subscriptions.update(ext.subscriptionId, { trial_end: ext.trialEnd, proration_behavior: "none" });
+    } catch (e) {
+      console.error("[promo] could not extend the Stripe trial:", e);
+      return NextResponse.json({ ok: false, error: "Couldn't apply the code to your subscription. Try again in a minute." }, { status: 502 });
+    }
+  }
   if (!tableMissing) {
     const { error: insErr } = await sb.from("promo_redemptions").insert({ promo_id: promo.id, org_id: orgId });
     if (insErr) return NextResponse.json({ ok: false, error: "This promo code has already been used" }, { status: 400 });

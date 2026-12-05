@@ -40,3 +40,23 @@ describe("timed promo codes", () => {
     expect(promoEndFor(p!, trialEnd, now).getTime() - now.getTime()).toBe(76 * 86_400_000);
   });
 });
+
+describe("stripeTrialExtension (2.0 sweep)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { stripeTrialExtension } = require("@/lib/promo-timed") as typeof import("@/lib/promo-timed");
+  const now = new Date("2026-12-05T12:00:00Z");
+  const end = new Date("2027-03-05T12:00:00Z");
+  it("a Stripe trial is extended to the promo's end, in whole seconds", () => {
+    expect(stripeTrialExtension({ subscription_status: "trialing", stripe_subscription_id: "sub_1" }, end, now))
+      .toEqual({ subscriptionId: "sub_1", trialEnd: Math.floor(end.getTime() / 1000) });
+  });
+  it("a pre-checkout trial has no Stripe trial to move", () => {
+    expect(stripeTrialExtension({ subscription_status: "trial", stripe_subscription_id: null }, end, now)).toBeNull();
+    expect(stripeTrialExtension({ subscription_status: "trialing", stripe_subscription_id: null }, end, now)).toBeNull();
+  });
+  it("never past Stripe's 730-day limit", () => {
+    const far = new Date("2030-01-01T00:00:00Z");
+    const r = stripeTrialExtension({ subscription_status: "trialing", stripe_subscription_id: "sub_1" }, far, now)!;
+    expect(r.trialEnd).toBe(Math.floor((now.getTime() + 730 * 86_400_000) / 1000));
+  });
+});

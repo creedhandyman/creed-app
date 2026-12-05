@@ -56,3 +56,21 @@ export function promoStackEnd(days: number, currentEnd: Date, now = new Date()):
 export function promoEndFor(promo: Pick<TimedPromo, "months" | "addDays">, currentEnd: Date, now = new Date()): Date {
   return promo.addDays ? promoStackEnd(promo.addDays, currentEnd, now) : promoEnd(promo.months, currentEnd, now);
 }
+
+/**
+ * The Stripe trial to extend when a timed code is applied, or null. An org
+ * already "trialing" in Stripe (checkout done, card on file) is billed by
+ * Stripe on ITS trial end: moving only trial_ends_at told the owner they had
+ * months free while Stripe charged on the old date, and the next
+ * subscription webhook set the date back (2.0 sweep). Stripe trial ends are
+ * whole seconds and may not be more than 730 days out.
+ */
+export function stripeTrialExtension(
+  org: { subscription_status?: string | null; stripe_subscription_id?: string | null },
+  end: Date,
+  now = new Date(),
+): { subscriptionId: string; trialEnd: number } | null {
+  if (org.subscription_status !== "trialing" || !org.stripe_subscription_id) return null;
+  const max = now.getTime() + 730 * 86_400_000;
+  return { subscriptionId: org.stripe_subscription_id, trialEnd: Math.floor(Math.min(end.getTime(), max) / 1000) };
+}
