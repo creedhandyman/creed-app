@@ -5,6 +5,7 @@ import { customerSafeBlob } from "@/lib/ai-hours";
 import { customerChangeOrders } from "@/lib/change-orders";
 import { availableCreditCents, referralLink } from "@/lib/referrals";
 import { siteOrigin } from "@/lib/site-url";
+import { portalJobFields, portalReceipt } from "@/lib/portal-safe";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,8 @@ export async function GET(req: NextRequest) {
     // The portal only shows a receipt COUNT, never the image. Strip photo_url
     // so the contractor's private receipt paths aren't exposed to customers,
     // and the scanned item list + store (what the contractor paid for what).
-    const receipts = receiptsRaw.map((r) => ({ ...r, photo_url: "", pages: undefined, items: undefined, vendor: undefined }));
+    // Amounts / notes too (lib/portal-safe.ts): only what the count needs.
+    const receipts = receiptsRaw.map(portalReceipt);
 
     // Enrich memberships with plan name/price/interval + perks for display.
     const memberships = membershipsRes.data || [];
@@ -169,7 +171,7 @@ export async function GET(req: NextRequest) {
       customer: (({ sms_consent: _consent, ...rest }) => rest)(customerRes.data[0] as Record<string, unknown>),
       addresses: addressesRes.data || [],
       // aiHrs + the consent record's IP are internal — see ai-hours.ts.
-      jobs: jobs.map((j) => ({ ...j, rooms: customerChangeOrders(customerSafeBlob(j.rooms)) })),
+      jobs: jobs.map((j) => ({ ...portalJobFields(j as Record<string, unknown>), rooms: customerChangeOrders(customerSafeBlob(j.rooms)) })),
       receipts,
       memberships: enrichedMemberships,
       plans,
