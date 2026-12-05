@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { t, getLang } from "@/lib/i18n";
 import { parseEntryDate, formatHours } from "@/lib/dates";
+import { jobRevenue } from "@/lib/financials";
+import { useRefundAdjust } from "@/lib/use-refund-adjust";
 import { Icon, type IconName } from "../Icon";
 import DashboardCardPreview from "../DashboardCardPreview";
 import NotificationsPanel from "../NotificationsPanel";
@@ -34,6 +36,7 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
   const user = useStore((s) => s.user)!;
   const org = useStore((s) => s.org);
   const isAdmin = user.role === "owner" || user.role === "manager";
+  const refunds = useRefundAdjust(isAdmin);
   const jobs = useStore((s) => s.jobs);
   const darkMode = useStore((s) => s.darkMode);
   const schedule = useStore((s) => s.schedule);
@@ -112,7 +115,7 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
       const d = parseEntryDate(j.job_date || j.created_at);
       return d ? d >= monthStart : false;
     })
-    .reduce((s, j) => s + (j.total || 0), 0);
+    .reduce((s, j) => s + jobRevenue(j, refunds), 0);
   const open = jobs.filter((j) => !j.archived);
   // The Needs-attention buckets (to send / waiting / to invoice / unpaid)
   // live in lib/day-plan needMatch, rendered by DayCards' OwnerDay.

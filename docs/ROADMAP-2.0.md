@@ -52,20 +52,14 @@ business.
 
 Ranked by how likely they are to bite.
 
-1. **Revenue ignores refunds** (Financials / dashboard). Revenue is the
-   job total; a goodwill refund doesn't reduce it. The obvious fix
-   (use paid-to-date when it's below the total) would under-count jobs
-   where a Stripe deposit was followed by cash marked paid by hand without
-   recording the payment. Needs Bernard's call: record cash payments every
-   time (then the fix is safe), or keep revenue = job total.
-2. **Approval and a concurrent edit.** The approve route rewrites the job
+1. **Approval and a concurrent edit.** The approve route rewrites the job
    blob; an office edit saved in the same second can be overwritten. The
    editor now re-reads before saving, which covers the common case.
-3. **Receipts:** a return receipt the AI reads with positive prices can be
+2. **Receipts:** a return receipt the AI reads with positive prices can be
    learned as purchases; two identical items bought on two receipts the
    same day keep one history row (the price is the same, so quotes aren't
    affected).
-4. **Dejavoo (iPOSpays):** built, off. Needs migration
+3. **Dejavoo (iPOSpays):** built, off. Needs migration
    `20261205_dejavoo_payments.sql` and `PROCESSOR_CREDS_KEY` in Vercel
    before it can be turned on.
 

@@ -4,7 +4,8 @@ import { useStore } from "@/lib/store";
 import { db } from "@/lib/supabase";
 import { wrapPrint, openPrint } from "@/lib/print-template";
 import { formatHours } from "@/lib/dates";
-import { profitSnapshot, makeInRange, makeEntryPay } from "@/lib/financials";
+import { profitSnapshot, makeInRange, makeEntryPay, jobRevenue } from "@/lib/financials";
+import { useRefundAdjust } from "@/lib/use-refund-adjust";
 import { Icon } from "../Icon";
 import TopBar from "@/components/TopBar";
 import { t } from "@/lib/i18n";
@@ -31,6 +32,8 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
   const user = useStore((s) => s.user);
   const [qbOpen, setQbOpen] = useState(false);
   const canExport = user?.role === "owner" || user?.role === "manager";
+  // Goodwill / partial refunds come off revenue (lib/financials jobRevenue).
+  const refunds = useRefundAdjust(canExport);
 
   const [range, setRange] = useState<Range>("month");
   const [printing, setPrinting] = useState(false);
@@ -74,7 +77,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
     crewCost, crewCostPaid, crewCostOwed, crewCostOnCompleted, crewCostOnActive,
     periodReceipts, actualMaterialsSpent, materialsCharged, materialsForProfit,
     netProfit: profit,
-  } = profitSnapshot({ jobs, timeEntries, receipts, profiles, rangeStart });
+  } = profitSnapshot({ jobs, timeEntries, receipts, profiles, rangeStart, refunds });
   const totalMaterials = materialsCharged;
 
   // One-sentence headline — always THIS calendar month so far, whatever
@@ -83,7 +86,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthSnap = range === "month"
     ? { completedRevenue, netProfit: profit }
-    : profitSnapshot({ jobs, timeEntries, receipts, profiles, rangeStart: monthStart });
+    : profitSnapshot({ jobs, timeEntries, receipts, profiles, rangeStart: monthStart, refunds });
   // What's still owed on a job = total minus what's already in (a deposit
   // paid before invoicing) — the same balance Jobs → Billing and Home show,
   // so the headline, the A/R card and the screen it opens agree.
@@ -124,7 +127,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
 
   // Revenue
   const totalQuoteValue = issuedQuotes.reduce((s, j) => s + (j.total || 0), 0);
-  const paidRevenue = paid.reduce((s, j) => s + (j.total || 0), 0);
+  const paidRevenue = paid.reduce((s, j) => s + jobRevenue(j, refunds), 0);
   const outstandingInvoices = invoiced.reduce((s, j) => s + (j.total || 0), 0);
   const totalLaborCharged = completed.reduce((s, j) => s + (j.total_labor || 0), 0);
 
@@ -139,7 +142,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
   completed.forEach((j) => {
     const trade = j.trade || "General";
     if (!byTrade[trade]) byTrade[trade] = { revenue: 0, jobs: 0 };
-    byTrade[trade].revenue += j.total || 0;
+    byTrade[trade].revenue += jobRevenue(j, refunds);
     byTrade[trade].jobs++;
   });
   const tradeEntries = Object.entries(byTrade).sort((a, b) => b[1].revenue - a[1].revenue);
@@ -171,7 +174,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
       ? customers.find((c) => c.id === j.customer_id)?.name || j.client || "Walk-in"
       : j.client || "Walk-in";
     if (!byClient[id]) byClient[id] = { name: displayName, revenue: 0, jobs: 0 };
-    byClient[id].revenue += j.total || 0;
+    byClient[id].revenue += jobRevenue(j, refunds);
     byClient[id].jobs++;
   });
   const clientEntries = Object.values(byClient).sort((a, b) => b.revenue - a.revenue).slice(0, 5);

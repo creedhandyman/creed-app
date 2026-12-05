@@ -15,7 +15,8 @@
  *    1st-of-period rows out of the window.
  *  - Jobs anchor on job_date (when the work happened) falling back to
  *    created_at; archived jobs (cold quotes set aside) are excluded.
- *  - Revenue = jobs complete/invoiced/paid in the window ("earned").
+ *  - Revenue = jobs complete/invoiced/paid in the window ("earned"), each
+ *    less any goodwill / partial refund (refundAdjustments).
  *  - Labor cost counts only entries on COMPLETED jobs — hours on
  *    still-active jobs would drag profit down before their revenue is
  *    booked. WIP labor is reported separately (crewCostOnActive).
@@ -27,6 +28,44 @@
  */
 import { parseEntryDate } from "./dates";
 import type { Job, Profile, Receipt, TimeEntry } from "./types";
+
+/** Dollars to take off each job's revenue for refunds, by job id. */
+export type RefundAdjust = Record<string, number>;
+
+/**
+ * Goodwill / partial refunds per job, from the payments ledger. Revenue
+ * stays the job total minus what was given back: it is NOT recomputed from
+ * recorded payments, so a job paid by a Stripe deposit plus cash marked
+ * paid by hand (no payment row) still counts its full total less the
+ * refund. A refund of an OVERPAYMENT (the customer paid more than the
+ * total, and Creed sent the extra back) returned money revenue never
+ * counted, so only the part beyond that excess comes off.
+ */
+export function refundAdjustments(
+  rows: { job_id?: string | null; amount?: number | string | null; kind?: string | null }[],
+  totals: Map<string, number>,
+): RefundAdjust {
+  const charged = new Map<string, number>();
+  const refunded = new Map<string, number>();
+  for (const r of rows) {
+    if (!r?.job_id) continue;
+    const amt = Number(r.amount) || 0;
+    if (r.kind === "refund" || amt < 0) refunded.set(r.job_id, (refunded.get(r.job_id) || 0) + Math.abs(amt));
+    else charged.set(r.job_id, (charged.get(r.job_id) || 0) + amt);
+  }
+  const out: RefundAdjust = {};
+  for (const [id, back] of refunded) {
+    const total = totals.get(id) || 0;
+    const excess = Math.max(0, (charged.get(id) || 0) - total);
+    const off = Math.round(Math.min(total, Math.max(0, back - excess)) * 100) / 100;
+    if (off > 0) out[id] = off;
+  }
+  return out;
+}
+
+/** What one job earned: its total less goodwill refunds (never below 0). */
+export const jobRevenue = (j: Pick<Job, "id" | "total">, refunds?: RefundAdjust | null): number =>
+  Math.max(0, (j.total || 0) - (refunds?.[j.id] || 0));
 
 /** In-window test on the app's loose date strings ("YYYY-MM-DD",
  *  "M/D/YYYY", ISO timestamps), parsed LOCAL. Missing/unparseable = out. */
@@ -71,14 +110,16 @@ export function profitSnapshot(args: {
   receipts: Receipt[];
   profiles: Profile[];
   rangeStart: Date;
+  /** Goodwill refunds per job (refundAdjustments); absent = none known. */
+  refunds?: RefundAdjust | null;
 }): ProfitSnapshot {
-  const { jobs, timeEntries, receipts, profiles, rangeStart } = args;
+  const { jobs, timeEntries, receipts, profiles, rangeStart, refunds } = args;
   const inRange = makeInRange(rangeStart);
   const entryPay = makeEntryPay(profiles);
 
   const rangeJobs = jobs.filter((j) => !j.archived && inRange(j.job_date || j.created_at));
   const completed = rangeJobs.filter((j) => ["complete", "invoiced", "paid"].includes(j.status));
-  const completedRevenue = completed.reduce((s, j) => s + (j.total || 0), 0);
+  const completedRevenue = completed.reduce((s, j) => s + jobRevenue(j, refunds), 0);
 
   const rangeEntries = timeEntries.filter((e) => inRange(e.entry_date));
   const crewCost = rangeEntries.reduce((s, e) => s + entryPay(e), 0);

@@ -3,6 +3,7 @@ import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { db, supabase } from "@/lib/supabase";
 import { profitSnapshot } from "@/lib/financials";
+import { useRefundAdjust } from "@/lib/use-refund-adjust";
 import Payroll from "./Payroll";
 import Financials from "./Financials";
 import Customers from "./Customers";
@@ -846,6 +847,7 @@ export default function Operations({ setPage, initialTab, openTexts }: {
 }) {
   const user = useStore((s) => s.user);
   const isAdmin = user?.role === "owner" || user?.role === "manager";
+  const refunds = useRefundAdjust(isAdmin);
   const profiles = useStore((s) => s.profiles);
   const timeEntries = useStore((s) => s.timeEntries);
   const darkMode = useStore((s) => s.darkMode);
@@ -909,7 +911,7 @@ export default function Operations({ setPage, initialTab, openTexts }: {
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const rateOf = (uid?: string | null) => (uid ? profiles.find((p) => p.id === uid)?.rate || 0 : 0);
   const payrollDue = timeEntries.filter((e) => !e.paid_at).reduce((s, e) => s + (e.hours || 0) * rateOf(e.user_id), 0);
-  const { completedRevenue: revenueMonth, netProfit } = profitSnapshot({ jobs, timeEntries, receipts, profiles, rangeStart: monthStart });
+  const { completedRevenue: revenueMonth, netProfit } = profitSnapshot({ jobs, timeEntries, receipts, profiles, rangeStart: monthStart, refunds });
   const monthLabel = now.toLocaleDateString("en-US", { month: "short" });
   const fmtMoney = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${Math.round(n)}`);
   const roleLabel = user?.role === "owner" ? t("team.roleOwner") : user?.role === "manager" ? t("team.roleManager") : (user?.role || t("ops.roleTeam"));
