@@ -206,7 +206,10 @@ export default function BillingSettings() {
                       flow with the same wizard the new-signup funnel
                       uses. Owners with a customer record always see the
                       "Manage Subscription" button instead. */}
-                  {!org?.stripe_customer_id && status !== "active" && (
+                  {/* No subscription yet. Keyed on the subscription, not the
+                      customer: checkout saves the customer before Stripe
+                      opens, so an abandoned checkout used to hide this. */}
+                  {!org?.stripe_subscription_id && status !== "active" && (
                     <button
                       className="bb"
                       onClick={() => { window.location.href = "/onboarding?step=plan"; }}
@@ -240,7 +243,7 @@ export default function BillingSettings() {
                       Manage Subscription
                     </button>
                   )}
-                  {(status === "trial" || status === "trialing") && !org?.stripe_customer_id && (
+                  {(status === "trial" || status === "trialing") && !org?.stripe_subscription_id && (
                     // Pre-Stripe trials can still pick a plan locally —
                     // it surfaces back in /onboarding's plan picker when
                     // the owner returns to finish checkout.
