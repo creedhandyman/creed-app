@@ -27,8 +27,9 @@ describe("which visits start soon", () => {
     expect(visitsStartingSoon([multi], at("08:30", "2026-12-03"))).toHaveLength(1);
     expect(visitsStartingSoon([multi], at("08:30", "2026-12-05"))).toEqual([]);
   });
-  it("reads the time from the row first, then the note, in any of its spellings", () => {
-    expect(visitStart({ start_time: "13:30:00", note: "🕐 09:00" })).toBe("13:30");
+  it("reads the time from the note first, then the row, in any of its spellings", () => {
+    expect(visitStart({ start_time: "13:30:00", note: "🕐 09:00" })).toBe("09:00");
+    expect(visitStart({ start_time: "13:30:00", note: "" })).toBe("13:30");
     expect(visitStart({ note: "🕐 2:00pm · 👷 Alex" })).toBe("14:00");
     expect(visitStart({ note: "🕐 9:05" })).toBe("09:05");
     expect(visitStart({ start_time: "soon", note: "" })).toBe("");
@@ -80,5 +81,15 @@ describe("who and what", () => {
     expect(reminderKey("u1", text)).toBe(reminderKey("u1", { ...text }));
     expect(reminderKey("u1", text)).not.toBe(reminderKey("u2", text));
     expect(reminderKey("u1", text)).not.toBe(reminderKey("u1", reminderText({ start: "13:30" }, { address: "55 Cedar Way, Goddard", customer: "Ben Turner" })));
+  });
+});
+
+describe("visitStart: the note's time wins over a stale start_time (2.0 sweep)", () => {
+  const { visitStart: vs } = jest.requireActual("@/lib/visit-soon") as typeof import("@/lib/visit-soon");
+  it("a visit moved in Google / by Grizz (note rewritten, start_time not) reminds at the new time", () => {
+    expect(vs({ start_time: "10:00:00", note: "🕐 2:00pm · 👷 Ann" })).toBe("14:00");
+  });
+  it("start_time still works when the note has no time", () => {
+    expect(vs({ start_time: "10:00:00", note: "gate code 1234" })).toBe("10:00");
   });
 });

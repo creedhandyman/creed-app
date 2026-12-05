@@ -132,7 +132,7 @@ describe("stopsForDay", () => {
 describe("parseSchedTime", () => {
   test("Schedule's 24h times pass through unchanged", () => {
     expect(parseSchedTime("🕐 14:05 · 👷 Ann")).toBe("14:05");
-    expect(parseSchedTime("🕐 8:00")).toBe("8:00");
+    expect(parseSchedTime("🕐 8:00")).toBe("08:00"); // padded since the 2.0 sweep
     expect(parseSchedTime("fix gate")).toBe("");
     expect(parseSchedTime(null)).toBe("");
   });
@@ -148,8 +148,8 @@ describe("parseSchedTime", () => {
   });
 
   test("a word after the time isn't read as am/pm", () => {
-    expect(parseSchedTime("🕐 9:00 Amy's unit")).toBe("9:00");
-    expect(parseSchedTime("🕐 9:00 apartment 4")).toBe("9:00");
+    expect(parseSchedTime("🕐 9:00 Amy's unit")).toBe("09:00");
+    expect(parseSchedTime("🕐 9:00 apartment 4")).toBe("09:00");
   });
 
   test("am/pm stops sort and format as clock times", () => {
@@ -328,4 +328,11 @@ describe("dayPhase", () => {
     expect(dayPhase({ hour: hourOf(15, 0), clockedIn: false, admin: false, todoStops: 0, clockedOutToday: false })).toBe("wrap");
     expect(dayPhase({ hour: hourOf(16, 0), clockedIn: false, admin: false, todoStops: 1, clockedOutToday: true })).toBe("start");
   });
+});
+
+test("parseSchedTime pads the hour (an unpadded 🕐 9:30 broke Google sync)", () => {
+  const { parseSchedTime: p } = jest.requireActual("@/lib/day-plan") as typeof import("@/lib/day-plan");
+  expect(p("🕐 9:30")).toBe("09:30");
+  expect(p("🕐 9:30am")).toBe("09:30");
+  expect(p("🕐 14:05")).toBe("14:05");
 });

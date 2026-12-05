@@ -63,10 +63,14 @@ export interface SoonVisit<T extends SoonRow = SoonRow> {
   mins: number;
 }
 
-/** "HH:MM" for a row, or "" when it has no usable start time. */
+/** "HH:MM" for a row, or "" when it has no usable start time. The note's
+ *  🕐 time wins (like booking.ts visitFromRow): Google sync, Grizz and the
+ *  agent retime a visit by rewriting the note only, so start_time can be
+ *  stale and the crew were reminded at the old time (2.0 sweep). */
 export function visitStart(row: Pick<SoonRow, "start_time" | "note">): string {
   const own = String(row.start_time || "").trim().slice(0, 5);
-  const t = Number.isFinite(toMin(own)) ? own : parseSchedTime(row.note);
+  const fromNote = parseSchedTime(row.note);
+  const t = Number.isFinite(toMin(fromNote)) ? fromNote : own;
   const m = toMin(t);
   return Number.isFinite(m) && m < 24 * 60 ? `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}` : "";
 }

@@ -26,10 +26,10 @@ describe("customer-facing visits on the status page", () => {
     expect(visitText(v[0])).toBe("Tue, Dec 1 – Thu, Dec 3");
   });
 
-  it("soonest first, start_time column wins over the note, requested bookings are marked", () => {
+  it("soonest first, the note's time wins over start_time, requested bookings are marked", () => {
     const v = upcomingVisits([
       { sched_date: "2026-12-09", note: "🕐 1:30pm" },
-      { sched_date: "2026-12-04", start_time: "14:00:00", note: "🕐 09:00", booking_status: "requested" },
+      { sched_date: "2026-12-04", start_time: "09:00:00", note: "🕐 14:00", booking_status: "requested" },
     ], today);
     expect(v.map(visitText)).toEqual(["Fri, Dec 4 at 2:00 PM", "Wed, Dec 9 at 1:30 PM"]);
     expect(v[0].requested).toBe(true);
@@ -42,4 +42,9 @@ describe("customer-facing visits on the status page", () => {
   it("skips malformed rows", () => {
     expect(upcomingVisits([{ sched_date: "" }, { sched_date: "12/5/2026" }], today)).toEqual([]);
   });
+});
+
+test("customer page shows the note's (moved) time over a stale start_time", () => {
+  const { upcomingVisits: uv } = jest.requireActual("@/lib/customer-visits") as typeof import("@/lib/customer-visits");
+  expect(uv([{ sched_date: "2026-12-08", start_time: "10:00", note: "🕐 14:00" }], "2026-12-05")[0].time).toBe("14:00");
 });

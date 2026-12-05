@@ -55,7 +55,9 @@ export function parseSchedTime(note?: string | null): string {
   const m = note?.match(/🕐\s*(\d{1,2}):(\d{2})(?:\s*([ap])\.?\s?m\b\.?)?/i);
   if (!m) return "";
   const ap = m[3]?.toLowerCase();
-  if (!ap) return `${m[1]}:${m[2]}`;
+  // Always 2-digit hours: an AppFolio "🕐 9:30" built "T9:30:00" for Google,
+  // which refused it and stalled the whole business's sync (2.0 sweep).
+  if (!ap) return `${m[1].padStart(2, "0")}:${m[2]}`;
   let h = Number(m[1]);
   if (ap === "p" && h < 12) h += 12;
   else if (ap === "a" && h === 12) h = 0;
