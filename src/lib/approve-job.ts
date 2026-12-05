@@ -80,3 +80,15 @@ export function applyApproval(
   }
   return { patch, blob, approval };
 }
+
+/**
+ * Why a customer can't approve this job online right now (null = they can).
+ * One list for the approve route (2.0 sweep: an ARCHIVED quote, old or
+ * replaced by a revised one, could still be signed from its texted link).
+ */
+export function approvalBlocker(job: { status?: string | null; client_signature?: string | null; archived?: boolean | null }): { error: string; status: number } | null {
+  if (job.client_signature) return { error: "This quote has already been approved.", status: 409 };
+  if (job.status === "lead") return { error: "Your quote isn't ready yet — you'll get a link once it's sent.", status: 409 };
+  if (job.archived) return { error: "This quote is no longer active. Please contact us for an updated quote.", status: 409 };
+  return null;
+}

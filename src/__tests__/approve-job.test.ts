@@ -53,3 +53,15 @@ test("non-quoted status is kept; no tier = stored total", () => {
   expect(approval!.total).toBe(500);
   expect(approvalPhrase(approval)).toBe("Approved by phone");
 });
+
+describe("approvalBlocker (2.0 sweep)", () => {
+  const { approvalBlocker } = jest.requireActual("@/lib/approve-job") as typeof import("@/lib/approve-job");
+  it("an archived quote can't be signed from an old link", () => {
+    expect(approvalBlocker({ status: "quoted", archived: true })?.status).toBe(409);
+  });
+  it("signed and lead are refused; a live quote isn't", () => {
+    expect(approvalBlocker({ status: "quoted", client_signature: "Jane" })?.error).toMatch(/already been approved/);
+    expect(approvalBlocker({ status: "lead" })?.error).toMatch(/isn't ready/);
+    expect(approvalBlocker({ status: "quoted", archived: false, client_signature: null })).toBeNull();
+  });
+});

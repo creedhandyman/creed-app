@@ -5,7 +5,7 @@ import { serviceClient } from "@/lib/api-auth";
 import { verifyJobToken } from "@/lib/job-token";
 import { verifySession, PORTAL_COOKIE_NAME } from "@/lib/portal-session";
 import { scopeFingerprint } from "@/lib/approval";
-import { applyApproval } from "@/lib/approve-job";
+import { applyApproval, approvalBlocker } from "@/lib/approve-job";
 import type { Room } from "@/lib/types";
 import { applySmsConsent } from "@/lib/sms-consent";
 import { recordCustomerSmsConsent } from "@/lib/sms-consent-server";
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
     // also feed the portal-session authorization below.
     const { data: jobs, error: getErr } = await supabase
       .from("jobs")
-      .select("id, status, client_signature, org_id, customer_id, rooms, total, property, client")
+      .select("id, status, client_signature, archived, org_id, customer_id, rooms, total, property, client")
       .eq("id", jobId)
       .limit(1);
     if (getErr) return NextResponse.json({ error: getErr.message }, { status: 500 });
@@ -124,14 +124,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Never overwrite an existing approval — once signed, it's locked.
-    if (job.client_signature) {
-      return NextResponse.json({ error: "This quote has already been approved." }, { status: 409 });
-    }
-    // A lead is a request that hasn't been quoted — nothing to approve yet.
-    if (job.status === "lead") {
-      return NextResponse.json({ error: "Your quote isn't ready yet — you'll get a link once it's sent." }, { status: 409 });
-    }
+    // Already signed (locked), a lead (nothing quoted), or archived.
+    const blocked = approvalBlocker(job);
+    if (blocked) return NextResponse.json({ error: blocked.error }, { status: blocked.status });
 
     // Stale page: the customer approves what THEIR page showed. If the owner
     // revised the quote after it loaded, refuse — /status reloads — instead
@@ -188,10 +183,14 @@ export async function POST(req: NextRequest) {
       patch.rooms = JSON.stringify(blob);
     }
 
-    const { error: updErr } = await supabase
+    // Only while still unsigned: two people approving at once (portal + the
+    // texted link) used to both get 200, last write winning, two alerts.
+    const { data: updated, error: updErr } = await supabase
       .from("jobs")
       .update(patch)
-      .eq("id", jobId);
+      .eq("id", jobId)
+      .is("client_signature", null)
+      .select("id");
     if (updErr) {
       // The most likely failure is a missing approved_at / approved_ip
       // column. Surface a helpful hint so Bernard knows to run the
@@ -200,6 +199,10 @@ export async function POST(req: NextRequest) {
         { error: `${updErr.message}${updErr.message.includes("approved_") ? " — has the schema migration been run? See CLAUDE.md." : ""}` },
         { status: 500 }
       );
+    }
+
+    if (!updated?.length) {
+      return NextResponse.json({ error: "This quote has already been approved." }, { status: 409 });
     }
 
     // A "yes" in the approval page's text box also goes on the customer, so
@@ -234,7 +237,9 @@ export async function POST(req: NextRequest) {
 
     // `approval` lets the /status page fold the record into its local copy of
     // the job, so a PDF downloaded right after signing prints the approval.
-    return NextResponse.json({ ok: true, status: patch.status || job.status, approval });
+    // `total` = what was approved (the picked option + approved change
+    // orders), so the page's deposit / balance match the server's.
+    return NextResponse.json({ ok: true, status: patch.status || job.status, approval, total: Number(patch.total ?? job.total) || 0 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Unknown error";
     // eslint-disable-next-line no-console

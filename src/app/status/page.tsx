@@ -291,7 +291,8 @@ function StatusContent() {
       const stampedDate = new Date().toLocaleDateString();
       // For a tiered quote, lock the accepted total to the picked option so the
       // post-approval display + deposit use it (the server did the same).
-      const acceptedTotal = tiered && tierTotals ? tierTotals[selectedTier] : job.total;
+      // The server's figure includes approved change orders (2.0 sweep).
+      const acceptedTotal = typeof data?.total === "number" ? data.total : tiered && tierTotals ? tierTotals[selectedTier] : job.total;
       // Mirror the server's blob stamps (approval record + picked option) so a
       // PDF downloaded right away prints the approval without a reload.
       let rooms = job.rooms;
@@ -749,6 +750,11 @@ function StatusContent() {
                   {job.client_signature}
                 </div>
               )}
+            </div>
+          ) : (job as { archived?: boolean }).archived ? (
+            // Archived by the business (replaced or closed): not signable.
+            <div style={{ fontSize: 14, color: "#8a8a99", textAlign: "center", padding: "6px 0" }}>
+              This quote is no longer active. Please contact us for an updated quote.
             </div>
           ) : job.status === "lead" ? (
             // A request that hasn't been quoted yet — nothing to approve.
