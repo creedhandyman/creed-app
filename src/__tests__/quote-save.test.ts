@@ -295,9 +295,20 @@ describe("three-tier locking", () => {
     expect(blob.acceptedTier).toBe("base"); // kept from the saved blob
   });
 
-  it("an accepted tier is ignored on a non-tiered re-save (plain totals)", () => {
-    const { row } = buildQuoteSave(input({ identity: editing, prev: { status: "accepted", blob: { acceptedTier: "base" } } }));
-    expect(row.total).toBe(300);
+  it("an accepted quote switched to 'One price' stays on the accepted option (2.0 sweep)", () => {
+    const { row, blob } = buildQuoteSave(input({ identity: editing, prev: { status: "accepted", blob: { acceptedTier: "base" } } }));
+    expect(row.total).toBe(100); // not 300 = every option's lines summed
+    expect(blob.tieredQuote).toBe(true);
+  });
+
+  it("a change order's crew task keeps its coId through a re-save (2.0 sweep)", () => {
+    const co = { room: "Change order #1", detail: "Replace fascia", action: "", pri: "MED", hrs: 0, done: false, custom: true, coId: "co1" };
+    const { blob } = buildQuoteSave(input({
+      identity: editing,
+      steps: [step("Plumbing", "Replace faucet", { itemId: "a" }), step("Plumbing", "Fix drain", { itemId: "b" }), step("Change order #1", "Replace fascia", { custom: true })],
+      prev: { status: "accepted", blob: { workOrder: [co] } },
+    }));
+    expect(blob.workOrder.find((w: { detail: string }) => w.detail === "Replace fascia")).toMatchObject({ coId: "co1", custom: true });
   });
 });
 

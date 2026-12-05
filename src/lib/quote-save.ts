@@ -51,6 +51,9 @@ type Photo = { url: string; label?: string; type?: string };
 export type WorkOrderTask = {
   room: string; detail: string; action: string; pri: string; hrs: number; done: boolean;
   tiers?: TierKey[]; itemId?: string; custom?: boolean; completed_at?: string;
+  /** The change order this task came from (change-orders.ts); cancelling the
+   *  change order removes its task by this id. */
+  coId?: string;
 };
 
 /** The slice of the Inspector's data the blob keeps. */
@@ -148,7 +151,13 @@ export function dominantTrade(rooms: Room[]): string {
 }
 
 export function buildQuoteSave(input: QuoteSaveInput): QuoteSaveResult {
-  const { rooms, jobPhotos, settings: s, pricing: p, identity: id } = input;
+  const { rooms, jobPhotos, pricing: p, identity: id } = input;
+  // A quote the customer accepted ONE option of stays an options quote (2.0
+  // sweep): switching it to "One price" summed every option's lines (mutually
+  // exclusive ones too) into the total and the crew work order.
+  const acceptedNow = (input.prev?.blob as Record<string, unknown> | undefined)?.acceptedTier;
+  const lockedToTier = acceptedNow === "base" || acceptedNow === "better" || acceptedNow === "best";
+  const s = lockedToTier && !input.settings.tieredQuote ? { ...input.settings, tieredQuote: true } : input.settings;
   const prevData: RoomsBlob = input.prev?.blob ?? {};
 
   // ── Work order ──
@@ -189,6 +198,9 @@ export function buildQuoteSave(input: QuoteSaveInput): QuoteSaveResult {
       // link back to the quote line so the next edit (and WorkVision) can follow it
       ...(step.itemId ? { itemId: step.itemId } : {}),
       ...(step.custom ? { custom: true } : {}),
+      // A change order's task keeps its link through every re-save (2.0
+      // sweep: it was dropped, so cancelling the change order left the task).
+      ...((step as { coId?: string }).coId || prior?.coId ? { coId: (step as { coId?: string }).coId || prior?.coId } : {}),
     };
     if (prior?.completed_at) next.completed_at = prior.completed_at;
     return next;

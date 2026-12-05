@@ -910,6 +910,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
           room: s.room, detail: s.detail, action: s.action, pri: s.pri, hrs: s.hrs,
           ...(s.itemId ? { itemId: s.itemId } : {}),
           ...(s.custom ? { custom: true } : {}),
+          ...(s.coId ? { coId: s.coId } : {}),
         })));
       } else {
         // No saved tasks: rebuild from the quote (null = guide.steps). Never

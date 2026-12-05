@@ -3225,6 +3225,8 @@ export interface GuideStep {
   itemId?: string;
   /** Hand-added in the Guide tab (not from a quote line) — never re-linked. */
   custom?: boolean;
+  /** Task added by an approved change order (change-orders.ts). */
+  coId?: string;
   /** Session-only: the quote-line values this task was last synced from, so a
    *  sync can tell a QUOTE edit (flows in) from a Guide-tab tweak (kept). */
   src?: GuideStepSrc;
