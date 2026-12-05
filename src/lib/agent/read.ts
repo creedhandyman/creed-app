@@ -10,13 +10,15 @@ import { parseSchedTime } from "../day-plan";
 import { addDays, fmt12, openSlotsOnDay, toMin, weekdayOf, type BookingSettings, type BusyVisit, type LocalNow } from "../booking";
 import { summaryLine } from "../job-summary";
 import type { RoomsBlob } from "../job-blob";
+import { isYmd } from "./plan";
 
 export const JOB_STATUSES = ["lead", "quoted", "accepted", "scheduled", "active", "complete", "invoiced", "paid", "inspection"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
-export const isYmd = (v: unknown): v is string => typeof v === "string" && YMD.test(v) && !isNaN(Date.parse(v + "T00:00:00Z"));
+// The strict reader from plan.ts: "2026-02-30" is NOT a date (Date.parse
+// rolled it to Mar 2 here and the range math 500'd; 2.0 sweep).
+export { isYmd } from "./plan";
 
 /** Named range or from/to → an inclusive [from, to], at most `maxDays` long. */
 export function resolveRange(

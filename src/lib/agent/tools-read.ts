@@ -103,12 +103,16 @@ async function visitsForJobs(ctx: AgentCtx, jobIds: string[], from?: string): Pr
   return out;
 }
 
-function jobCard(j: JobRow, title: string, visits: VisitOut[]) {
+/** Money only with billing:read (2.0 sweep: list_jobs, get_job, get_customer
+ *  and business_summary's lists showed job totals to keys without it). */
+const canSeeMoney = (ctx: { scopes: string[] }) => ctx.scopes.includes("billing:read");
+
+function jobCard(j: JobRow, title: string, visits: VisitOut[], showMoney = true) {
   const crew = [...new Set(visits.flatMap((v) => v.crew))];
   return {
     job_id: j.id, title, customer: j.client || "", customer_id: j.customer_id || null, address: j.property || "",
     ...(j.resident ? { resident: j.resident } : {}),
-    status: j.status, archived: !!j.archived, total: Math.round((Number(j.total) || 0) * 100) / 100,
+    status: j.status, archived: !!j.archived, ...(showMoney ? { total: Math.round((Number(j.total) || 0) * 100) / 100 } : {}),
     job_date: j.job_date || null, visits: visits.map(({ schedule_id, date, end_date, time, time_label, crew: c }) => ({ schedule_id, date, end_date, time, time_label, crew: c })),
     crew, link: appLink(j.id),
   };
@@ -157,7 +161,7 @@ const listJobs: Handler = async (ctx, a) => {
   const page = jobs.slice(0, limit);
   if (!dated) visitMap = await visitsForJobs(ctx, page.map((j) => j.id));
   const titles = await titlesFor(ctx, page);
-  const out = page.map((j) => jobCard(j, titles.get(j.id) || j.property || "", (visitMap.get(j.id) || []).map((r) => visitOut(r, j)).sort(sortVisits)));
+  const out = page.map((j) => jobCard(j, titles.get(j.id) || j.property || "", (visitMap.get(j.id) || []).map((r) => visitOut(r, j)).sort(sortVisits), canSeeMoney(ctx)));
   return okOut({
     ...(dated ? { from, to } : {}), count: out.length, total_matches: total, more: total > out.length, jobs: out,
     ...(dated ? { note: "A job matches the dates when one of its visits falls in the range, or (no visit) its job date does." } : {}),
@@ -175,14 +179,16 @@ const getJob: Handler = async (ctx, a) => {
   const { fromText: residentFromText, ...resident } = residentOnJob(j.rooms);
   const visits = ((await visitsForJobs(ctx, [j.id])).get(j.id) || []).map((r) => visitOut(r, j)).sort(sortVisits);
   let customer: Record<string, unknown> | null = null;
+  // Phone / email only with customers:read; the name is on the job anyway.
+  const showContact = ctx.scopes.includes("customers:read");
   if (j.customer_id) {
     const { data: c } = await ctx.supabase.from("customers").select("id, name, phone, email").eq("org_id", ctx.orgId).eq("id", j.customer_id).maybeSingle();
-    if (c) customer = { customer_id: c.id, name: c.name || "", phone: c.phone || "", email: c.email || "" };
+    if (c) customer = showContact ? { customer_id: c.id, name: c.name || "", phone: c.phone || "", email: c.email || "" } : { customer_id: c.id, name: c.name || "" };
   }
   const checklist = checklistOf(blob);
   const photos = (Array.isArray(blob.photos) ? blob.photos.length : 0) + (Array.isArray(blob.leadPhotos) ? blob.leadPhotos.length : 0);
-  const showMoney = ctx.scopes.includes("billing:read");
-  const card = jobCard(j, jobTitle(blob, j), visits);
+  const showMoney = canSeeMoney(ctx);
+  const card = jobCard(j, jobTitle(blob, j), visits, showMoney);
   return okOut({
     ...card,
     summary: typeof blob.summaryEdit?.long === "string" && blob.summaryEdit.long ? blob.summaryEdit.long : card.title,
@@ -204,7 +210,7 @@ const getJob: Handler = async (ctx, a) => {
     checklist_done: `${checklist.filter((c) => c.done).length} of ${checklist.length}`,
     notes: typeof blob.jobNotes === "string" && blob.jobNotes ? blob.jobNotes.slice(-4000) : null,
     photo_count: photos,
-    quote: { state: quoteState(j), total: card.total, sent_at: j.quote_sent_at || null, viewed_at: j.quote_viewed_at || null, view_count: j.quote_view_count || 0, approved_at: j.approved_at || null, signed: !!j.client_signature },
+    quote: { state: quoteState(j), ...(showMoney ? { total: card.total } : {}), sent_at: j.quote_sent_at || null, viewed_at: j.quote_viewed_at || null, view_count: j.quote_view_count || 0, approved_at: j.approved_at || null, signed: !!j.client_signature },
     invoice: showMoney ? { ...invoiceState(j), invoice_sent_at: j.invoice_sent_at || null, paid_at: j.paid_at || null } : { state: invoiceState(j).state },
   }, `job ${j.status}`, j.id);
 };
@@ -262,10 +268,11 @@ const getCustomer: Handler = async (ctx, a) => {
   const { data: c } = await sb.from("customers").select("id, name, phone, email, created_at").eq("org_id", ctx.orgId).eq("id", a.customer_id).maybeSingle();
   if (!c) return fail(404, "no such customer in this business");
   const { data: ad } = await sb.from("addresses").select("street, city, state, zip").eq("org_id", ctx.orgId).eq("customer_id", c.id).limit(50);
-  const { data: js } = await sb.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).eq("customer_id", c.id).order("created_at", { ascending: false }).limit(100);
+  // All their jobs (was 100: a long-time account's counts and money were short).
+  const { data: js } = await sb.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).eq("customer_id", c.id).order("created_at", { ascending: false }).limit(5000);
   const jobs = fillClients((js || []) as unknown as JobRow[], new Map([[c.id as string, (c.name as string) || ""]]));
   const titles = await titlesFor(ctx, jobs.slice(0, 50));
-  const showMoney = ctx.scopes.includes("billing:read");
+  const showMoney = canSeeMoney(ctx);
   const billed = jobs.filter((j) => j.status === "invoiced" || j.status === "paid");
   return okOut({
     customer_id: c.id, name: c.name || "", phone: c.phone || "", email: c.email || "", customer_since: (c.created_at || "").slice(0, 10) || null,
@@ -273,7 +280,7 @@ const getCustomer: Handler = async (ctx, a) => {
     job_count: jobs.length,
     jobs: jobs.slice(0, 50).map((j) => ({
       job_id: j.id, title: titles.get(j.id) || j.property || "", address: j.property || "", status: j.status, archived: !!j.archived,
-      date: j.job_date || (j.created_at || "").slice(0, 10), total: Math.round((Number(j.total) || 0) * 100) / 100,
+      date: j.job_date || (j.created_at || "").slice(0, 10), ...(showMoney ? { total: Math.round((Number(j.total) || 0) * 100) / 100 } : {}),
     })),
     ...(showMoney ? {
       lifetime_billed: Math.round(billed.reduce((n, j) => n + (Number(j.total) || 0), 0) * 100) / 100,
@@ -417,8 +424,8 @@ const businessSummary: Handler = async (ctx) => {
   const ready = accepted.filter((j) => !onCal.has(j.id));
   const toInvoice = pick((j) => j.status === "complete");
   const unpaid = pick((j) => j.status === "invoiced");
-  const brief = (j: JobRow) => ({ job_id: j.id, customer: j.client || "", address: j.property || "", total: Math.round((Number(j.total) || 0) * 100) / 100 });
-  const showMoney = ctx.scopes.includes("billing:read");
+  const showMoney = canSeeMoney(ctx);
+  const brief = (j: JobRow) => ({ job_id: j.id, customer: j.client || "", address: j.property || "", ...(showMoney ? { total: Math.round((Number(j.total) || 0) * 100) / 100 } : {}) });
   const sum = (js: JobRow[]) => Math.round(js.reduce((n, j) => n + (Number(j.total) || 0), 0) * 100) / 100;
   return okOut({
     timezone: tz, today, week_through: week.to,

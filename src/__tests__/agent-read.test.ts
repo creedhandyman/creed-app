@@ -239,6 +239,33 @@ describe("tools through the runner", () => {
   });
 });
 
+describe("money and contact need their scopes (2.0 sweep)", () => {
+  beforeEach(() => resetMemoryLimits());
+  const jobs = [{ id: JOB, status: "quoted", client: "Ann", property: "12 Elm", total: 500, customer_id: "33333333-3333-4333-8333-333333333333" }];
+  it("get_job without billing:read / customers:read shows no total, no phone or email", async () => {
+    const f = fakeDb({ jobs, schedule: [], customers: [{ id: "33333333-3333-4333-8333-333333333333", name: "Ann", phone: "316-555-0101", email: "a@x.com" }] });
+    const r = await runTool(ctx(f.db, ["jobs:read"]), "get_job", { job_id: JOB }, "rest");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data).not.toHaveProperty("total");
+    expect(r.data.quote).not.toHaveProperty("total");
+    expect(r.data.customer).toEqual({ customer_id: "33333333-3333-4333-8333-333333333333", name: "Ann" });
+  });
+  it("list_jobs and business_summary lists hide totals without billing:read", async () => {
+    const f = fakeDb({ jobs, schedule: [], organizations: [{ booking_tz: "America/Chicago" }] });
+    const l = await runTool(ctx(f.db, ["jobs:read"]), "list_jobs", {}, "rest");
+    if (!l.ok) throw new Error(l.error);
+    expect(JSON.stringify(l.data)).not.toMatch(/"total"/);
+    const b = await runTool(ctx(f.db, ["jobs:read"]), "business_summary", {}, "rest");
+    if (!b.ok) throw new Error(b.error);
+    expect(JSON.stringify(b.data)).not.toMatch(/"total"/);
+  });
+  it("an impossible date is a 400, not a 500", () => {
+    const { isYmd } = require("@/lib/agent/read") as typeof import("@/lib/agent/read");
+    expect(isYmd("2026-02-30")).toBe(false);
+    expect(isYmd("2026-02-28")).toBe(true);
+  });
+});
+
 describe("a job's customer name", () => {
   const { fillClients } = require("@/lib/agent/read") as typeof import("@/lib/agent/read");
   it("takes the linked customer's name when none is typed on the job", () => {
