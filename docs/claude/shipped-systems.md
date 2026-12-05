@@ -2,6 +2,28 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **30-minute job reminders (2026-12-04)** - the crew on a visit get "Job
+  starts at 9:00 AM" (address, customer) about 30 minutes before it: bell +
+  push, and a text when crew texting (`NOTIFY_SMS_ENABLED`) is on. Cron
+  `/api/notify/visit-soon` every 10 minutes (`?dry=1` lists, sends nothing);
+  rules in pure `lib/visit-soon.ts` (tests `visit-soon.test.ts`). No
+  migration: reuses the `visit_reminder` notification type.
+  - Only visits WITH a start time (row `start_time`, else the note's clock
+    time), on the business's own clock (`booking_tz`); each day of a multi-day
+    visit; not an online booking still "requested".
+  - Who: the note's crew list + the job's requested tech; a visit with nobody
+    on it goes to owners / managers. Honors each person's "When I'm assigned
+    or scheduled on a job" switch. Skipped: archived / complete / invoiced /
+    paid jobs, and anyone already clocked in on that job.
+  - Picked up when the start is 15 to 35 minutes away, so a missed run still
+    sends it. One per person per visit start: reminders written in the last 3
+    hours are read back and matched by person + wording (the start time is in
+    the title), so there is no "sent" column. A visit moved to a NEW time
+    inside the window reminds again, on purpose.
+  - Not done: no per-business off switch or choice of minutes; the customer
+    is not reminded here (their texts are `/api/sms/reminders`). Not seen fire
+    in production yet.
+
 - **Ask Grizz: job budgets + change orders (2026-12-04)** - two more of
   Grizz's own tools (`lib/grizz/own.ts` rules, `lib/grizz/tools.ts` handlers,
   tests in `grizz-own.test.ts`). No migration.
