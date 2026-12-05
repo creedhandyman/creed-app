@@ -447,7 +447,13 @@ export function paymentFromCheckoutSession(session: Stripe.Checkout.Session): Ch
 // ── Refunds ─────────────────────────────────────────────────────────────────
 
 export interface RefundInput {
+  /** Stripe PaymentIntent of the refunded charge. Empty for a charge from
+   *  another processor, which passes `chargeSessionId` instead. */
   paymentIntentId: string;
+  /** The charge's ledger key (payments.stripe_session_id), for processors
+   *  without a PaymentIntent (Dejavoo: "dv_<reference>"). When given, the
+   *  charge is found by it and the refund row is keyed "refund_<it>". */
+  chargeSessionId?: string;
   chargeCents: number;            // charge.amount
   refundedCents: number;          // charge.amount_refunded (CUMULATIVE)
   fullyRefunded: boolean;         // charge.refunded
@@ -479,6 +485,7 @@ export async function recordJobRefund(
   r: RefundInput,
 ): Promise<RefundResult> {
   const piId = r.paymentIntentId;
+  const chargeKey = r.chargeSessionId || piId;
   const isFullRefund = r.fullyRefunded && r.refundedCents >= r.chargeCents;
   const keptFraction = r.chargeCents > 0 ? (r.chargeCents - r.refundedCents) / r.chargeCents : 0;
 
@@ -493,7 +500,7 @@ export async function recordJobRefund(
     const { data: pay } = await supabase
       .from("payments")
       .select("id, job_id, org_id, platform_fee_cents")
-      .eq("stripe_payment_intent_id", piId)
+      .eq(r.chargeSessionId ? "stripe_session_id" : "stripe_payment_intent_id", chargeKey)
       .neq("kind", "refund")
       .limit(1)
       .maybeSingle();
@@ -505,7 +512,7 @@ export async function recordJobRefund(
   }
   // Legacy fallback: job paid before the ledger existed.
   let legacyFee: number | null = null;
-  if (!jobId) {
+  if (!jobId && !r.chargeSessionId) {
     const { data: j } = await supabase
       .from("jobs")
       .select("id, org_id, platform_fee_cents")
@@ -556,8 +563,8 @@ export async function recordJobRefund(
         job_id: jobId,
         amount: -refunded,
         kind: "refund",
-        stripe_session_id: `refund_${piId}`,
-        stripe_payment_intent_id: piId,
+        stripe_session_id: `refund_${chargeKey}`,
+        stripe_payment_intent_id: piId || null,
         platform_fee_cents: 0,
       },
       { onConflict: "stripe_session_id" },

@@ -105,6 +105,8 @@ export interface Organization {
   tips_enabled?: boolean;
   /** Let customers save a card at checkout and the owner charge it later. Opt-in. */
   card_on_file_enabled?: boolean;
+  /** 'stripe' (default) | 'dejavoo': who takes card payments (lib/card-processor.ts). */
+  card_processor?: string;
   /** Automatic customer texts (Twilio). All opt-in, OFF by default:
    *  auto_sms_enroute turns on the Texts screen + routes customer replies to
    *  this business (it no longer sends anything: hand-sent texts open the

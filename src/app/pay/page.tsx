@@ -38,7 +38,7 @@ function PayContent() {
         const res = await fetch("/api/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobId }),
+          body: JSON.stringify({ jobId, source: "pay" }),
         });
         const data = await res.json().catch(() => ({}));
         if (data?.url) { window.location.replace(data.url); return; }
@@ -63,7 +63,7 @@ function PayContent() {
             View your job
           </a>
         )}
-        <div style={{ marginTop: 20, color: "#555", fontSize: 12 }}>Secure payment by Stripe · Powered by Creed HM</div>
+        <div style={{ marginTop: 20, color: "#555", fontSize: 12 }}>Secure checkout · Powered by Creed HM</div>
       </div>
     </div>
   );

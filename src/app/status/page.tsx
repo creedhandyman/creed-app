@@ -18,6 +18,7 @@ import { readPricedRates } from "@/lib/quote-blob";
 import { apiFetch } from "@/lib/api";
 import { visitText, type CustomerVisit } from "@/lib/customer-visits";
 import StatusChangeOrders from "@/components/StatusChangeOrders";
+import { cardsOnline, usesDejavoo } from "@/lib/card-processor";
 
 const STATUS_STEPS = [
   { key: "quoted", label: "Quoted", icon: "📝" },
@@ -433,7 +434,7 @@ function StatusContent() {
   // Paid in full, including up front before the work is done (the job keeps
   // its status until it's completed, so status alone can't say "paid").
   const paidUp = job.status === "paid" || (effectiveTotal > 0 && paidToDate > 0 && balanceDue <= 0.009);
-  const showPayCard = job.total > 0 && job.status !== "paid" && !!org?.stripe_connected && balanceDue > 0
+  const showPayCard = job.total > 0 && job.status !== "paid" && cardsOnline(org) && balanceDue > 0
     && (billing || !!job.client_signature);
   // Only surface the picker when the options actually differ in price — a
   // tiered quote with nothing tagged better/best has three identical totals.
@@ -916,7 +917,7 @@ function StatusContent() {
             )}
             {billing && payError && <p style={{ fontSize: 13, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}
             <p style={{ fontSize: 12, color: "#666", textAlign: "center", margin: "9px 0 0" }}>
-              Secure checkout via Stripe.
+              {usesDejavoo(org) ? "Secure card checkout." : "Secure checkout via Stripe."}
               {paidToDate > 0 && (billing ? ` $${paidToDate.toFixed(2)} already paid of $${effectiveTotal.toFixed(2)}.` : ` $${paidToDate.toFixed(2)} already paid.`)}
               {remainingAfterPay > 0 && (billing ? ` Remaining $${remainingAfterPay.toFixed(2)} still due after this payment.` : ` Remaining $${remainingAfterPay.toFixed(2)} due on completion.`)}
             </p>

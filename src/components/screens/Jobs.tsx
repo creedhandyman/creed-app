@@ -67,6 +67,8 @@ import { sendRowPatch, jobMoney } from "@/lib/quote-totals";
 import { patchBlob, removePhoto } from "@/lib/job-write-client";
 import { readDiscount, readSentTier, flatPricingFor } from "@/lib/quote-blob";
 import SendSheet, { tierSendOptions, type SendRecipient, type SendTierOption } from "../SendSheet";
+import { cardsOnline, stripeExtras } from "@/lib/card-processor";
+import DejavooPayments from "../DejavooPayments";
 
 /** A send-menu recipient plus who they are (only the client counts as "sent"). */
 type StripRecipient = SendRecipient & { pick: MessagePick };
@@ -810,7 +812,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
   // (balanceOf + the invoice wording live in lib/job-send.ts, shared with
   // Work mode's "Complete & invoice" step.)
   const invoiceText = (job: Job, url: string) =>
-    buildInvoiceText(job, { url, orgName: org?.name, payOnline: !!org?.stripe_connected });
+    buildInvoiceText(job, { url, orgName: org?.name, payOnline: cardsOnline(org) });
 
   // "Send invoice": a ready-to-send text with the balance + the job link
   // (the customer pays there). The job flips to Invoiced when it's sent.
@@ -1806,7 +1808,7 @@ ${invoicePhotosHtml}
                     <Icon name="send" size={14} /> {dj.status === "invoiced" ? t("jobs.sendReminder") : t("jobs.sendInvoice")}
                   </button>
                 )}
-                {dj.status !== "paid" && balanceDue > 0 && org?.stripe_connected && (
+                {dj.status !== "paid" && balanceDue > 0 && cardsOnline(org) && (
                   <button
                     className="bo"
                     onClick={async () => {
@@ -1837,7 +1839,7 @@ ${invoicePhotosHtml}
                 {/* Card on file: owner/manager, switch on, a saved card on the job's customer. */}
                 {(() => {
                   const cust = dj.customer_id ? customers.find((c) => c.id === dj.customer_id) : undefined;
-                  if (!isAdmin || !org?.card_on_file_enabled || !org?.stripe_connected || !cust?.card_last4) return null;
+                  if (!isAdmin || !org?.card_on_file_enabled || !stripeExtras(org) || !cust?.card_last4) return null;
                   if (dj.status === "paid" || balanceDue <= 0) return null;
                   return (
                     <button className="bo" disabled={cardBusy} onClick={() => { void chargeSavedCard(dj, cust, balanceDue); }} style={btn}>
@@ -1862,7 +1864,9 @@ ${invoicePhotosHtml}
                   </div>
                 );
               })()}
-              {dj.status !== "paid" && balanceDue > 0 && !org?.stripe_connected && user.role === "owner" && openOps && (
+              {/* Dejavoo card payments on this job, each with Refund (owner/manager). */}
+              {isAdmin && (dj.amount_paid || 0) > 0 && <DejavooPayments jobId={dj.id} onChanged={() => { void loadAll(); }} />}
+              {dj.status !== "paid" && balanceDue > 0 && !cardsOnline(org) && user.role === "owner" && openOps && (
                 <div onClick={() => openOps("billing")} className="dim" style={{ fontSize: 13, paddingTop: 8, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
                   <Icon name="money" size={13} /> {t("jobs.connectStripeHint")} <Icon name="next" size={13} />
                 </div>
@@ -2318,7 +2322,7 @@ ${invoicePhotosHtml}
                 </div>
               </div>
             </div>
-            {!org?.stripe_connected && user.role === "owner" && (
+            {!cardsOnline(org) && user.role === "owner" && (
               <button
                 className="bb"
                 disabled={connectingStripe}

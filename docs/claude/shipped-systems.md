@@ -2,6 +2,26 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Dejavoo card payments v1 (2026-12-05)** - a business can take cards
+  through its own Dejavoo / iPOSpays merchant account instead of Stripe.
+  Full detail + API facts: `docs/claude/dejavoo-payments.md`.
+  - ONE payment path: `/api/checkout` asks `processor-creds activeDejavoo`;
+    ON → `dejavoo-payments startDejavooCheckout` (Hosted Payment Page, same
+    balance clamp + tip rule, returns `{url}`), else Stripe exactly as before.
+    Never add a second mark-paid path: confirmation is
+    `confirmDejavooAttempt` → `fulfillJobPayment` (ledger key
+    `dv_<reference>`), refunds `refundDejavooPayment` → `recordJobRefund`
+    (`chargeSessionId`).
+  - Nothing iPOSpays or the browser sends is believed: the callback (per-link
+    secret, hash stored) and the return page both re-query
+    queryPaymentStatus; only a 200 for our reference and amount records.
+  - `lib/dejavoo.ts` is the only iPOSpays caller. Credentials only via
+    `lib/processor-creds.ts` (encrypted, `PROCESSOR_CREDS_KEY`, server only;
+    the settings route answers "ends in 1234", never the secret).
+  - Pay buttons follow `lib/card-processor.ts` (`cardsOnline`,
+    `stripeExtras`): saved cards / bank transfer stay Stripe-only.
+  - Needs `20261205_dejavoo_payments.sql`. Not run on the sandbox yet.
+
 - **30-minute job reminders (2026-12-04)** - the crew on a visit get "Job
   starts at 9:00 AM" (address, customer) about 30 minutes before it: bell +
   push, and a text when crew texting (`NOTIFY_SMS_ENABLED`) is on. Cron

@@ -38,6 +38,7 @@ import { unpaidFor } from "@/lib/pay";
 import { enqueueUpload, isNetworkError } from "@/lib/offline-uploads";
 import LocationSharingNote from "../LocationSharingNote";
 import { readBlob, tryReadBlob, woKey } from "@/lib/job-blob";
+import { cardsOnline } from "@/lib/card-processor";
 
 function fmt(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -623,7 +624,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
       setInvoiceStep({
         job: doneJob,
         phone: customers.find((c) => c.id === doneJob.customer_id)?.phone || "",
-        msg: invoiceText(doneJob, { url, orgName: org?.name, payOnline: !!org?.stripe_connected }),
+        msg: invoiceText(doneJob, { url, orgName: org?.name, payOnline: cardsOnline(org) }),
       });
       return; // the step's buttons carry on to finishAfterComplete
     }

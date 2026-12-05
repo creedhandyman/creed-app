@@ -1,9 +1,57 @@
 # Dejavoo / iPOSPays card payments: plan + open questions
 
-Status (2026-11-16): PLAN v2, written from the iPOSpays Developer Central
-docs (Hosted Payment Page, iPOS Transact, FEED, Tap to Pay on Android,
-Recurring). No code yet; waiting on Bernard's OK. Sandbox only.
+Status (2026-12-05): BUILT (v1), not yet run against the sandbox. Bernard OK'd
+the scope 2026-12-04: HPP pay links + QR, token + Query Payment Status, Cancel
+Payment Link, iPOS Transact refunds / voids; FEED later. Waiting on: the SQL
+`20261205_dejavoo_payments.sql`, Vercel env `PROCESSOR_CREDS_KEY`, and the
+sandbox credentials entered in Ops → Settings → Payments.
 Processor: Banc Card of America. Demo merchant: Creed Handyman LLC, CloudPOS on.
+Source docs (local only): `~/Downloads/hosted-payment-ai-context.md`,
+`ipos-transact-ai-context.md`, `feed-integration-*.md` (2026-11-16).
+
+## What was built (2026-12-05)
+
+- `lib/dejavoo.ts`: the ONLY iPOSpays caller (token, HPP link, query, cancel,
+  void/refund) + pure `payLinkBody` / `readStatus` / `checkPaid`.
+- `lib/processor-creds.ts`: AES-256-GCM with `PROCESSOR_CREDS_KEY` (no
+  fallback; unset = Dejavoo off), `activeDejavoo`, cached JWT on the row.
+- `lib/dejavoo-payments.ts`: start / confirm / cancel / refund flows.
+- `/api/checkout` routes to Dejavoo when the business has it ON, returning
+  `{url}` like Stripe, so `/pay` (Collect now QR + shared link), `/status` and
+  invoice texts need no fork. QR = the existing Collect now QR (opens `/pay`).
+- Customer comes back through `/api/dejavoo/return?ref=` (GET or POST, only
+  redirects) → `/payment/success?job_id&dv_ref` → `/api/verify-payment`
+  (`dvRef` branch, 409 + retry while iPOSpays still says pending).
+- `/api/dejavoo/callback` (per-link secret, SHA-256 stored) → re-query.
+- `/api/dejavoo/settings` (GET state, POST save owner-only / test),
+  `/api/dejavoo/refund`, `/api/dejavoo/payments?jobId=`.
+- UI: Ops → Settings → **Payments** (`DejavooSettings.tsx`); job screen card
+  payments + Refund (`DejavooPayments.tsx`); pay buttons follow
+  `lib/card-processor.ts cardsOnline(org)`.
+- Manual "Record payment" that pays a job in full cancels its open links.
+- Tests: `src/__tests__/dejavoo.test.ts` (fake iPOSpays + fake DB).
+- `scripts/dejavoo-sandbox.mjs`: stand-alone sandbox check (no DB).
+
+Changes from the plan below:
+- The ledger needs NO new `payments` columns: a Dejavoo charge's
+  `stripe_session_id` is `dv_<reference>` (already UNIQUE), its refund row
+  `refund_dv_<reference>`; txn id / RRN / card live on `payment_attempts`.
+  `recordJobRefund` takes `chargeSessionId` for non-Stripe charges.
+- Credentials are FOUR fields: TPN, API key, Secret key (both mint the HPP /
+  Transact token), Ecom token (Query Payment Status).
+- Creed's own tip picker sets `tipAmount` (`tipsInputPrompt: false`).
+- Links expire after 1 day; `/pay` makes a fresh one each open and cancels
+  the older pending one.
+- Full refund of an untouched charge tries VOID first, falls back to REFUND;
+  partial = refund with an amount. One at a time (`refund_lock_until`); a
+  network error keeps the lock and tells the owner to check the portal.
+- No Creed platform fee and no automatic overpayment refund on Dejavoo
+  charges yet (owner is alerted with the overpaid amount, as before).
+- Not done: refund button only shows in the complete/invoiced/paid money
+  block (a deposit on an earlier job can be refunded once it's there);
+  callback header name unconfirmed (accepts Authorization / authHeader /
+  token); `amount` vs `totalAmount` meaning checked both ways until the
+  sandbox run confirms it.
 
 ## What the docs confirmed
 

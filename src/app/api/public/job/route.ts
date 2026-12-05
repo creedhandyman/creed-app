@@ -102,7 +102,14 @@ export async function GET(req: NextRequest) {
         const { data: fp, error: fpErr } = await supabase
           .from("organizations").select("flat_pricing").eq("id", job.org_id).maybeSingle();
         if (!fpErr && fp) flat_pricing = fp.flat_pricing === true;
-        org = { ...rest, privacy_url, sms_terms_url, tips_enabled, card_on_file_enabled, flat_pricing };
+        // Card processor (Dejavoo or Stripe), best-effort: before the
+        // migration every business is on Stripe. A Dejavoo business can't
+        // save cards (that's a Stripe feature).
+        let card_processor = "stripe";
+        const { data: cp, error: cpErr } = await supabase
+          .from("organizations").select("card_processor").eq("id", job.org_id).maybeSingle();
+        if (!cpErr && cp?.card_processor === "dejavoo") { card_processor = "dejavoo"; card_on_file_enabled = false; }
+        org = { ...rest, privacy_url, sms_terms_url, tips_enabled, card_on_file_enabled, flat_pricing, card_processor };
       }
     }
 

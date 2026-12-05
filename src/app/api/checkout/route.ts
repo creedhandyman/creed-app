@@ -10,6 +10,10 @@ import {
 } from "@/lib/checkout-sessions";
 import { buildJobCheckoutParams } from "@/lib/payments/stripe-checkout";
 import { cleanTipPct, tipAllowed, tipCentsFor } from "@/lib/tips";
+import { activeDejavoo } from "@/lib/processor-creds";
+import { startDejavooCheckout } from "@/lib/dejavoo-payments";
+import { INTEGRATION } from "@/lib/dejavoo";
+import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +35,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
-    const { jobId, amount, tipPct, saveCard } = await req.json();
+    const { jobId, amount, tipPct, saveCard, source } = await req.json();
     if (!jobId) {
       return NextResponse.json({ error: "Missing jobId" }, { status: 400 });
     }
@@ -112,6 +116,35 @@ export async function POST(req: NextRequest) {
       }
     }
     const orgName = org?.name || "Service Provider";
+
+    // A business that takes cards through its own Dejavoo merchant account:
+    // the same clamped amount + tip rule, but a Hosted Payment Page link
+    // instead of a Stripe session (lib/dejavoo-payments.ts). No Creed platform
+    // fee on these (yet), no bank transfer, no saved card. Returns { url }
+    // exactly like the Stripe path, so /pay and /status don't change.
+    const dejavoo = await activeDejavoo(supabase, job.org_id);
+    if (dejavoo) {
+      const tipCents = tipAllowed({ tipsEnabled, jobStatus: job.status, payAmount, balance })
+        ? tipCentsFor(amountCents, cleanTipPct(tipPct))
+        : 0;
+      const { data: brand } = await supabase
+        .from("organizations").select("logo_url, brand_color").eq("id", job.org_id).maybeSingle();
+      const origin = siteOrigin();
+      const { url } = await startDejavooCheckout(supabase, {
+        creds: dejavoo,
+        job,
+        org: { name: orgName, logo_url: brand?.logo_url ?? null, brand_color: brand?.brand_color ?? null },
+        amountCents,
+        tipCents,
+        kind: paymentKind,
+        origin,
+        cancelUrl: checkoutCancelUrl(origin, req.headers.get("referer") || ""),
+        // /pay is the link the owner shares (QR / text); /status is the customer's own page.
+        integrationType: source === "pay" ? INTEGRATION.sendLink : INTEGRATION.ecommerce,
+      });
+      return NextResponse.json({ url });
+    }
+
     const stripeAccountId = org?.stripe_account_id || "";
     // No payout account = the charge would land on Creed's platform account,
     // not the business's. Refuse instead.

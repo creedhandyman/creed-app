@@ -25,32 +25,42 @@ function SuccessContent() {
   const params = useSearchParams();
   const jobId = params.get("job_id");
   const sessionId = params.get("session_id");
+  // A Dejavoo payment comes back from /api/dejavoo/return with dv_ref instead.
+  const dvRef = params.get("dv_ref");
   const [result, setResult] = useState<VerifyResult | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [notPaid, setNotPaid] = useState(false);
 
   useEffect(() => {
-    if (!jobId || !sessionId) { setVerifyError("missing"); return; }
+    if (!jobId || (!sessionId && !dvRef)) { setVerifyError("missing"); return; }
     (async () => {
       try {
-        const res = await fetch("/api/verify-payment", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId, jobId }),
-        });
-        const data = await res.json().catch(() => ({}));
+        let res: Response;
+        let data: Record<string, unknown> & { error?: string; retry?: boolean };
+        // Dejavoo can land the customer here a moment before its own status
+        // says paid: 409 + retry means "ask again shortly" (up to ~12 s).
+        for (let i = 0; ; i++) {
+          res = await fetch("/api/verify-payment", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(dvRef ? { dvRef, jobId } : { sessionId, jobId }),
+          });
+          data = await res.json().catch(() => ({}));
+          if (!(res.status === 409 && data?.retry && i < 5)) break;
+          await new Promise((r) => setTimeout(r, 2000 + i * 500));
+        }
         if (!res.ok) {
           // 402 = Stripe says this checkout isn't paid (see /api/verify-payment).
           setNotPaid(res.status === 402);
           setVerifyError(data?.error || "Could not verify payment");
           return;
         }
-        setResult(data as VerifyResult);
+        setResult(data as unknown as VerifyResult);
       } catch (err) {
         setVerifyError(err instanceof Error ? err.message : "Verification failed");
       }
     })();
-  }, [jobId, sessionId]);
+  }, [jobId, sessionId, dvRef]);
 
   const business = result?.business;
   const accent = business?.brand_color || "#2E75B6";
@@ -78,7 +88,7 @@ function SuccessContent() {
             View your job
           </a>
         )}
-        <div style={{ marginTop: 20, color: "#555", fontSize: 12 }}>Secure payment by Stripe · Powered by Creed HM</div>
+        <div style={{ marginTop: 20, color: "#555", fontSize: 12 }}>{dvRef ? "Secure card payment" : "Secure payment by Stripe"} · Powered by Creed HM</div>
       </div>
     </div>
   );

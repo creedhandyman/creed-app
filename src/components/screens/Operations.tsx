@@ -23,6 +23,7 @@ import ZipTaxRates from "../ZipTaxRates";
 import BookingSettings from "../BookingSettings";
 import AgentConnectionSettings from "../AgentConnectionSettings";
 import GoogleCalendarSync, { useGcalStatus } from "../GoogleCalendarSync";
+import DejavooSettings from "../DejavooSettings";
 import StorePricesCard from "../StorePricesCard";
 import Campaigns from "./Campaigns";
 import { CampaignsCard, ReferralsCard } from "../MarketingSettings";
@@ -520,6 +521,13 @@ function OpsSettings() {
           id: "crewRemind", icon: "bell", title: t("ops.cat.crewRemind"), sub: t("ops.cat.crewRemindSub"),
           badge: leadMinutes(org.crew_remind_min) ? `${leadMinutes(org.crew_remind_min)} ${t("ops.crewRemindMin")}` : t("ops.crewRemindOff"),
           content: <CrewRemindCard org={org} saveOrg={saveOrg} />,
+        },
+        {
+          // Card processor: Stripe (Ops → Billing) or the business's own
+          // Dejavoo / iPOSpays merchant account (lib/dejavoo-payments.ts).
+          id: "payments", icon: "card", title: t("ops.cat.payments"), sub: t("ops.cat.paymentsSub"),
+          badge: org.card_processor === "dejavoo" ? "Dejavoo" : undefined,
+          content: <DejavooSettings />,
         },
         {
           // Two-way sync with a "Creed jobs" calendar in Google (lib/gcal/*).

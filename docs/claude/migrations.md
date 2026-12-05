@@ -2,6 +2,15 @@
 
 Moved out of CLAUDE.md to keep it short. Newest first. Each entry says whether it has been run in prod.
 
+- Dejavoo card payments (2026-12-05, **NOT run** — needs Bernard's yes):
+  file `supabase/migrations/20261205_dejavoo_payments.sql` (safe to re-run).
+  New tables `org_payment_processors` (encrypted credentials per business)
+  and `payment_attempts` (one row per pay link), both RLS ON with NO client
+  policies; `organizations.card_processor TEXT DEFAULT 'stripe'`. No change
+  to `payments`. Until it runs, Settings → Payments says the update hasn't
+  been run and every business stays on Stripe. Also needs Vercel env
+  `PROCESSOR_CREDS_KEY`. Preflight checks all three.
+
 - Crew reminder lead time (2026-12-04, **NOT run**):
   `supabase/migrations/20261204_crew_reminders.sql` (safe to re-run). Adds
   `organizations.crew_remind_min` (integer; 0 = off, NULL = 30). Until it

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
 import { fulfillJobPayment } from "@/lib/payment-fulfillment";
+import { cancelLinksAfterOtherPayment } from "@/lib/dejavoo-payments";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,9 @@ export async function POST(req: NextRequest) {
       source: "payments/record",
     });
     if (!fulfilled.ok) return NextResponse.json({ error: "Job not found" }, { status: 404 });
+    // Paid in full by cash / check: a Dejavoo pay link still open for this job
+    // must not be payable on top (no-op for Stripe businesses).
+    if (fulfilled.result.fullyPaid) await cancelLinksAfterOtherPayment(supabase, fulfilled.orgId, body.jobId);
     return NextResponse.json({ ok: true, ...fulfilled.result });
   } catch (e) {
     console.error("[payments/record]", e);

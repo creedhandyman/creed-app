@@ -401,6 +401,11 @@ Excluded from the app's tsconfig; has its own package.json/node_modules.
   `GOOGLE_TOKEN_KEY` encrypts stored Google tokens (else derived from
   `PORTAL_SESSION_SECRET`; changing either forces a reconnect). Unset = the
   Settings card says sign-in isn't set up.
+- `PROCESSOR_CREDS_KEY` — encrypts each business's Dejavoo (iPOSpays)
+  credentials (`lib/processor-creds.ts`, AES-256-GCM). Any long random string
+  (`openssl rand -hex 32`), mark Sensitive. No fallback: unset = Dejavoo can't
+  be switched on (Stripe unaffected). Changing it makes saved credentials
+  unreadable (owners re-enter them).
 - `TURNSTILE_SECRET_KEY` + `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — optional
   Cloudflare Turnstile on the public quote forms. OFF unless the secret is
   set; when on, set the site key in BOTH the app env and
@@ -521,18 +526,17 @@ When you ship a feature or add a migration, add the entry THERE, not here.
   tried on a real receipt photo. Lowe's Pro's export has no item lines
   (orders only); Lowe's prices come from receipts.
 
-- **Dejavoo / iPOSPays card payments (PLAN v2 2026-11-16, from the API docs;
-  no code yet, waiting on Bernard's OK).** Sandbox only; per-org merchant
-  credentials. Hosted Payment Page for pay links and in the field (QR code or
-  keyed in on the tech's phone). The callback carries our own per-link secret
-  but is never trusted alone: the server re-queries queryPaymentStatus, then
-  calls the existing `fulfillJobPayment` (no second mark-paid path). Refunds /
-  voids via iPOS Transact by RRN. DB: `org_payment_processors` (RLS on, no
-  client policies, secrets AES-encrypted with Vercel env
-  `PROCESSOR_CREDS_KEY`), `payment_attempts`, `payments` gets `processor` /
-  `processor_txn_id` / `processor_rrn`. CloudPOS charges need FEED (ISO-side,
-  phase 2); Tap to Pay is native-Android only (not now). Full plan, API facts,
-  and questions for the Dejavoo dev call: `docs/claude/dejavoo-payments.md`.
+- **Dejavoo / iPOSpays card payments BUILT v1 (2026-12-05), not yet run on
+  the sandbox.** A business with Dejavoo ON (Ops → Settings → Payments: TPN,
+  API key, Secret key, Ecom token, Sandbox/Live, Test) gets Hosted Payment
+  Page links from the SAME `/api/checkout` (so `/pay` + Collect now QR,
+  `/status`, invoice texts all follow); confirmed only by re-querying
+  queryPaymentStatus, then the shared `fulfillJobPayment` (ledger key
+  `dv_<reference>`); refunds / voids on the job screen via iPOS Transact →
+  `recordJobRefund`. Needs SQL `20261205_dejavoo_payments.sql` (NOT run) and
+  Vercel env `PROCESSOR_CREDS_KEY`. FEED (CloudPOS / terminal charges) is
+  phase 2; Tap to Pay not now. Details, deviations from the plan, open
+  questions: `docs/claude/dejavoo-payments.md`.
 
 - **BUG (logged 2026-11-16, not started): material price lookup matches on
   one shared word.** A quote's material "Hole saw / drill bit" pulled $113.48

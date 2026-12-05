@@ -108,6 +108,10 @@ const DB_CHECKS: { key: string; table: string; column: string }[] = [
   // "Sign in with Creed" for MCP (supabase/migrations/20261121_mcp_oauth.sql).
   { key: "api_keys.kind", table: "api_keys", column: "kind" },
   { key: "oauth_clients", table: "oauth_clients", column: "client_id" },
+  // Dejavoo card payments (supabase/migrations/20261205_dejavoo_payments.sql).
+  { key: "org_payment_processors", table: "org_payment_processors", column: "ecom_token_enc" },
+  { key: "payment_attempts", table: "payment_attempts", column: "reference_id" },
+  { key: "organizations.card_processor", table: "organizations", column: "card_processor" },
   { key: "oauth_codes", table: "oauth_codes", column: "code_hash" },
   // Two-way Google Calendar sync (supabase/migrations/20261122_google_calendar_sync.sql).
   { key: "google_calendar_links", table: "google_calendar_links", column: "sync_token" },

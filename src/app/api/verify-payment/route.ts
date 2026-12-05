@@ -5,6 +5,7 @@ import { stripeExcessRefunder } from "@/lib/stripe-refund";
 import { signJobToken } from "@/lib/job-token";
 import { siteOrigin } from "@/lib/site-url";
 import { isWorkDone } from "@/lib/payment-success-copy";
+import { confirmDejavooAttempt, loadAttempt } from "@/lib/dejavoo-payments";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,8 @@ export const dynamic = "force-dynamic";
 // which meant any visitor to /payment/success?job_id=X could mark X as paid without paying.
 export async function POST(req: NextRequest) {
   try {
-    const { sessionId, jobId } = await req.json();
+    const { sessionId, jobId, dvRef } = await req.json();
+    if (dvRef && jobId) return verifyDejavoo(String(dvRef), String(jobId));
     if (!sessionId || !jobId) {
       return NextResponse.json({ error: "Missing sessionId or jobId" }, { status: 400 });
     }
@@ -102,6 +104,38 @@ export async function POST(req: NextRequest) {
     console.error("verify-payment error:", message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
+}
+
+/**
+ * The Dejavoo return page: the same answer shape as a Stripe session, but
+ * confirmed by re-asking iPOSpays (lib/dejavoo-payments.ts). The reference
+ * must belong to the job the page names. Not yet paid on iPOSpays' side →
+ * 409 + retry (the page asks again a few times); declined / cancelled → 402.
+ */
+async function verifyDejavoo(ref: string, jobId: string) {
+  const supabase = serviceClient();
+  const attempt = await loadAttempt(supabase, ref);
+  if (!attempt || attempt.job_id !== jobId) {
+    return NextResponse.json({ error: "Payment does not match this job" }, { status: 400 });
+  }
+  let r;
+  try {
+    r = await confirmDejavooAttempt(supabase, ref, { source: "verify-payment", attempt });
+  } catch (e) {
+    console.error("verify-payment (dejavoo):", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Couldn't record the payment — please contact the business." }, { status: 500 });
+  }
+  if (r.state === "paid") {
+    const extras = await successExtras(jobId, r.orgId);
+    return NextResponse.json({ ok: true, ...r.result, paidNow: r.paidNow, tipPaid: r.tipPaid, ...extras });
+  }
+  if (r.state === "pending" || r.state === "unavailable") {
+    return NextResponse.json({ error: "Still confirming your payment — check your job page in a minute.", retry: true }, { status: 409 });
+  }
+  if (r.state === "declined" || r.state === "cancelled") {
+    return NextResponse.json({ error: "Payment not completed", status: r.state }, { status: 402 });
+  }
+  return NextResponse.json({ error: "We couldn't confirm this payment. Please contact the business." }, { status: 400 });
 }
 
 /**
