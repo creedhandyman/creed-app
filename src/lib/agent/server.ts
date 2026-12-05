@@ -477,6 +477,12 @@ function needsAnswers(jobId: string, questions: QuoteQuestion[]) {
   };
 }
 
+/** An AI draft attempt stamped in the last 5 minutes and not finished yet. */
+export function draftInFlight(stamp: unknown, now = Date.now()): boolean {
+  const t = typeof stamp === "string" ? Date.parse(stamp) : NaN;
+  return Number.isFinite(t) && now - t >= 0 && now - t < 5 * 60_000;
+}
+
 const draftQuote: Handler = async (ctx, a) => {
   if (!isUuid(a.job_id)) return fail(400, "job_id must be a job id");
   const sb = ctx.supabase;
@@ -494,6 +500,9 @@ const draftQuote: Handler = async (ctx, a) => {
   if (prior && Array.isArray(prior.rooms) && prior.rooms.length) {
     rooms = prior.rooms; estDays = prior.estDays ?? null; // already drafted: no second AI run
   } else {
+    // A draft already running (the website's automatic one, or this tool's
+    // own retry): a second paid AI run would race it (2.0 sweep).
+    if (draftInFlight(blob.leadDraftTry)) return fail(409, "a draft for this lead is being built right now; try again in a couple of minutes");
     if (await agentDraftsToday(ctx) >= DRAFTS_PER_DAY) return fail(429, `daily limit of ${DRAFTS_PER_DAY} AI drafts reached`);
     const src = SOURCE_LABEL[job.source as keyof typeof SOURCE_LABEL];
     const description = typeof blob.leadDescription === "string" ? blob.leadDescription : "";
@@ -509,10 +518,19 @@ const draftQuote: Handler = async (ctx, a) => {
     if (enough && !lq && !skipAll) {
       const asked = await askQuoteQuestions(ctx.orgId, description, photos);
       if (asked) {
-        // Stored even when empty, so the next call doesn't ask again.
-        const next = { ...blob, leadQuestions: { v: 1, at: new Date().toISOString(), questions: asked } };
-        await sb.from("jobs").update({ rooms: JSON.stringify(next) }).eq("id", job.id).eq("org_id", ctx.orgId).eq("status", "lead");
-        questions = asked;
+        // Stored even when empty, so the next call doesn't ask again. Merged
+        // onto the CURRENT blob (the questions call takes up to a minute; a
+        // draft or texted photos may have landed meanwhile), and a parallel
+        // call's questions win so their ids stay valid.
+        const { data: cur } = await sb.from("jobs").select("rooms, status").eq("id", job.id).eq("org_id", ctx.orgId).maybeSingle();
+        const curBlob = tryReadBlob(cur?.rooms) || {};
+        const theirs = (curBlob.leadQuestions as { questions?: unknown } | undefined)?.questions;
+        if (theirs !== undefined) questions = readQuestions(theirs);
+        else if (cur?.status === "lead") {
+          const next = { ...curBlob, leadQuestions: { v: 1, at: new Date().toISOString(), questions: asked } };
+          await sb.from("jobs").update({ rooms: JSON.stringify(next) }).eq("id", job.id).eq("org_id", ctx.orgId).eq("status", "lead");
+          questions = asked;
+        }
       }
     }
     const answersIn = Array.isArray(a.answers) ? (a.answers as unknown[]) : null;

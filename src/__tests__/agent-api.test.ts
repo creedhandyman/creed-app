@@ -367,3 +367,14 @@ describe("draft PDF page (server render)", () => {
     expect(html).toContain("Rehang closet door");
   });
 });
+
+describe("draft_quote never races a running draft (2.0 sweep)", () => {
+  const { draftInFlight } = jest.requireActual("@/lib/agent/server") as typeof import("@/lib/agent/server");
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  it("a draft stamped 1 minute ago is in flight; 6 minutes ago it gave up", () => {
+    expect(draftInFlight("2026-12-05T11:59:00Z", now)).toBe(true);
+    expect(draftInFlight("2026-12-05T11:54:00Z", now)).toBe(false);
+    expect(draftInFlight(undefined, now)).toBe(false);
+    expect(draftInFlight("junk", now)).toBe(false);
+  });
+});
