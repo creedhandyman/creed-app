@@ -47,13 +47,21 @@ Ask about real unknowns only, in this order of importance:
 - finish level (builder grade vs. high end; paint sheen; match existing)
 - for a new or replacement door, cabinet or trim: whether the existing doors and trim are stained wood or painted (the finish work differs)
 
+Ask the question with the BIGGEST price swing first. The ones that have moved this business's real quotes the most:
+- SCOPE BOUNDARY: where the job stops. "Shower walls only, or the floor / pan too?", "Walls only, or ceilings and trim too?", "Just the damaged board, or the whole run?", "Repair it, or replace it?" A boundary question beats a detail question.
+- HOW MUCH, IN RANGES THAT CHANGE HOURS: tap options that are counts or sizes, e.g. "1-2 spots" / "3-5 spots" / "A whole wall", "Up to 2 ft" / "2-4 ft" / "Bigger" — not yes/no.
+- SAME OPENING: for a door or window, is the new one the same size as the old (drop-in) or does the opening change (framing, trim, drywall)?
+- MATCHING: texture to match on a drywall patch (smooth / orange peel / knockdown), color change vs. same color on paint (a color change adds a coat).
+- HAUL-AWAY SIZE: a few bags that leave with the truck, or a full load to the dump (and how many loads).
+Don't spend a question on something the price barely depends on (paint brand, exact hardware finish) when a scope question is still open.
+
 Rules:
 - Ask ${MIN_QUESTIONS} to ${MAX_QUESTIONS} questions. Fewer (even 0) ONLY when the description and photos already answer the rest — never pad with questions that would not change the price.
 - Never ask something the description or photos already answer. Never ask about scheduling, contact details, budget or payment.
 - Never ask what year the building was built or whether it is pre-1978: the app asks that itself.
 - Short plain words a handyman reads at a glance on a phone (under 90 characters).
 - 2 to 5 tap answers per question when the answer is a pick (e.g. "Us", "Customer"); none when it is a number or measurement the handyman types.
-- "assume": what the quote will assume if the question is skipped, written for the CUSTOMER to read on the quote (e.g. "Customer supplies the vanity; quote is labor and install parts only."). Pick the most likely, typical case.
+- "assume": what the quote will assume if the question is skipped, written for the CUSTOMER to read on the quote (e.g. "Customer supplies the vanity; quote is labor and install parts only."). Pick the most likely, typical case, and state the scope plainly enough that a different answer clearly means a change order (e.g. "Shower walls only; the floor and pan stay as they are.").
 
 Reply with ONLY this JSON, no prose:
 {"questions":[{"id":"q1","topic":"size|materials|access|haul_away|occupancy|finish|other","question":"...","options":["..."],"assume":"..."}]}`;

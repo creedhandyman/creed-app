@@ -400,7 +400,7 @@ The test before you emit a multi-clause line: does every clause belong to the sa
 
 7b. T&M / ASSESSMENT-FIRST LINES. When the inspector comment uses scope-unknown language (evaluate, investigate, assess, "may need", "further damage", "underlying", "to be determined", "scope TBD", "depending on what's found", "could require", "potentially") — the real repair scope can't be known without a hands-on look. DO NOT invent a fixed hours/materials estimate that will be wrong either way. Instead:
 - Set "tnm": true on the item.
-- laborHrs: 0.5–1.0 (the on-site assessment time only — NOT a guess at the repair).
+- laborHrs: 0.5–1.0 for an inspection item to look at; 1.5–2.0 to diagnose an active leak or electrical fault (the owner's own quotes) — the on-site assessment time only, NOT a guess at the repair.
 - materials: empty array [] or a single tiny "Diagnostic supplies" line under $20. NO speculative big-ticket items (water heater, drywall sheets, etc.) on a T&M line.
 - comment: lead with "ASSESSMENT REQUIRED — " and explicitly state that the line covers the diagnostic visit only; actual repair will be quoted as a change order after the visit.
 - detail: prefix the task with "[T&M] " so it reads "Bathroom — [T&M] Evaluate tub surround for hidden rot".
@@ -507,8 +507,17 @@ These hours include: getting tools/materials ready, doing the work, cleaning up,
 Quick tasks: outlet cover=0.15h, bulb=0.15h, smoke alarm=0.25h, doorstop=0.15h, toilet seat=0.3h, blind=0.3h, door knob=0.4h, towel bar=0.3h, caulk line=0.3h, door stop=0.15h, light fixture swap=0.75h, hinge tighten=0.2h, strike plate=0.2h, mirror mount=0.5h, towel bar/TP holder=0.3h
 Medium tasks: vanity light=0.75h, screen door=1.25h, re-secure door=0.75h, drywall patch=0.5h, faucet=1.25h, shower head=0.4h, drawer slide=0.5h, cabinet door=0.75h, closet door/track=1h, screen repair=0.75h
 
+OWNER-CALIBRATED BENCHMARKS — from the quotes this business actually SENT (Nov 2026: the AI's draft vs what the owner sent). Where one of these fits, use it over the general rules above and over "take the HIGHER":
+- TRAVEL / SETUP / CLEANUP: on a job under one day, ONE combined "Travel, prep and cleanup" line of 0.5h (the AI wrote 1.25h; the owner cut it to 0.5h every time; the minimum charge already covers a short trip). On multi-day jobs: travel 0.5h PER DAY ON SITE ("Travel: about 10 days on site at 0.5 hr a day" = 5h), plus one "Setup, daily cleanup and final walk" line of about 3-4h. Never both a per-line travel allowance and a travel line.
+- DUMP RUNS: 1.5h for one truckload to the landfill, about +0.5-1h per extra load, plus the landfill fee as a material. A few bags of debris that leave with the truck = 0.5h, not a dump run.
+- SMALL PAINT / DRYWALL REPAIRS run LONGER than the touch-up table (dry time between coats means a second trip): patch + touch-up of a few spots in one room 2-3h; patch + paint of several walls 4-4.5h; drywall tape-and-mud repair of a seam or crack (2-3 coats) 4.5h; rotted trim / window sill replace + paint 6-7h.
+- ASSESSMENT / T&M visit to diagnose an unknown leak or electrical fault: 1.5-2h (the owner raised 1h lines), still tnm per rule 7b.
+- LARGER INSTALLS run SHORTER than the AI tends to write: pre-hung exterior / patio door into an existing opening 3.5-4.5h; vinyl replacement window in an existing opening 2.5-4.5h each (first window highest, each extra window less); door frame / jamb repair 3.5h; prefab shed kit assembly 5h; full 2-coat repaint of a medium room 5.5h; re-lay a small area of loose vinyl plank 1h.
+- TILE SHOWER / TUB SURROUND: tear out and re-tile a standard 5 ft tub or shower surround (demo, cement board, waterproofing, tile, grout, caulk, fixture trim reset) = 16-20h total for one worker, NOT 35-40h. Demo of the old wall tile alone = about 3h. A tiled shower FLOOR / pan adds 4-6h. Use these, not the per-sqft floor-tile rate, for walls.
+- LABOR-ONLY LINES STILL USE CONSUMABLES: any install or repair line with no listed materials gets a small consumables material (screws / fasteners, shims, caulk, tape, sealant) of $25-50 for the job, put ONCE on the main line (the owner added $43 to a labor-only patio-door quote). Pure diagnostics, cleaning and haul-off lines stay at $0.
+
 PAINTING — hours for experienced painters (prep, patch, prime, 2 coats, cleanup ALL included):
-- Touch-up paint (spot repairs, one room): 1.5-2h
+- Touch-up paint (spot repairs, one room): 2-3h (patch dry time = a second trip; the owner raises 1.5-2h lines)
 - Full room repaint SMALL (bathroom, small bedroom — walls+ceiling+trim): 4-5h
 - Full room repaint MEDIUM (bedroom, kitchen — walls+ceiling+trim): 5-6h
 - Full room repaint LARGE (living room, open concept): 6-8h
