@@ -145,14 +145,16 @@ export function eventToVisit(ev: GEvent, tz: string): Visit | null {
  * several days keeps the row's time: Creed shows a timed multi-day visit as an
  * all-day span, so moving that span must not wipe the time.
  */
-export function applyVisit(row: SyncRow, visit: Visit): { sched_date: string; end_date: string | null; note: string } | null {
+export function applyVisit(row: SyncRow, visit: Visit): { sched_date: string; end_date: string | null; note: string; reminder_sent_at?: null } | null {
   const oldTime = parseSchedTime(row.note);
   const time = visit.time ?? (visit.end ? oldTime : "");
   const end = visit.end && visit.end > visit.date && daySpan(visit.date, visit.end) <= 60 ? visit.end : null;
   const note = time === oldTime ? (row.note || "") : composeNote(row.note, time, parseSchedCrew(row.note));
   const oldEnd = row.end_date && row.end_date > row.sched_date ? row.end_date : null;
   if (row.sched_date === visit.date && oldEnd === end && note === (row.note || "")) return null;
-  return { sched_date: visit.date, end_date: end, note };
+  // Moved to another day in Google: the customer's day-before reminder goes
+  // out again, like a move made in Schedule (2.0 sweep).
+  return { sched_date: visit.date, end_date: end, note, ...(row.sched_date !== visit.date ? { reminder_sent_at: null } : {}) };
 }
 
 export type PullDecision = "echo" | "apply" | "creed";

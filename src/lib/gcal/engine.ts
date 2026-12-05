@@ -33,7 +33,7 @@ export interface Store {
   rowsInWindow(from: string, to: string): Promise<SyncRow[]>;
   rowsByIds(ids: string[]): Promise<SyncRow[]>;
   jobsByIds(ids: string[]): Promise<SyncJob[]>;
-  patchRow(id: string, patch: { sched_date: string; end_date: string | null; note: string }): Promise<boolean>;
+  patchRow(id: string, patch: { sched_date: string; end_date: string | null; note: string; reminder_sent_at?: null }): Promise<boolean>;
   /** Delete the visit; when it was its job's last one, the job's status goes back (statusAfterUnschedule). */
   deleteRow(row: SyncRow): Promise<boolean>;
 }

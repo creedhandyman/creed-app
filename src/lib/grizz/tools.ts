@@ -178,7 +178,8 @@ const moveVisit: Handler = async (ctx, a) => {
   const note = movedNote(visit.note, m);
   // Only if the visit is still on the day we read it on.
   const { data: upd, error: upErr } = await sb.from("schedule")
-    .update({ sched_date: m.to, note, ...(visit.end_date ? { end_date: end } : {}) })
+    // New day → the customer's day-before reminder goes out again (2.0 sweep).
+    .update({ sched_date: m.to, note, reminder_sent_at: null, ...(visit.end_date ? { end_date: end } : {}) })
     .eq("id", visit.id).eq("org_id", ctx.orgId).eq("sched_date", m.from).select("id");
   if (upErr) return fail(500, upErr.message);
   if (!upd?.length) return fail(409, "that visit was just changed in Creed; look at the schedule again");

@@ -132,7 +132,7 @@ describe("gcal core", () => {
   test("applyVisit moves date / time and keeps crew + notes", () => {
     const row = { id: 1, sched_date: "2026-11-24", note: "🕐 08:00 · 👷 Bo Diaz · bring ladder" };
     expect(applyVisit(row, { date: "2026-11-25", end: null, time: "13:00" }))
-      .toEqual({ sched_date: "2026-11-25", end_date: null, note: "🕐 13:00 · 👷 Bo Diaz · bring ladder" });
+      .toEqual({ sched_date: "2026-11-25", end_date: null, note: "🕐 13:00 · 👷 Bo Diaz · bring ladder", reminder_sent_at: null });
     expect(applyVisit(row, { date: "2026-11-24", end: null, time: "08:00" })).toBeNull();
     // made all-day in Google → time dropped
     expect(applyVisit(row, { date: "2026-11-24", end: null, time: null })!.note).toBe("👷 Bo Diaz · bring ladder");
@@ -337,4 +337,10 @@ describe("gcal kick + crypto", () => {
     expect(readState(makeState("org", "user", "n", Date.now() - 3600000))).toBeNull(); // expired
     process.env.GOOGLE_TOKEN_KEY = prev;
   });
+});
+
+test("a visit moved to another day in Google re-arms the customer's reminder; same day doesn't", () => {
+  const r = { id: "1", sched_date: "2026-11-24", end_date: null, note: "🕐 08:00" } as never;
+  expect(applyVisit(r, { date: "2026-11-26", end: null, time: "08:00" })).toMatchObject({ sched_date: "2026-11-26", reminder_sent_at: null });
+  expect(applyVisit(r, { date: "2026-11-24", end: null, time: "10:00" })).not.toHaveProperty("reminder_sent_at");
 });

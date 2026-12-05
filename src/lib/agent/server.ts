@@ -21,7 +21,7 @@ import { loadBusyVisits } from "../booking-server";
 import type { Room } from "../types";
 import { hashKey, looksLikeKey, type AgentScope } from "./keys";
 import { matchCustomers, sameCustomer, type CustomerLike } from "./customer-match";
-import { SCHEDULABLE, SOURCE_LABEL, checkSchedule, checkWorkOrder, isUuid, scheduleRows } from "./plan";
+import { SCHEDULABLE, SOURCE_LABEL, checkSchedule, checkWorkOrder, isUuid, coveredDays, scheduleRows, updatedNote } from "./plan";
 import { draftPdfQuery } from "./draft-link";
 import { accessTokenGrant } from "../oauth/server";
 import { READ_HANDLERS } from "./tools-read";
@@ -636,14 +636,16 @@ const scheduleJob: Handler = async (ctx, a) => {
   if (!job) return fail(404, "no such job in this business");
   if (!SCHEDULABLE.has(job.status)) return fail(409, `job is ${job.status} and can't be scheduled`);
   const rows = scheduleRows(s, job.property || "", ctx.orgId);
-  // A day this job is already on gets its entry updated, not a second one.
-  const { data: have } = await sb.from("schedule").select("id, sched_date").eq("org_id", ctx.orgId).eq("job_id", job.id).in("sched_date", s.dates);
-  const byDate = new Map(((have || []) as { id: string | number; sched_date: string }[]).map((r) => [r.sched_date, r.id]));
+  // A day this job is already on (its start day, or inside a multi-day
+  // visit) gets its entry updated / left alone, not a second one; an update
+  // keeps the visit's crew and note unless the call gave new ones.
+  const { data: have } = await sb.from("schedule").select("id, sched_date, end_date, note").eq("org_id", ctx.orgId).eq("job_id", job.id).limit(500);
+  const byDate = coveredDays(s.dates, (have || []) as { id: string | number; sched_date: string; end_date?: string | null; note?: string | null }[]);
   const fresh = rows.filter((r) => !byDate.has(r.sched_date));
   for (const r of rows) {
-    const id = byDate.get(r.sched_date);
-    if (id != null) {
-      const { error } = await sb.from("schedule").update({ note: r.note, job: r.job }).eq("id", id).eq("org_id", ctx.orgId);
+    const hit = byDate.get(r.sched_date);
+    if (hit) {
+      const { error } = await sb.from("schedule").update({ note: updatedNote(hit.note, s), job: r.job }).eq("id", hit.id).eq("org_id", ctx.orgId);
       if (error) return fail(500, error.message);
     }
   }

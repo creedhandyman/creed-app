@@ -160,6 +160,38 @@ export function scheduleNote(s: { time: string; crew: string[]; note: string }):
   return [s.time ? `🕐 ${s.time}` : "", s.crew.length ? `👷 ${s.crew.join(", ")}` : "", s.note].filter(Boolean).join(" · ");
 }
 
+/** schedule_job on a day the job is already on: only the parts the call
+ *  gave replace the visit's own (2.0 sweep: "make it 10am" wiped the crew,
+ *  so they got no reminder, and the gate code in the note). */
+export function updatedNote(oldNote: string | null | undefined, s: { time: string; crew: string[]; note: string }): string {
+  return scheduleNote({
+    time: s.time || parseSchedTime(oldNote),
+    crew: s.crew.length ? s.crew : parseSchedCrew(oldNote),
+    note: s.note || stripNoteParts(oldNote),
+  });
+}
+
+/** The days of `dates` an existing visit already covers: its start day, or a
+ *  day inside a multi-day visit (sched_date..end_date). Start day → that row
+ *  (updated in place); inside a span → null (already on the calendar, left
+ *  alone instead of a second row for that day). */
+export function coveredDays(
+  dates: string[],
+  have: { id: string | number; sched_date: string; end_date?: string | null; note?: string | null }[],
+): Map<string, { id: string | number; note?: string | null } | null> {
+  const out = new Map<string, { id: string | number; note?: string | null } | null>();
+  for (const d of dates) {
+    const start = have.find((r) => String(r.sched_date).slice(0, 10) === d);
+    if (start) { out.set(d, { id: start.id, note: start.note }); continue; }
+    const inside = have.some((r) => {
+      const a = String(r.sched_date).slice(0, 10), e = String(r.end_date || "").slice(0, 10);
+      return !!e && e > a && d > a && d <= e;
+    });
+    if (inside) out.set(d, null);
+  }
+  return out;
+}
+
 /** One schedule row per day, tied to the job by id. */
 export function scheduleRows(s: ScheduleInput, property: string, orgId: string) {
   const note = scheduleNote(s);
