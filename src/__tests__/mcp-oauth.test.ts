@@ -180,6 +180,26 @@ describe("code → tokens → agent calls", () => {
     expect(T.api_keys || []).toHaveLength(0);
   });
 
+  it("a refused exchange does not spend the code (2.0 sweep)", async () => {
+    const c = await register();
+    const other = await register();
+    const code = await codeFor(c.client_id);
+    expect((await exchange(c.client_id, code, { code_verifier: "x".repeat(43) })).ok).toBe(false);
+    expect((await exchange(other.client_id, code)).ok).toBe(false);
+    expect((await exchange(c.client_id, code, { redirect_uri: "https://claude.ai/other" })).ok).toBe(false);
+    expect((await exchange(c.client_id, code)).ok).toBe(true);
+  });
+
+  it("another client can't spend a refresh token (2.0 sweep)", async () => {
+    const c = await register();
+    const other = await register();
+    const r = await exchange(c.client_id, await codeFor(c.client_id));
+    if (!r.ok) throw new Error();
+    const refresh = (id: string) => tokenRequest(fakeDb(), form({ grant_type: "refresh_token", refresh_token: r.tokens.refresh_token, client_id: id }), null);
+    expect((await refresh(other.client_id)).ok).toBe(false);
+    expect((await refresh(c.client_id)).ok).toBe(true);
+  });
+
   it("a code works once; replaying it ends the connection it made", async () => {
     const c = await register();
     const code = await codeFor(c.client_id);

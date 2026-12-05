@@ -96,21 +96,30 @@ export async function tokenRequest(sb: SupabaseClient, form: URLSearchParams, au
     const code = form.get("code") || "";
     if (!code.startsWith(PREFIX.code)) return { ok: false, err: bad("invalid_grant", "bad code") };
     const hash = sha256(code);
-    // Single use: only the first exchange flips used_at.
-    const { data: row } = await sb.from("oauth_codes").update({ used_at: new Date().toISOString() })
-      .eq("code_hash", hash).is("used_at", null).select("*").maybeSingle();
-    if (!row) {
-      // A replayed code: end whatever connection it already became.
-      const { data: used } = await sb.from("oauth_codes").select("grant_id").eq("code_hash", hash).maybeSingle();
-      if (used?.grant_id) await sb.from("api_keys").update({ revoked_at: new Date().toISOString() }).eq("id", used.grant_id).is("revoked_at", null);
-      return { ok: false, err: bad("invalid_grant", "code already used or unknown") };
-    }
+    // A replayed code: end whatever connection it already became.
+    const replayed = async (grantId?: string | null) => {
+      if (grantId) await sb.from("api_keys").update({ revoked_at: new Date().toISOString() }).eq("id", grantId).is("revoked_at", null);
+      return { ok: false as const, err: bad("invalid_grant", "code already used or unknown") };
+    };
+    // Check the exchange BEFORE spending the code: a request from the wrong
+    // client, or with a bad verifier / redirect, used to burn a good code so
+    // the real exchange then failed (2.0 sweep).
+    const { data: row } = await sb.from("oauth_codes").select("*").eq("code_hash", hash).maybeSingle();
+    if (!row) return replayed(null);
+    if (row.used_at) return replayed(row.grant_id);
     if (row.client_id !== client.client_id) return { ok: false, err: bad("invalid_grant", "code was issued to another client") };
     if (new Date(row.expires_at).getTime() < Date.now()) return { ok: false, err: bad("invalid_grant", "code expired") };
     if ((form.get("redirect_uri") || row.redirect_uri) !== row.redirect_uri) return { ok: false, err: bad("invalid_grant", "redirect_uri mismatch") };
     if (!pkceOk(form.get("code_verifier"), row.code_challenge)) return { ok: false, err: bad("invalid_grant", "PKCE verification failed") };
     const res = form.get("resource");
     if (res && row.resource && res.replace(/\/+$/, "") !== String(row.resource).replace(/\/+$/, "")) return { ok: false, err: bad("invalid_target", "resource mismatch") };
+    // Single use: only the first valid exchange flips used_at.
+    const { data: claimed } = await sb.from("oauth_codes").update({ used_at: new Date().toISOString() })
+      .eq("code_hash", hash).is("used_at", null).select("code_hash").maybeSingle();
+    if (!claimed) {
+      const { data: used } = await sb.from("oauth_codes").select("grant_id").eq("code_hash", hash).maybeSingle();
+      return replayed(used?.grant_id);
+    }
 
     const scopes = cleanScopes(row.scopes);
     const { data: grant, error } = await sb.from("api_keys").insert({
@@ -132,8 +141,11 @@ export async function tokenRequest(sb: SupabaseClient, form: URLSearchParams, au
     const rt = form.get("refresh_token") || "";
     if (!rt.startsWith(PREFIX.refresh)) return { ok: false, err: bad("invalid_grant", "bad refresh token") };
     // Rotation: the presented token is spent the moment it's used.
+    // Only the client it was issued to can spend it (another client's
+    // attempt used to revoke it anyway).
     const { data: row } = await sb.from("oauth_tokens").update({ revoked_at: new Date().toISOString() })
-      .eq("token_hash", sha256(rt)).eq("kind", "refresh").is("revoked_at", null).select("grant_id, client_id, expires_at").maybeSingle();
+      .eq("token_hash", sha256(rt)).eq("kind", "refresh").eq("client_id", client.client_id).is("revoked_at", null)
+      .select("grant_id, client_id, expires_at").maybeSingle();
     if (!row || row.client_id !== client.client_id || new Date(row.expires_at).getTime() < Date.now()) {
       return { ok: false, err: bad("invalid_grant", "refresh token expired, used or revoked") };
     }
