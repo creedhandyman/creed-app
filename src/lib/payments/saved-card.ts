@@ -229,8 +229,12 @@ export function buildSavedCardChargeParams(i: SavedCardChargeInput): StripeInten
  * save failure returns the same charge, while the next real charge (paid-to-
  * date has moved) gets a new key.
  */
-export function savedCardChargeKey(jobId: string, amountCents: number, paidCents: number): string {
-  return `card-on-file:${jobId}:${Math.round(amountCents)}:${Math.round(paidCents)}`;
+export function savedCardChargeKey(jobId: string, amountCents: number, paidCents: number, paymentMethodId = "", feeCents = 0): string {
+  // The card and the platform fee are in the key too: Stripe refuses a
+  // reused key whose request differs, so a replaced card or a fee that
+  // changed (the monthly cap was reached) used to block the charge for a
+  // day with "won't charge twice" (2.0 sweep).
+  return `card-on-file:${jobId}:${Math.round(amountCents)}:${Math.round(paidCents)}:${paymentMethodId}:${Math.round(feeCents)}`;
 }
 
 /** Plain words for the owner when a saved-card charge doesn't go through. */

@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
   let intentId: string;
   try {
     const pi = await stripe.paymentIntents.create(params as Parameters<typeof stripe.paymentIntents.create>[0], {
-      idempotencyKey: savedCardChargeKey(job.id, amountCents, Math.round(alreadyPaid * 100)),
+      idempotencyKey: savedCardChargeKey(job.id, amountCents, Math.round(alreadyPaid * 100), cust.card_payment_method_id, platformFeeCents),
     });
     if (pi.status !== "succeeded") {
       // Cards settle at once; anything else (needs the customer, processing)

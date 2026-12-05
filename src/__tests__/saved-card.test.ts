@@ -94,6 +94,13 @@ test("the charge key holds for a retry and moves once the balance does", () => {
   expect(savedCardChargeKey("job-1", 58401, 0)).not.toBe(savedCardChargeKey("job-1", 58401, 58401));
 });
 
+test("a replaced card or a changed fee gets a new charge key (2.0 sweep)", () => {
+  const k = savedCardChargeKey("job-1", 58401, 0, "pm_old", 100);
+  expect(savedCardChargeKey("job-1", 58401, 0, "pm_old", 100)).toBe(k);
+  expect(savedCardChargeKey("job-1", 58401, 0, "pm_new", 100)).not.toBe(k);
+  expect(savedCardChargeKey("job-1", 58401, 0, "pm_old", 0)).not.toBe(k);
+});
+
 test("a failed charge always points to a pay link", () => {
   expect(savedCardFailureMessage({ code: "authentication_required" })).toMatch(/confirm this charge.*pay link/);
   expect(savedCardFailureMessage({ type: "StripeCardError", code: "card_declined" })).toMatch(/declined.*pay link/);
