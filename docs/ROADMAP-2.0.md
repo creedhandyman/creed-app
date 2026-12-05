@@ -71,17 +71,16 @@ before/after photos on the quote PDF.
 
 Done in the 2.0 push:
 - **Material run list per day** (Home's day card, today / tomorrow).
+- **Property-manager view of the customer portal** (open work across all
+  properties, property / WO search).
 
 Next, ranked:
-1. **Property-manager portal for Keyrenter / GRID.** One link per manager
-   showing their open work orders, quotes waiting on approval and invoices,
-   so they stop emailing for status. Builds on the customer portal.
-2. **Drive-time aware scheduling.** Suggest the day that clusters jobs by
+1. **Drive-time aware scheduling.** Suggest the day that clusters jobs by
    area (the nearby-job hint exists; extend it to real drive times and the
    week view).
-3. **Offline job screen.** Basements and rural jobs lose signal; checking
+2. **Offline job screen.** Basements and rural jobs lose signal; checking
    off tasks already queues; photos and notes should too.
-4. **One-tap "any questions?" text on an unsigned quote**, approved from
+3. **One-tap "any questions?" text on an unsigned quote**, approved from
    the notification (follow-ups exist; this is the faster nudge).
 
 Lower value for a solo operator right now: crew payroll features, multi-

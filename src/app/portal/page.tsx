@@ -28,6 +28,7 @@ import { receiptsForJob } from "@/lib/job-entries";
 import { Icon } from "@/components/Icon";
 import { readBlob } from "@/lib/job-blob";
 import { savedCardLabel } from "@/lib/payments/saved-card";
+import { isManagerAccount, openWork, searchProperties, workOrderNumber, STAGE_LABEL, type OpenStage } from "@/lib/portal-manager";
 
 const PRIMARY = "#2E75B6";
 const GOLD = "#f5b400";
@@ -365,8 +366,13 @@ export default function PortalPage() {
             remove it themselves (detached in Stripe). */}
         {customer.card_last4 && <SavedCardRow customer={customer} orgName={org?.name || "this business"} />}
 
+        {/* Property managers (many properties): open work across every
+            property first, then a searchable property list with each
+            card's paid history folded away. */}
+        {isManagerAccount(groups.length) && <ManagerArea groups={groups} receipts={data.receipts} accent={accent} />}
+
         {/* Your properties — one card per deduped address */}
-        {groups.length > 0 && (
+        {!isManagerAccount(groups.length) && groups.length > 0 && (
           <>
             <SectionLabel icon="home" tint={accent} count={groups.length}>Your properties</SectionLabel>
             {groups.map((g) => (
@@ -732,7 +738,75 @@ function ReferralCard({ referral, orgName, accent }: {
 }
 
 /* ─── Property cards ─── */
-function PropertyCard({ group, receipts, accent }: { group: PropGroup; receipts: Receipt[]; accent: string }) {
+const STAGE_COLOR: Record<OpenStage, string> = {
+  active: statusColor("active"), scheduled: statusColor("scheduled"), approved: statusColor("accepted"),
+  requested: statusColor("lead"), done: statusColor("complete"),
+};
+
+function ManagerArea({ groups, receipts, accent }: { groups: PropGroup[]; receipts: Receipt[]; accent: string }) {
+  const [q, setQ] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const open = useMemo(() => openWork(groups.flatMap((g) => g.jobs)), [groups]);
+  const where = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const g of groups) for (const j of g.jobs) m.set(j.id, g.display);
+    return m;
+  }, [groups]);
+  const found = searchProperties(groups, q);
+  const LIMIT = 8;
+  const shown = q || showAll ? found : found.slice(0, LIMIT);
+  return (
+    <>
+      <SectionLabel icon="list" tint={accent} count={open.length}>Open work</SectionLabel>
+      {open.length === 0 ? (
+        <div className="muted" style={{ fontSize: 13, padding: "4px 2px 8px" }}>Nothing open right now.</div>
+      ) : (
+        <div style={{ background: "#12121a", border: "1px solid #1e1e2e", borderRadius: 14, padding: "4px 13px", marginBottom: 10 }}>
+          {open.map(({ job, stage }, i) => {
+            const c = STAGE_COLOR[stage];
+            const wo = workOrderNumber(job);
+            const sub = [
+              stage === "scheduled" && job.job_date ? fmtDate(job.job_date) : "",
+              wo ? `WO ${wo}` : "",
+              job.trade || "",
+            ].filter(Boolean).join(" · ");
+            return (
+              <a key={job.id} href={`/status?job=${job.id}`} style={{ display: "flex", alignItems: "center", gap: 9, padding: "9px 0", borderTop: i ? "1px solid #1e1e2e" : "none", textDecoration: "none", color: "inherit" }}>
+                <span style={{ width: 8, height: 8, borderRadius: "50%", background: c, flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.get(job.id) || job.property || "Job"}</div>
+                  <div style={{ fontSize: 11.5, color: "#9a9aa8" }}>{sub}</div>
+                </div>
+                <span className="chip" style={{ background: `${c}22`, color: c, flexShrink: 0, maxWidth: 130, whiteSpace: "normal", textAlign: "right" }}>{STAGE_LABEL[stage]}</span>
+              </a>
+            );
+          })}
+        </div>
+      )}
+
+      <SectionLabel icon="home" tint={accent} count={groups.length}>Your properties</SectionLabel>
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search an address or WO number"
+        aria-label="Search properties"
+        style={{ width: "100%", marginBottom: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid #2a2a3a", background: "#0e0e15", color: "inherit", fontSize: 15 }}
+      />
+      {shown.map((g) => <PropertyCard key={g.key} group={g} receipts={receipts} accent={accent} foldPaid />)}
+      {found.length === 0 && <div className="muted" style={{ fontSize: 13, padding: "4px 2px" }}>No property matches that.</div>}
+      {!q && !showAll && found.length > LIMIT && (
+        <button onClick={() => setShowAll(true)} style={{ width: "100%", padding: 10, borderRadius: 10, border: "1px solid #2a2a3a", background: "transparent", color: "#7fb6ff", fontWeight: 600, fontSize: 14 }}>
+          Show all {found.length} properties
+        </button>
+      )}
+    </>
+  );
+}
+
+function PropertyCard({ group, receipts, accent, foldPaid }: { group: PropGroup; receipts: Receipt[]; accent: string; foldPaid?: boolean }) {
+  const [histOpen, setHistOpen] = useState(false);
+  const paid = foldPaid ? group.jobs.filter((j) => j.status === "paid") : [];
+  const listed = foldPaid && !histOpen ? group.jobs.filter((j) => j.status !== "paid") : group.jobs;
   return (
     <div style={{ background: "#12121a", border: "1px solid #1e1e2e", borderRadius: 14, padding: "12px 13px", marginBottom: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
@@ -745,9 +819,14 @@ function PropertyCard({ group, receipts, accent }: { group: PropGroup; receipts:
         </span>
       </div>
       <div style={{ marginTop: 5 }}>
-        {group.jobs.map((j, i) => (
+        {listed.map((j, i) => (
           <JobRow key={j.id} job={j} first={i === 0} receiptCount={receiptsForJob(j, receipts).length} />
         ))}
+        {paid.length > 0 && !histOpen && (
+          <button onClick={() => setHistOpen(true)} style={{ background: "none", border: "none", padding: "6px 0 0", color: "#9a9aa8", fontSize: 12 }}>
+            {paid.length} paid job{paid.length === 1 ? "" : "s"} · show
+          </button>
+        )}
         {group.jobs.length === 0 && (
           <div style={{ fontSize: 12.5, color: "#666", fontStyle: "italic", padding: "8px 0 2px" }}>No jobs here yet.</div>
         )}
