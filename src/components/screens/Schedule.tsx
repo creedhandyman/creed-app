@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useStore } from "@/lib/store";
 import { db } from "@/lib/supabase";
 import { peekNavIntent, clearNavIntent, goWithIntent } from "@/lib/nav-intent";
-import { parseSchedTime, parseSchedCrew, entryJob, isJobScheduled, readyToBook, afterVisitRemoved } from "@/lib/day-plan";
+import { parseSchedTime, parseSchedCrew, entryJob, isJobScheduled, readyToBook, afterVisitRemoved, editedVisitEnd } from "@/lib/day-plan";
 import { stripNoteParts } from "@/lib/dispatch-week";
 import BookingRequests from "@/components/BookingRequests";
 import type { ScheduleEntry } from "@/lib/types";
@@ -284,7 +284,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
     if (qsNote) parts.push(qsNote);
     const note = parts.join(" · ");
     // Multi-day jobs span sched_date..end_date.
-    const endDate = endTarget && endTarget > dropTarget ? endTarget : null;
+    const endDate = editedVisitEnd(editSched, dropTarget, endTarget);
     if (editSched) {
       // Edit / move an existing entry.
       const patch: Record<string, unknown> = { sched_date: dropTarget, note };

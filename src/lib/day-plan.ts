@@ -39,6 +39,26 @@ export function addDaysYmd(ymd: string, n: number): string {
   return localYmd(d);
 }
 
+/**
+ * The last day of an edited visit, or null for a one-day visit. A multi-day
+ * visit whose START was moved while its end was left as it was keeps its
+ * length: moving a Mon-Wed visit to start Thursday used to save it as a
+ * one-day visit, because the old Wednesday end fell before the new start
+ * (2.0 sweep). An end the person changed themselves is used as given.
+ */
+export function editedVisitEnd(
+  old: { sched_date: string; end_date?: string | null } | null,
+  newStart: string,
+  chosenEnd: string | null,
+): string | null {
+  const oldEnd = old?.end_date && old.end_date > old.sched_date ? old.end_date : null;
+  if (old && oldEnd && chosenEnd === oldEnd && newStart !== old.sched_date) {
+    const days = Math.round((Date.parse(oldEnd + "T12:00:00Z") - Date.parse(old.sched_date + "T12:00:00Z")) / 86400000);
+    return addDaysYmd(newStart, days);
+  }
+  return chosenEnd && chosenEnd > newStart ? chosenEnd : null;
+}
+
 /** Is a time entry's entry_date (M/D/YYYY or YYYY-MM-DD) on this local day? */
 export function isEntryOnDay(entryDate: string | null | undefined, ymd: string): boolean {
   const d = parseEntryDate(entryDate);
