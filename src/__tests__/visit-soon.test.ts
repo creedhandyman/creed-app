@@ -1,4 +1,4 @@
-import { jobIsOver, reminderKey, reminderText, visitCrew, visitStart, visitsStartingSoon, type SoonRow } from "@/lib/visit-soon";
+import { jobIsOver, leadMinutes, remindWindow, reminderKey, reminderText, visitCrew, visitStart, visitsStartingSoon, type SoonRow } from "@/lib/visit-soon";
 
 const row = (o: Partial<SoonRow>): SoonRow => ({ id: "s1", sched_date: "2026-12-04", note: "", ...o });
 const at = (hhmm: string, date = "2026-12-04") => { const [h, m] = hhmm.split(":").map(Number); return { date, minutes: h * 60 + m }; };
@@ -33,6 +33,30 @@ describe("which visits start soon", () => {
     expect(visitStart({ note: "🕐 9:05" })).toBe("09:05");
     expect(visitStart({ start_time: "soon", note: "" })).toBe("");
     expect(visitStart({ note: "no time here" })).toBe("");
+  });
+});
+
+describe("the business's choice of how long before", () => {
+  it("not set = 30 minutes, 0 = off, anything odd = 30", () => {
+    for (const v of [null, undefined, "", "soon", NaN]) expect(leadMinutes(v)).toBe(30);
+    expect(leadMinutes(0)).toBe(0);
+    expect(leadMinutes(-5)).toBe(0);
+    expect(leadMinutes(45)).toBe(45);
+    expect(leadMinutes("60")).toBe(60);
+    expect(leadMinutes(3)).toBe(10);
+    expect(leadMinutes(999)).toBe(120);
+  });
+  it("moves the window with the lead time, and off sends nothing", () => {
+    const rows = [row({ note: "🕐 09:00" })];
+    expect(remindWindow(30)).toEqual({ after: 15, upTo: 35 });
+    expect(remindWindow(15)).toEqual({ after: 0, upTo: 20 });
+    expect(visitsStartingSoon(rows, at("08:30"), 0)).toEqual([]);
+    expect(visitsStartingSoon(rows, at("08:00"), 60)).toHaveLength(1);
+    expect(visitsStartingSoon(rows, at("08:30"), 60)).toEqual([]);   // 60-minute lead: already told at 8:00
+    expect(visitsStartingSoon(rows, at("08:15"), 45)).toHaveLength(1);
+    expect(visitsStartingSoon(rows, at("08:45"), 15)).toHaveLength(1);
+    expect(visitsStartingSoon(rows, at("08:30"), 15)).toEqual([]);   // too early for 15
+    expect(visitsStartingSoon(rows, at("09:00"), 15)).toEqual([]);   // already started
   });
 });
 

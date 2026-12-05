@@ -2,6 +2,13 @@
 
 Moved out of CLAUDE.md to keep it short. Newest first. Each entry says whether it has been run in prod.
 
+- Crew reminder lead time (2026-12-04, **NOT run**):
+  `supabase/migrations/20261204_crew_reminders.sql` (safe to re-run). Adds
+  `organizations.crew_remind_min` (integer; 0 = off, NULL = 30). Until it
+  runs: the 30-minute crew reminder still goes out to every business, but
+  Operations -> Settings -> Crew reminders can't save a different choice.
+  Not in preflight's DB_CHECKS (optional, like brand_color).
+
 - Quote-form spam review (2026-11-23, **NOT run** — needs Bernard's yes):
   `supabase/migrations/20261123_lead_review.sql` (safe to re-run). Table
   `lead_review` (org_id, status 'flagged' | 'restored' | 'dismissed', the

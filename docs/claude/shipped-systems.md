@@ -20,9 +20,14 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
     hours are read back and matched by person + wording (the start time is in
     the title), so there is no "sent" column. A visit moved to a NEW time
     inside the window reminds again, on purpose.
-  - Not done: no per-business off switch or choice of minutes; the customer
-    is not reminded here (their texts are `/api/sms/reminders`). Not seen fire
-    in production yet.
+  - The business picks Off / 15 / 30 / 45 / 60 minutes in Operations ->
+    Settings -> Crew reminders (`CrewRemindCard`, `organizations.
+    crew_remind_min`: 0 = off, not set = 30, read through `leadMinutes`). The
+    window moves with it: (lead - 15, lead + 5] minutes before the start.
+    Needs `20261204_crew_reminders.sql`; until it runs, saving a choice fails
+    and every business gets 30 minutes (the cron reads without the column).
+  - Not done: the customer is not reminded here (their texts are
+    `/api/sms/reminders`). Not seen fire in production yet.
 
 - **Ask Grizz: job budgets + change orders (2026-12-04)** - two more of
   Grizz's own tools (`lib/grizz/own.ts` rules, `lib/grizz/tools.ts` handlers,

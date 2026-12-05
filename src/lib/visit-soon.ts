@@ -9,10 +9,14 @@
  *  - A visit counts on every day it covers (a multi-day visit reminds each
  *    morning at its time). An online booking still waiting for the owner's
  *    yes ("requested") is not a visit yet.
+ *  - How long before is the business's choice (`organizations.crew_remind_min`,
+ *    Operations -> Settings -> Crew reminders): 15 / 30 / 45 / 60 minutes, or
+ *    0 = off. Not set = 30 (`leadMinutes`).
  *  - The cron runs every 10 minutes, so a visit is picked up when its start is
- *    between WINDOW_MIN and WINDOW_MAX minutes away: about 30 minutes before,
- *    and still sent (late) if one run was missed. The route sends each person
- *    one reminder per visit start (`reminderKey`), however many runs see it.
+ *    between (lead - 15) and (lead + 5) minutes away: about `lead` minutes
+ *    before, and still sent (late) if one run was missed. The route sends each
+ *    person one reminder per visit start (`reminderKey`), however many runs
+ *    see it.
  *  - Who: the crew on the visit (the note's 👷 list + the job's requested
  *    tech, as schedule alerts do). A visit with nobody on it goes to the
  *    owners / managers instead, so it is not forgotten.
@@ -23,8 +27,22 @@ import { toMin, type LocalNow } from "./booking";
 import { fmtClock, parseSchedCrew, parseSchedTime } from "./day-plan";
 
 export const REMIND_LEAD_MIN = 30;
-export const WINDOW_MIN = 15;
-export const WINDOW_MAX = 35;
+/** The choices offered in settings (0 = off). */
+export const REMIND_CHOICES = [0, 15, 30, 45, 60] as const;
+
+/** The business's lead time in minutes: 0 = reminders off, not set = 30. */
+export function leadMinutes(raw: unknown): number {
+  if (raw === null || raw === undefined || raw === "") return REMIND_LEAD_MIN;
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return REMIND_LEAD_MIN;
+  if (n <= 0) return 0;
+  return Math.min(120, Math.max(10, n));
+}
+
+/** Minutes-until-start that count as "now is the time" for a lead time. */
+export function remindWindow(lead: number): { after: number; upTo: number } {
+  return { after: Math.max(0, lead - 15), upTo: lead + 5 };
+}
 
 export interface SoonRow {
   id: string | number;
@@ -53,9 +71,11 @@ export function visitStart(row: Pick<SoonRow, "start_time" | "note">): string {
   return Number.isFinite(m) && m < 24 * 60 ? `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}` : "";
 }
 
-/** The visits starting soon, by the business's own clock (`now`). */
-export function visitsStartingSoon<T extends SoonRow>(rows: T[], now: LocalNow): SoonVisit<T>[] {
+/** The visits starting soon, by the business's own clock (`now`). `lead` 0 = off. */
+export function visitsStartingSoon<T extends SoonRow>(rows: T[], now: LocalNow, lead: number = REMIND_LEAD_MIN): SoonVisit<T>[] {
   const out: SoonVisit<T>[] = [];
+  if (lead <= 0) return out;
+  const w = remindWindow(lead);
   for (const row of rows) {
     if (!row.sched_date || row.booking_status === "requested") continue;
     const last = row.end_date && row.end_date > row.sched_date ? row.end_date : row.sched_date;
@@ -63,7 +83,7 @@ export function visitsStartingSoon<T extends SoonRow>(rows: T[], now: LocalNow):
     const start = visitStart(row);
     if (!start) continue;
     const mins = toMin(start) - now.minutes;
-    if (mins > WINDOW_MIN && mins <= WINDOW_MAX) out.push({ row, start, mins });
+    if (mins > w.after && mins <= w.upTo) out.push({ row, start, mins });
   }
   return out.sort((a, b) => a.mins - b.mins);
 }

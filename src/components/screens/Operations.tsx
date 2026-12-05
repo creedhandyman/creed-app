@@ -27,6 +27,7 @@ import StorePricesCard from "../StorePricesCard";
 import Campaigns from "./Campaigns";
 import { CampaignsCard, ReferralsCard } from "../MarketingSettings";
 import { tiersDefaultOn } from "@/lib/tiers";
+import { REMIND_CHOICES, leadMinutes } from "@/lib/visit-soon";
 
 /**
  * Catches render-time crashes inside an Ops sub-tab so the whole tab
@@ -514,6 +515,13 @@ function OpsSettings() {
           content: (<><QuoteFollowupCard org={org} saveOrg={saveOrg} /><ReviewAutomationCard org={org} saveOrg={saveOrg} /><AutoTextsCard org={org} saveOrg={saveOrg} /><CampaignsCard org={org} saveOrg={saveOrg} /><ReferralsCard org={org} saveOrg={saveOrg} /><BrandingSettings part="texting" /></>),
         },
         {
+          // "Job starts at 9:00 AM" to the crew before each timed visit
+          // (cron /api/notify/visit-soon, rules in lib/visit-soon.ts).
+          id: "crewRemind", icon: "bell", title: t("ops.cat.crewRemind"), sub: t("ops.cat.crewRemindSub"),
+          badge: leadMinutes(org.crew_remind_min) ? `${leadMinutes(org.crew_remind_min)} ${t("ops.crewRemindMin")}` : t("ops.crewRemindOff"),
+          content: <CrewRemindCard org={org} saveOrg={saveOrg} />,
+        },
+        {
           // Two-way sync with a "Creed jobs" calendar in Google (lib/gcal/*).
           id: "gcal", icon: "schedule", title: t("gcal.title"), sub: t("gcal.sub"),
           badge: gcal?.connected ? (gcal.status === "needs_reconnect" ? t("gcal.reconnect") : t("gcal.on")) : undefined,
@@ -568,6 +576,48 @@ function QuoteFollowupCard({
           {enabled ? t("ops.enabled") : t("ops.disabled")} — {t("ops.quoteFollowupToggle")}
         </span>
       </label>
+    </div>
+  );
+}
+
+/** How long before a timed visit the crew on it are reminded (bell + push).
+ *  One number on the organizations row: 0 = off, not set = 30 minutes.
+ *  Needs supabase/migrations/20261204_crew_reminders.sql to SAVE a choice;
+ *  until then every business gets 30 minutes. */
+function CrewRemindCard({
+  org,
+  saveOrg,
+}: {
+  org: NonNullable<ReturnType<typeof useStore.getState>["org"]>;
+  saveOrg: (u: Record<string, unknown>) => Promise<void>;
+}) {
+  const lead = leadMinutes(org.crew_remind_min);
+  return (
+    <div className="cd">
+      <h4 style={{ fontSize: 16, marginBottom: 8, display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <Icon name="bell" size={16} color="var(--color-primary)" />
+        {t("ops.crewRemindTitle")}
+      </h4>
+      <div className="dim" style={{ fontSize: 14.5, lineHeight: 1.45, marginBottom: 12 }}>{t("ops.crewRemindHelp")}</div>
+      <div role="radiogroup" aria-label={t("ops.crewRemindTitle")} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {REMIND_CHOICES.map((m) => {
+          const on = m === lead;
+          return (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              className={on ? "bb" : "bo"}
+              onClick={() => { if (!on) void saveOrg({ crew_remind_min: m }); }}
+              style={{ fontSize: 16, padding: "10px 16px", minHeight: 46, minWidth: 74 }}
+            >
+              {m === 0 ? t("ops.crewRemindOff") : `${m} ${t("ops.crewRemindMin")}`}
+            </button>
+          );
+        })}
+      </div>
+      <div className="dim" style={{ fontSize: 13.5, lineHeight: 1.45, marginTop: 12 }}>{t("ops.crewRemindNote")}</div>
     </div>
   );
 }

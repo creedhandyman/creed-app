@@ -115,6 +115,9 @@ export interface Organization {
    *  Premium). ON unless false — read through lib/tiers.ts tiersDefaultOn. */
   tiered_quotes_default?: boolean | null;
   auto_sms_reminder?: boolean;
+  /** Minutes before a timed visit that its crew are reminded (0 = off, not
+   *  set = 30). Read through lib/visit-soon.ts leadMinutes. */
+  crew_remind_min?: number | null;
   auto_sms_invoice?: boolean;
   /** NO LONGER READ (2026-11-10): hand-sent texts always open the phone's
    *  Messages app. The column still exists in the database. */

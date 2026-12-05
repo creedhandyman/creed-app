@@ -3,7 +3,7 @@ import { serviceClient } from "@/lib/api-auth";
 import { cronAuth } from "@/lib/cron-auth";
 import { localNow, readBookingSettings } from "@/lib/booking";
 import { dispatchNotifications, resolveRecipients } from "@/lib/notify-server";
-import { jobIsOver, reminderKey, reminderText, visitCrew, visitsStartingSoon, type SoonRow } from "@/lib/visit-soon";
+import { jobIsOver, leadMinutes, reminderKey, reminderText, visitCrew, visitsStartingSoon, type SoonRow } from "@/lib/visit-soon";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -42,14 +42,25 @@ async function handle(req: NextRequest) {
   }
   if (!byOrg.size) return NextResponse.json({ ok: true, sent: 0 });
 
-  const { data: orgs } = await sb.from("organizations").select("id, booking_tz").in("id", [...byOrg.keys()]);
-  const tzOf = new Map(((orgs || []) as { id: string; booking_tz?: string | null }[]).map((o) => [o.id, readBookingSettings(o as Record<string, unknown>).tz]));
+  // crew_remind_min is the business's choice (0 = off). Before its migration
+  // (20261204_crew_reminders.sql) has run the column is missing: read without
+  // it and everyone gets the default 30 minutes.
+  type OrgRow = { id: string; booking_tz?: string | null; crew_remind_min?: number | null };
+  const orgIds = [...byOrg.keys()];
+  let orgs: OrgRow[] = [];
+  const withLead = await sb.from("organizations").select("id, booking_tz, crew_remind_min").in("id", orgIds);
+  if (withLead.error) {
+    const plain = await sb.from("organizations").select("id, booking_tz").in("id", orgIds);
+    orgs = (plain.data || []) as OrgRow[];
+  } else orgs = (withLead.data || []) as OrgRow[];
+  const tzOf = new Map(orgs.map((o) => [o.id, readBookingSettings(o as Record<string, unknown>).tz]));
+  const leadOf = new Map(orgs.map((o) => [o.id, leadMinutes(o.crew_remind_min)]));
 
   let sent = 0;
   const preview: { org: string; title: string; body: string; to: number }[] = [];
   for (const [orgId, rows] of byOrg) {
     try {
-      const soon = visitsStartingSoon(rows, localNow(new Date(now), tzOf.get(orgId) || readBookingSettings(null).tz));
+      const soon = visitsStartingSoon(rows, localNow(new Date(now), tzOf.get(orgId) || readBookingSettings(null).tz), leadOf.get(orgId) ?? leadMinutes(null));
       if (!soon.length) continue;
 
       const jobIds = [...new Set(soon.map((v) => v.row.job_id).filter(Boolean))] as string[];
