@@ -11,7 +11,7 @@ import { signJobToken } from "@/lib/job-token";
 import { siteOrigin } from "@/lib/site-url";
 import { notifyManagers } from "@/lib/notify-server";
 import {
-  balanceDue, invoiceChannel, invoiceReminderDue, MAX_INVOICE_REMINDERS,
+  balanceDue, invoiceChannel, invoiceReminderDue, MAX_INVOICE_REMINDERS, readBankPending,
   type InvoiceChannel, type InvoiceReminderJob,
 } from "@/lib/invoice-reminder";
 
@@ -80,7 +80,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
 
   const now = Date.now();
   const due = ((raw || []) as JobRow[])
-    .map((j) => ({ j, step: invoiceReminderDue(j, now) }))
+    .map((j) => ({ j, step: invoiceReminderDue({ ...j, bankPendingAt: readBankPending(j.rooms) }, now) }))
     .filter((x): x is { j: JobRow; step: number } => x.step !== null)
     .slice(0, MAX_PER_RUN);
   if (!due.length) return NextResponse.json({ ok: true, dry, due: 0, sent: 0 });

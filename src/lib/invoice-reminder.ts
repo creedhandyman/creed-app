@@ -8,6 +8,8 @@
  * then it stops. A payment that clears the balance, or any status change,
  * stops it too.
  */
+import { readBlob } from "./job-blob";
+
 export const INVOICE_REMINDER_DAYS = [3, 7, 14] as const;
 export const MAX_INVOICE_REMINDERS = INVOICE_REMINDER_DAYS.length;
 /** The cron runs once a day; a few hours of slack keeps an afternoon invoice
@@ -15,9 +17,21 @@ export const MAX_INVOICE_REMINDERS = INVOICE_REMINDER_DAYS.length;
 export const INVOICE_REMINDER_SLACK_HOURS = 6;
 
 const DAY_MS = 86_400_000;
+export const BANK_PENDING_HOLD_DAYS = 10;
+
+/** The job blob's bank-transfer-clearing marker (set by the Stripe webhook),
+ *  or null. */
+export function readBankPending(rooms: unknown): string | null {
+  const b = readBlob(rooms) as Record<string, unknown>;
+  const v = (b.bankPaymentPending as { at?: unknown } | undefined)?.at;
+  return typeof v === "string" && v ? v : null;
+}
 const HOUR_MS = 3_600_000;
 
 export interface InvoiceReminderJob {
+  /** When a bank transfer (ACH) for this job was started and hasn't cleared
+   *  or failed yet (readBankPending). */
+  bankPendingAt?: string | null;
   status?: string | null;
   archived?: boolean | null;
   total?: number | string | null;
@@ -36,6 +50,11 @@ export function balanceDue(j: Pick<InvoiceReminderJob, "total" | "amount_paid">)
 export function invoiceReminderDue(j: InvoiceReminderJob, now: number): number | null {
   if (j.status !== "invoiced" || j.archived === true) return null;
   if (balanceDue(j) <= 0) return null;
+  // The customer already paid by bank transfer and it's clearing (about 4
+  // business days): no "you still owe" reminder meanwhile (2.0 sweep). A
+  // marker older than the hold is stale (a lost webhook) and is ignored.
+  const pending = Date.parse(j.bankPendingAt || "");
+  if (Number.isFinite(pending) && now - pending < BANK_PENDING_HOLD_DAYS * DAY_MS) return null;
   const sent = Date.parse(j.invoice_sent_at || "");
   if (!Number.isFinite(sent)) return null;
   const done = Math.max(0, Math.floor(Number(j.invoice_reminder_count) || 0));

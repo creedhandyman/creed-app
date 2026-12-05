@@ -76,3 +76,21 @@ describe("ymdInZone", () => {
     expect(ymdInZone(Date.parse("2026-11-30T20:00:00Z"), 1)).toBe("2026-12-01");
   });
 });
+
+describe("bank transfer clearing (2.0 sweep)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const m = require("@/lib/invoice-reminder") as typeof import("@/lib/invoice-reminder");
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  const job = { status: "invoiced", total: 500, amount_paid: 0, invoice_sent_at: "2026-11-20T12:00:00Z", invoice_reminder_count: 0 };
+  it("no reminder while a bank payment clears", () => {
+    expect(m.invoiceReminderDue(job, now)).toBe(1);
+    expect(m.invoiceReminderDue({ ...job, bankPendingAt: "2026-12-03T12:00:00Z" }, now)).toBeNull();
+  });
+  it("a stale marker (lost webhook) stops holding after 10 days", () => {
+    expect(m.invoiceReminderDue({ ...job, bankPendingAt: "2026-11-24T12:00:00Z" }, now)).toBe(1);
+  });
+  it("reads the marker off the job blob", () => {
+    expect(m.readBankPending(JSON.stringify({ bankPaymentPending: { at: "2026-12-03T12:00:00Z", amount: 500 } }))).toBe("2026-12-03T12:00:00Z");
+    expect(m.readBankPending(JSON.stringify({ rooms: [] }))).toBeNull();
+  });
+});

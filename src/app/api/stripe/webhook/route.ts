@@ -5,7 +5,7 @@ import { computeNextFire } from "@/lib/recurring";
 import { visitCadence } from "@/lib/memberships";
 import { fulfillJobPayment, paymentFromCheckoutSession, recordJobRefund } from "@/lib/payment-fulfillment";
 import { stripeExcessRefunder } from "@/lib/stripe-refund";
-import { notifyBankPayment } from "@/lib/bank-payment-notify";
+import { notifyBankPayment, setBankPending } from "@/lib/bank-payment-notify";
 import { saveCardFromCheckout, savedCardPaymentFromIntent } from "@/lib/payments/saved-card";
 import { findOrgIdForSub, ignoreSubEvent, orgUpdateFromSubscription } from "@/lib/stripe-subscription";
 
@@ -212,6 +212,7 @@ export async function POST(req: NextRequest) {
           const pay = paymentFromCheckoutSession(session);
           if (pay.orgId && pay.jobId) {
             await notifyBankPayment(supabase, { jobId: pay.jobId, orgId: pay.orgId, amount: pay.paidNow, stage: "started" });
+            await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, at: new Date().toISOString(), amount: pay.paidNow });
           }
         }
         break;
@@ -225,6 +226,8 @@ export async function POST(req: NextRequest) {
         if (meta.job_id && session.payment_status === "paid") {
           const failed = await fulfillCheckoutJobPayment(session, stripe);
           if (failed) return failed;
+          const pay = paymentFromCheckoutSession(session);
+          if (pay.jobId && pay.orgId) await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, at: null });
         }
         break;
       }
@@ -264,6 +267,7 @@ export async function POST(req: NextRequest) {
         const pay = paymentFromCheckoutSession(session);
         if (pay.jobId && pay.orgId) {
           await notifyBankPayment(supabase, { jobId: pay.jobId, orgId: pay.orgId, amount: pay.paidNow, stage: "failed" });
+          await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, at: null });
         }
         break;
       }
