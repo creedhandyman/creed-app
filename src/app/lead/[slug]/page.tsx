@@ -304,7 +304,7 @@ function LeadIntakeInner() {
 
         {/* Honeypot: hidden from people (and screen readers), filled by bots. */}
         <div aria-hidden="true" style={{ position: "absolute", left: -5000, width: 1, height: 1, overflow: "hidden" }}>
-          <label>Leave this empty<input tabIndex={-1} autoComplete="off" name="company_site" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
+          <label>Leave this empty<input tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" name="hp_x91" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
         </div>
         <Turnstile onToken={onCaptcha} />
 

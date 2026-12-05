@@ -70,7 +70,7 @@ export default function QuoteForm() {
       sms_consent_text: (form.querySelector("#qf-sms")?.closest("label") as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() || "",
       // Spam checks: the honeypot (sent so the server decides), the form
       // timer and the optional Turnstile token.
-      hp: String(f.get("company") || ""),
+      hp: String(f.get("hp_x91") || ""),
       started_at: startedAt.current,
       turnstile_token: captcha || undefined,
     };
@@ -162,9 +162,11 @@ export default function QuoteForm() {
           </span>
         </label>
       </div>
-      {/* Honeypot field — hidden from people, tempting to bots. */}
+      {/* Honeypot field — hidden from people, tempting to bots. The name must
+          mean nothing to browser autofill: "company" got filled by Chrome's
+          address autofill, and the real customer's request was dropped. */}
       <div style={{ position: "absolute", left: "-5000px" }} aria-hidden="true">
-        <input tabIndex={-1} name="company" autoComplete="off" />
+        <input tabIndex={-1} name="hp_x91" autoComplete="off" data-1p-ignore data-lpignore="true" />
       </div>
       {LEADS.turnstileSiteKey ? <div ref={captchaBox} style={{ margin: "4px 0 12px", minHeight: 65 }} /> : null}
       <div className="btn-row" style={{ alignItems: "center", gap: 18 }}>
