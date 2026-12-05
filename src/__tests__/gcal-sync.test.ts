@@ -129,6 +129,17 @@ describe("gcal core", () => {
       .toEqual({ date: "2026-11-24", end: "2026-11-26", time: null });
   });
 
+  test("a long visit booked in the afternoon stays one day both ways (2.0 sweep)", () => {
+    const ev = desiredEvent({ id: 1, job: "12 Elm", sched_date: "2026-11-24", note: "🕐 15:00" }, { id: "j", total_hrs: 10 }, TZ, URL0);
+    expect(ev.end).toEqual({ dateTime: "2026-11-24T23:59:00", timeZone: TZ });
+    // An event already in Google that runs past midnight (3 PM-1 AM Chicago).
+    expect(eventToVisit({ id: "x", start: { dateTime: "2026-11-24T21:00:00Z" }, end: { dateTime: "2026-11-25T07:00:00Z" } }, TZ))
+      .toEqual({ date: "2026-11-24", end: null, time: "15:00" });
+    // Stretched across two days in Google on purpose: still multi-day.
+    expect(eventToVisit({ id: "x", start: { dateTime: "2026-11-24T14:00:00Z" }, end: { dateTime: "2026-11-25T23:00:00Z" } }, TZ))
+      .toEqual({ date: "2026-11-24", end: "2026-11-25", time: "08:00" });
+  });
+
   test("applyVisit moves date / time and keeps crew + notes", () => {
     const row = { id: 1, sched_date: "2026-11-24", note: "🕐 08:00 · 👷 Bo Diaz · bring ladder" };
     expect(applyVisit(row, { date: "2026-11-25", end: null, time: "13:00" }))

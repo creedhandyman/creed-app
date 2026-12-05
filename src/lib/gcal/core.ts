@@ -104,8 +104,11 @@ export function desiredEvent(row: SyncRow, job: SyncJob | undefined, tz: string,
   if (v.time && !multi) {
     const mins = Math.round(visitHours(job, v.crew.length, 1) * 60);
     const end = utcToZoned(zonedToUtc(v.date, v.time, tz).getTime() + mins * 60000, tz);
+    // A one-day visit ends that day: a 10 h job booked at 3 PM used to end
+    // at 1 AM, and the sync then read it back as a two-day visit (2.0 sweep).
+    const endAt = end.date > v.date ? `${v.date}T23:59:00` : `${end.date}T${end.time}:00`;
     body.start = { dateTime: `${v.date}T${v.time}:00`, timeZone: tz };
-    body.end = { dateTime: `${end.date}T${end.time}:00`, timeZone: tz };
+    body.end = { dateTime: endAt, timeZone: tz };
     body.transparency = "opaque";
   } else {
     body.start = { date: v.date };
@@ -134,7 +137,11 @@ export function eventToVisit(ev: GEvent, tz: string): Visit | null {
     const e = utcToZoned(ev.end.dateTime, tz);
     // Ending at midnight belongs to the day before.
     const lastDay = e.time === "00:00" ? addDays(e.date, -1) : e.date;
-    if (lastDay > s.date) end = lastDay;
+    // A timed event shorter than a day is one visit day even when it runs
+    // past midnight (an afternoon start on a long job): only a stretch of
+    // 24 h or more is a multi-day visit.
+    const longMs = Date.parse(ev.end.dateTime) - Date.parse(ev.start.dateTime);
+    if (lastDay > s.date && (!Number.isFinite(longMs) || longMs >= 86400000)) end = lastDay;
   }
   return { date: s.date, end, time: s.time };
 }
