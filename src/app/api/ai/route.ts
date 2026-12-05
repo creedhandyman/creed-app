@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/api-auth";
+import { getAuthedProfile } from "@/lib/api-auth";
 import { callClaude } from "@/lib/anthropic-server";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +18,12 @@ const MAX_BODY_BYTES = 6_000_000; // inspection pages ride as base64 image block
 export async function POST(req: NextRequest) {
   // Previously this was an OPEN proxy to Anthropic with our key — anyone could
   // use it as a free, uncapped Claude. Require a logged-in session.
-  const auth = await requireAuth(req);
-  if (auth instanceof NextResponse) return auth;
+  // And a member of a business (2.0 sweep): a brand-new signup with no
+  // business or a pending joiner could use it, and usage was charged to the
+  // org the CLIENT named in x-creed-org. Now it's always the caller's own.
+  const auth = await getAuthedProfile(req);
+  if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!auth.orgId) return NextResponse.json({ error: "Join or create a business first" }, { status: 403 });
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -40,7 +44,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { data } = await callClaude(body, {
-      orgId: req.headers.get("x-creed-org"),
+      orgId: auth.orgId,
       userId: auth.userId,
       callType: req.headers.get("x-creed-call-type") || "other",
     });
