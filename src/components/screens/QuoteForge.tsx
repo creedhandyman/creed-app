@@ -869,6 +869,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         } else {
           setQuickDesc(data.leadDescription || "");
           setQuickPhotos(leadPhotos);
+          setClarify(null); // the last quote's questions aren't this lead's
           setMode("quick");
           setLeadReview(true);
           clearEditJob?.();
@@ -2361,8 +2362,13 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
   };
 
   // ── Leaving a mode (the ← buttons AND the phone's back button) ──────────
+  // One quote's clarifying questions / answers / house facts never carry
+  // into the next (2.0 sweep: quote A's skipped questions printed as
+  // assumptions on quote B; a lead's "built before 1978" leaked too).
+  const resetQuickAnswers = () => { setClarify(null); setAssumptions([]); setJobFacts({}); };
   const exitQuick = () => {
     setMode(null); setQuickPhotos([]); setQuickDesc(""); setLeadReview(false);
+    resetQuickAnswers();
     // Leaving a lead's Quick Quote: detach from the lead like a fresh
     // start, so the next quote doesn't patch the lead's row.
     if (editingId) {
@@ -2461,7 +2467,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
 
         {/* Quick Quote — gold glow */}
         <div
-          onClick={() => setMode("quick")}
+          onClick={() => { resetQuickAnswers(); setMode("quick"); }}
           style={{ display: "flex", alignItems: "center", gap: 13, padding: 17, borderRadius: 20, marginBottom: 12, cursor: "pointer", ...cGold.card }}
         >
           <div style={{ width: 50, height: 50, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
