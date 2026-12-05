@@ -107,12 +107,15 @@ function jobQuotePdfOptions(job: Job, org: QuotePdfOrg | null, statusUrl: string
     estDays = q.estDays;
     tierNames = q.tierNames;
     assumptions = q.assumptions;
-    // Sent as ONE tier and not yet signed: the customer's PDF is that tier
-    // alone, one price, like their quote page (a signed quote prints as
-    // before — export-pdf marks the accepted tier).
+    // Sent as ONE tier: the customer's PDF is that tier alone, one price,
+    // like their quote page, before AND after they sign it. The signed copy
+    // used to fall back to all three options, which they never saw (2.0
+    // sweep). An accepted tier that differs from the sent one (accepted on
+    // another path) prints the full tiered quote with it marked.
     const sent = readSentTier(data);
     const at = data?.acceptedTier;
-    if (sent && at !== "base" && at !== "better" && at !== "best") {
+    const accepted = at === "base" || at === "better" || at === "best" ? at : null;
+    if (sent && (!accepted || accepted === sent)) {
       rooms = rooms
         .map((r) => ({ ...r, items: (r.items || []).filter((it) => itemInTier(it, sent)) }))
         .filter((r) => r.items.length > 0);
