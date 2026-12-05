@@ -26,13 +26,18 @@ describe("customer-facing visits on the status page", () => {
     expect(visitText(v[0])).toBe("Tue, Dec 1 – Thu, Dec 3");
   });
 
-  it("soonest first, start_time column wins over the note, requested bookings are marked", () => {
+  it("soonest first, requested bookings are marked", () => {
     const v = upcomingVisits([
       { sched_date: "2026-12-09", note: "🕐 1:30pm" },
-      { sched_date: "2026-12-04", start_time: "14:00:00", note: "🕐 09:00", booking_status: "requested" },
+      { sched_date: "2026-12-04", start_time: "14:00:00", note: "", booking_status: "requested" },
     ], today);
     expect(v.map(visitText)).toEqual(["Fri, Dec 4 at 2:00 PM", "Wed, Dec 9 at 1:30 PM"]);
     expect(v[0].requested).toBe(true);
+  });
+
+  it("a booking retimed in the note (calendar sync, schedule_job) shows the new time, not the stale start_time", () => {
+    const v = upcomingVisits([{ sched_date: "2026-12-04", start_time: "14:00", note: "🕐 10:00 · 👷 Bernard", booking_status: "confirmed" }], today);
+    expect(visitText(v[0])).toBe("Fri, Dec 4 at 10:00 AM");
   });
 
   it("a date-only day is read as that local day, not shifted by UTC", () => {
