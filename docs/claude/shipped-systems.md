@@ -2,6 +2,26 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Ask Grizz: job budgets + change orders (2026-12-04)** - two more of
+  Grizz's own tools (`lib/grizz/own.ts` rules, `lib/grizz/tools.ts` handlers,
+  tests in `grizz-own.test.ts`). No migration.
+  - `job_budget` (lookup, `billing:read`): how scheduled / active jobs track
+    against their quote, from the SAME `jobMargin` as the bars on the job
+    screen (`entriesForJob` / `receiptsForJob`, pay rates from profiles). No
+    job id = only the jobs over or close (80%+ used, or on pace to go over),
+    worst first, with counts; a job id = that one job. It does NOT add back
+    hours from old pay runs that deleted their rows (the Jobs screen's
+    `recovered`), so a job from before 2026-04-27 can read lower here.
+  - `add_change_order` (action, `jobs:write`, confirm card): saves a DRAFT
+    change order on an approved job (`addChangeOrder` onto the job's blob,
+    written only while the job keeps its status). It never sends it, never
+    approves it and never changes the price: that stays on the job, Money ->
+    Change orders. No price given = saved with no price, and Grizz says it
+    still needs one. Grizz is told never to make up a price.
+  - New ready-made question "Which jobs are running over?" (Jobs, Time, Work
+    mode, Financials, when a job is active).
+  - Not tried with the real AI or on a real phone.
+
 - **Ask Grizz bears are tappable (2026-12-02)** — the bear on Home's Ask Grizz
   row and the two inside the chat (header + the big waving one) are `<Grizz
   chatty>`: a tap gives the hop and a one-liner, like the guide's bear. On Home

@@ -234,3 +234,110 @@ describe("Grizz's runner", () => {
     expect(f.writes.filter((w) => w.table !== "api_activity")).toEqual([]);
   });
 });
+
+// ── Job budget + change orders (2026-12-04) ─────────────────────────────────
+
+import { budgetList, budgetRow, changeOrderRefused, checkChangeOrder } from "@/lib/grizz/own";
+import { jobMargin } from "@/lib/job-margin";
+import { readChangeOrders } from "@/lib/change-orders";
+
+describe("job budget", () => {
+  const who = { id: JOB, customer: "Ben Turner", address: "55 Cedar Way", status: "active" };
+  const quoted = { total: 2100, total_labor: 1200, total_mat: 600, total_hrs: 16 };
+  const now = Date.parse("2026-12-04T18:00:00Z");
+  it("says over, close or on track in plain numbers", () => {
+    const over = budgetRow(who, jobMargin({ job: quoted, entries: [{ user_id: "u2", hours: 20 }], receipts: [{ amount: 300 }], rates: new Map([["u2", 25]]), now }));
+    expect(over).toEqual(expect.objectContaining({
+      job_id: JOB, state: "over", hours_quoted: 16, hours_used: 20, hours_percent_used: 125, hours_left: 0, hours_over: 4,
+      materials_quoted: 600, materials_spent: 300, materials_percent_used: 50, price: 2100, labor_cost_so_far: 500, profit_so_far: 1300,
+    }));
+    const close = budgetRow(who, jobMargin({ job: quoted, entries: [{ user_id: "u2", hours: 13 }], now }));
+    expect(close).toEqual(expect.objectContaining({ state: "close", hours_left: 3 }));
+    expect(close).not.toHaveProperty("hours_over");
+    expect(budgetRow(who, jobMargin({ job: quoted, entries: [{ user_id: "u2", hours: 4 }], now })).state).toBe("on_track");
+    // A shift still open counts up to now.
+    const open = budgetRow(who, jobMargin({ job: quoted, entries: [{ user_id: "u2", hours: 0, start_time: "2026-12-04T15:00:00Z", end_time: "" }], now }));
+    expect(open).toEqual(expect.objectContaining({ hours_used: 3, someone_on_the_clock_now: true }));
+    // Nothing quoted: no percent to give.
+    expect(budgetRow(who, jobMargin({ job: {}, entries: [{ hours: 2 }], now }))).toEqual(expect.objectContaining({ state: "nothing_quoted_to_compare", hours_used: 2 }));
+  });
+  it("lists only the jobs worth a look, worst first", () => {
+    const r = (state: string, p: number) => ({ state, hours_percent_used: p });
+    const l = budgetList([r("on_track", 20), r("close", 85), r("over", 110), r("over", 140), r("nothing_quoted_to_compare", 0)]);
+    expect(l).toEqual(expect.objectContaining({ jobs_being_worked: 5, over: 2, close: 1, on_track: 1, nothing_quoted_to_compare: 1 }));
+    expect(l.jobs.map((j) => j.hours_percent_used)).toEqual([140, 110, 85]);
+    expect(budgetList(Array.from({ length: 20 }, () => r("over", 120)), 15)).toEqual(expect.objectContaining({ more_not_shown: 5 }));
+  });
+});
+
+describe("change order rules", () => {
+  it("needs a job and a title, and never invents numbers", () => {
+    expect(checkChangeOrder({ job_id: JOB, title: " Replace rotted subfloor ", amount: 240, hours: 2 })).toEqual({ ok: true, value: { jobId: JOB, title: "Replace rotted subfloor", note: "", amount: 240, hours: 2, materials: 0 } });
+    expect(checkChangeOrder({ job_id: JOB, title: "Extra outlet" })).toEqual({ ok: true, value: expect.objectContaining({ amount: 0 }) });
+    expect(checkChangeOrder({ job_id: "x", title: "Extra outlet" }).ok).toBe(false);
+    expect(checkChangeOrder({ job_id: JOB, title: " " }).ok).toBe(false);
+    expect(checkChangeOrder({ job_id: JOB, title: "Extra outlet", amount: "about 200" })).toEqual({ ok: false, error: "amount must be a number" });
+    expect(checkChangeOrder({ job_id: JOB, title: "Extra outlet", amount: 100, materials: 150 }).ok).toBe(false);
+  });
+  it("only on a job whose quote is approved and not paid", () => {
+    for (const s of ["accepted", "scheduled", "active", "complete", "invoiced"]) expect(changeOrderRefused({ status: s })).toBeNull();
+    expect(changeOrderRefused({ status: "quoted" })).toMatch(/isn't yet/);
+    expect(changeOrderRefused({ status: "lead" })).toMatch(/isn't yet/);
+    expect(changeOrderRefused({ status: "paid" })).toMatch(/already paid/);
+    expect(changeOrderRefused({ status: "active", archived: true })).toMatch(/archived/);
+  });
+});
+
+describe("Grizz's runner: budget and change orders", () => {
+  beforeEach(() => resetMemoryLimits());
+  const ctx = (db: AgentCtx["supabase"], role = "owner"): AgentCtx => ({ supabase: db, orgId: "org1", keyId: null, userId: "u1", scopes: grizzScopes(role) });
+  const seed = (status = "active") => fakeDb({
+    profiles: [{ id: "u1", org_id: "org1", name: "Sam Rivera", rate: 0 }, { id: "u2", org_id: "org1", name: "Alex Kim", rate: 25 }],
+    jobs: [{ id: JOB, org_id: "org1", status, archived: false, client: "Ben Turner", property: "55 Cedar Way", created_at: "2026-11-01", rooms: JSON.stringify({ jobNotes: "gate code 4411" }), total: 2100, total_labor: 1200, total_mat: 600, total_hrs: 16 }],
+    time_entries: [{ org_id: "org1", user_id: "u2", job_id: JOB, job: "55 Cedar Way", hours: 20, amount: 0, start_time: "2026-12-01T14:00:00Z", end_time: "2026-12-02T10:00:00Z" }],
+    receipts: [{ org_id: "org1", job_id: JOB, amount: 300 }],
+  });
+
+  it("reports a job that is over, for the list and for one job", async () => {
+    const f = seed();
+    const all = await grizzRunTool(ctx(f.db), "job_budget", {}, "grizz");
+    if (!all.ok) throw new Error(all.error);
+    expect(all.data).toEqual(expect.objectContaining({ jobs_being_worked: 1, over: 1, close: 0 }));
+    expect((all.data.jobs as Row[])[0]).toEqual(expect.objectContaining({ job_id: JOB, customer: "Ben Turner", state: "over", hours_used: 20, hours_over: 4, profit_so_far: 1300 }));
+    const one = await grizzRunTool(ctx(f.db), "job_budget", { job_id: JOB }, "grizz");
+    expect(one.ok && (one.data.job as Row).state).toBe("over");
+    expect((await grizzRunTool(ctx(f.db), "job_budget", { job_id: "nope" }, "grizz")).ok).toBe(false);
+    // Reads only.
+    expect(f.writes.filter((w) => w.table !== "api_activity")).toEqual([]);
+  });
+
+  it("drafts a change order without touching the price or the rest of the job", async () => {
+    const f = seed();
+    const r = await grizzRunTool(ctx(f.db), "add_change_order", { job_id: JOB, title: "Replace rotted subfloor", amount: 240, hours: 2 }, "grizz");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data).toEqual(expect.objectContaining({ job_id: JOB, change_order_number: 1, status: "draft", price: 240 }));
+    const job = f.tables.jobs[0];
+    const blob = JSON.parse(job.rooms as string);
+    expect(blob.jobNotes).toBe("gate code 4411");
+    expect(readChangeOrders(job.rooms)).toEqual([expect.objectContaining({ n: 1, title: "Replace rotted subfloor", amount: 240, hours: 2, status: "draft", created_by: "Sam Rivera" })]);
+    expect(job.total).toBe(2100);
+    const upd = f.writes.find((w) => w.table === "jobs");
+    expect(Object.keys(upd?.row || {})).toEqual(["rooms"]);
+    expect(upd?.where).toEqual({ id: JOB, org_id: "org1", status: "active" });
+    // No price given: saved, and the answer says it still needs one.
+    const bare = await grizzRunTool(ctx(f.db), "add_change_order", { job_id: JOB, title: "Extra outlet" }, "grizz");
+    expect(bare.ok && bare.data).toEqual(expect.objectContaining({ change_order_number: 2, price: null, next: expect.stringMatching(/NO price/) }));
+  });
+
+  it("refuses a job that isn't approved yet, is paid, or belongs to someone else", async () => {
+    for (const s of ["quoted", "paid"]) {
+      const f = seed(s);
+      const r = await grizzRunTool(ctx(f.db), "add_change_order", { job_id: JOB, title: "Extra outlet", amount: 90 }, "grizz");
+      expect(r.ok).toBe(false);
+      expect(f.writes.filter((w) => w.table === "jobs")).toEqual([]);
+    }
+    const f = seed();
+    const other = await grizzRunTool({ ...ctx(f.db), orgId: "org2" }, "add_change_order", { job_id: JOB, title: "Extra outlet", amount: 90 }, "grizz");
+    expect(other).toEqual({ ok: false, status: 404, error: "no such job in this business" });
+  });
+});

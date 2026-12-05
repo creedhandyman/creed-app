@@ -11,13 +11,18 @@
  */
 import { logActivity, runTool, TOOLS, type AgentCtx, type ToolResult } from "../agent/server";
 import { sameCustomer, type CustomerLike } from "../agent/customer-match";
+import { withNames } from "../agent/tools-read";
+import { addChangeOrder, readChangeOrders } from "../change-orders";
+import { readBlob } from "../job-blob";
+import { entriesForJob, receiptsForJob } from "../job-entries";
+import { jobMargin } from "../job-margin";
 import { localNow, readBookingSettings } from "../booking";
 import { ymdInZone } from "../dates";
 import { profitSnapshot } from "../financials";
 import { memoryLimit } from "../rate-limit";
 import type { Job, Profile, Receipt, TimeEntry } from "../types";
 import {
-  GRIZZ_OWN_TOOLS, checkLead, checkMove, clockRollup, isOwnTool, money, movedEnd, movedNote, payrollRollup, periodStart,
+  GRIZZ_OWN_TOOLS, budgetList, budgetRow, changeOrderRefused, checkChangeOrder, checkLead, checkMove, clockRollup, isOwnTool, money, movedEnd, movedNote, payrollRollup, periodStart,
   type ClockRow, type PayPerson,
 } from "./own";
 import type { ToolDefLike } from "./turn";
@@ -105,6 +110,49 @@ const payrollDue: Handler = async (ctx) => {
   return ok({ ...r, where_to_pay: "Creed: Operations → Payroll", note: "Approved quest bonuses are added when payroll is run, not shown here." }, `${r.people.length} people, ${r.total_due} due`);
 };
 
+/** Jobs being worked: on the calendar or started. */
+const WORKING = ["scheduled", "active"];
+
+const jobBudget: Handler = async (ctx, a) => {
+  const sb = ctx.supabase;
+  const one = typeof a.job_id === "string" && a.job_id.trim() ? a.job_id.trim() : null;
+  if (one && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(one)) return fail(400, "job_id must be a job id");
+  // Every job, lightly: which job a time entry with no job id belongs to
+  // depends on the oldest job at that address (lib/job-entries).
+  const { data: all, error } = await sb.from("jobs").select("id, property, created_at, status, archived").eq("org_id", ctx.orgId).limit(20000);
+  if (error) return fail(500, error.message);
+  const light = (all || []) as { id: string; property: string; created_at?: string; status?: string | null; archived?: boolean | null }[];
+  const ids = one ? light.filter((j) => j.id === one).map((j) => j.id) : light.filter((j) => !j.archived && WORKING.includes(String(j.status || ""))).map((j) => j.id).slice(0, 300);
+  if (one && !ids.length) return fail(404, "no such job in this business");
+  if (!ids.length) return ok({ ...budgetList([]), note: "No jobs are scheduled or in progress right now." }, "0 jobs being worked");
+  const [full, entries, receipts, profiles] = await Promise.all([
+    sb.from("jobs").select("id, client, customer_id, property, created_at, status, rooms, total, total_labor, total_mat, total_hrs").eq("org_id", ctx.orgId).in("id", ids),
+    sb.from("time_entries").select("user_id, job_id, job, hours, amount, start_time, end_time").eq("org_id", ctx.orgId).limit(20000),
+    sb.from("receipts").select("job_id, amount").eq("org_id", ctx.orgId).in("job_id", ids).limit(20000),
+    sb.from("profiles").select("id, rate").eq("org_id", ctx.orgId),
+  ]);
+  const bad = full.error || entries.error || receipts.error || profiles.error;
+  if (bad) return fail(500, bad.message);
+  type Full = { id: string; client?: string | null; customer_id?: string | null; property: string; created_at?: string; status?: string | null; rooms?: unknown; total?: number; total_labor?: number; total_mat?: number; total_hrs?: number };
+  const jobs = await withNames(ctx, (full.data || []) as unknown as Full[]);
+  const rates = new Map(((profiles.data || []) as { id: string; rate?: number | null }[]).map((p) => [p.id, Number(p.rate) || 0]));
+  const now = Date.now();
+  type Entry = { user_id?: string | null; job_id?: string | null; job: string; hours?: number | null; amount?: number | null; start_time?: string | null; end_time?: string | null };
+  const rows = jobs.map((j) => budgetRow(
+    { id: j.id, customer: String(j.client || "").slice(0, 80), address: String(j.property || "").slice(0, 120), status: String(j.status || "") },
+    jobMargin({
+      job: j,
+      entries: entriesForJob(j as never, light as never, (entries.data || []) as unknown as Entry[] as never) as Entry[],
+      receipts: receiptsForJob(j, (receipts.data || []) as { job_id: string; amount?: number | null }[] as never) as { amount?: number | null }[],
+      rates, now,
+    }),
+  ));
+  const basis = "Same rules as the bars on the job screen. Materials spent = receipts saved on the job (cost); materials quoted = what the customer was charged. Profit so far is a running figure, not the final one.";
+  if (one) return ok({ job: rows[0], note: basis }, `budget: ${rows[0]?.state}`, one);
+  const list = budgetList(rows);
+  return ok({ ...list, note: basis }, `${list.over} over, ${list.close} close`);
+};
+
 // ── Actions (reached only after a tap on the confirm card) ──────────────────
 
 const moveVisit: Handler = async (ctx, a) => {
@@ -183,6 +231,41 @@ const addLead: Handler = async (ctx, a) => {
   return ok({ job_id: job.id, customer_id: customerId, used_existing_customer: matched, status: "lead" }, `lead for ${l.name}`, job.id as string);
 };
 
+const addChangeOrderDraft: Handler = async (ctx, a) => {
+  const c = checkChangeOrder(a);
+  if (!c.ok) return fail(400, c.error);
+  const v = c.value;
+  const sb = ctx.supabase;
+  const { data: job, error } = await sb.from("jobs").select("id, status, archived, rooms").eq("id", v.jobId).eq("org_id", ctx.orgId).maybeSingle();
+  if (error) return fail(500, error.message);
+  if (!job) return fail(404, "no such job in this business");
+  const no = changeOrderRefused(job);
+  if (no) return fail(409, no);
+  let by = "Grizz";
+  if (ctx.userId) {
+    const { data: me } = await sb.from("profiles").select("name").eq("id", ctx.userId).maybeSingle();
+    if (me?.name) by = String(me.name);
+  }
+  const before = readChangeOrders(job.rooms);
+  const list = addChangeOrder(job.rooms, v, { id: crypto.randomUUID(), nowIso: new Date().toISOString(), by });
+  if (list.length === before.length) return fail(409, "this job already has as many change orders as it can hold");
+  const made = list[list.length - 1];
+  // A draft changes no money: only the list in the job's blob. Written only
+  // if the job is still in the status we read.
+  const { data: upd, error: upErr } = await sb.from("jobs")
+    .update({ rooms: JSON.stringify({ ...readBlob(job.rooms), changeOrders: list }) })
+    .eq("id", job.id).eq("org_id", ctx.orgId).eq("status", job.status).select("id");
+  if (upErr) return fail(500, upErr.message);
+  if (!upd?.length) return fail(409, "that job was just changed in Creed; look at it again");
+  return ok({
+    job_id: job.id, change_order_number: made.n, status: "draft", title: made.title,
+    price: made.amount || null,
+    next: made.amount
+      ? "Saved as a draft. Nothing was sent and the job's price has not changed. They send it to the customer or mark it approved on the job: Money → Change orders."
+      : "Saved as a draft with NO price. They need to open the job → Money → Change orders and put a price on it before it can be sent or approved.",
+  }, `change order #${made.n} drafted`, job.id as string);
+};
+
 // The week plan is built and written on the phone (lib/grizz/week-client.ts),
 // from the same data and saved address locations as the Dispatch screen. It
 // is never run here, whatever a request says.
@@ -195,6 +278,8 @@ const OWN: Record<string, Handler> = {
   payroll_due: payrollDue,
   move_visit: moveVisit,
   add_lead: addLead,
+  job_budget: jobBudget,
+  add_change_order: addChangeOrderDraft,
 };
 
 /** The runner Grizz uses for every tool, his own or the agent API's. */

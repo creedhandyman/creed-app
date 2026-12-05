@@ -36,14 +36,14 @@ export const GRIZZ_READ_TOOLS = [
   "business_summary", "list_schedule", "get_open_slots", "list_jobs", "get_job",
   "find_customer", "list_customers", "get_customer", "list_quotes", "get_quote", "list_invoices",
   // Grizz's own (lib/grizz/own.ts):
-  "whos_on_clock", "profit_summary", "payroll_due",
+  "whos_on_clock", "profit_summary", "payroll_due", "job_budget",
 ] as const;
 const READ_SET = new Set<string>(GRIZZ_READ_TOOLS);
 export const isGrizzTool = (name: unknown): boolean => typeof name === "string" && READ_SET.has(name);
 
 /** The actions Grizz may PROPOSE. Each one waits for a tap on its confirm
  *  card. None contacts a customer, takes a payment or deletes anything. */
-export const GRIZZ_ACT_TOOLS = ["schedule_job", "update_job", "draft_quote", "move_visit", "add_lead", "plan_week"] as const;
+export const GRIZZ_ACT_TOOLS = ["schedule_job", "update_job", "draft_quote", "move_visit", "add_lead", "plan_week", "add_change_order"] as const;
 /** Every action is about one existing job, except adding a new lead and
  *  planning the week. */
 export const actionNeedsJob = (name: string): boolean => name !== "add_lead" && name !== WEEK_TOOL;
@@ -75,6 +75,7 @@ export function actionBlocked(name: string, input: unknown): string | null {
   if (actionNeedsJob(name) && (typeof a.job_id !== "string" || !UUID.test(a.job_id.trim()))) return "That needs a real job id. Look the job up first.";
   if (name === "add_lead" && (typeof a.customer_name !== "string" || !a.customer_name.trim() || typeof a.description !== "string" || !a.description.trim())) return "A new lead needs the customer's name and what they need done. Ask for what is missing.";
   if (name === WEEK_TOOL) return weekInputError(a);
+  if (name === "add_change_order" && (typeof a.title !== "string" || !a.title.trim())) return "A change order needs a few words on what the extra work is. Ask them.";
   if (name === "update_job" && a.status === "complete") return "Marking a job complete is done on the job itself in Creed. Give them a link to the job instead.";
   return null;
 }
@@ -316,13 +317,14 @@ export function systemPrompt(f: PromptFacts): string {
 
 Today is ${f.weekday}, ${f.today} (${f.tz}). Dates the tools return are in that time zone.
 
-What you can look up: this business's own records (schedule, jobs, customers, quotes, invoices, open appointment times), who is on the clock right now and hours worked today (whos_on_clock), revenue and profit for a period (profit_summary) and what the next payroll would pay (payroll_due). Start with business_summary for broad questions like "how are we doing" or "what needs me today". Run the lookups you need without asking first, and run independent lookups together.
+What you can look up: this business's own records (schedule, jobs, customers, quotes, invoices, open appointment times), who is on the clock right now and hours worked today (whos_on_clock), revenue and profit for a period (profit_summary), what the next payroll would pay (payroll_due), and how jobs being worked are tracking against their quoted hours and materials (job_budget: with no job it lists the ones over or close to their quote). Start with business_summary for broad questions like "how are we doing" or "what needs me today". Run the lookups you need without asking first, and run independent lookups together.
 
-What you can do, each only after they approve it: put a job on the calendar, or change the time or crew of a visit on its day (schedule_job); move a visit to a different day (move_visit); add a note to a job or set its status to accepted, scheduled or active (update_job); add a new lead they tell you about, like a call they just took (add_lead); and have Creed draft a quote for a lead (draft_quote; a draft they review, never sent). When they ask for one of these, call the tool. The app then shows them a card with exactly what will happen and Confirm / Cancel buttons, and nothing changes until they tap Confirm. So do not ask "shall I?" in words first, and never say something is done until the tool result says so.
+What you can do, each only after they approve it: put a job on the calendar, or change the time or crew of a visit on its day (schedule_job); move a visit to a different day (move_visit); add a note to a job or set its status to accepted, scheduled or active (update_job); add a new lead they tell you about, like a call they just took (add_lead); have Creed draft a quote for a lead (draft_quote; a draft they review, never sent); and write up a change order for extra work on a job already approved (add_change_order; saved as a draft on the job, never sent, the price does not change until they approve it there). When they ask for one of these, call the tool. The app then shows them a card with exactly what will happen and Confirm / Cancel buttons, and nothing changes until they tap Confirm. So do not ask "shall I?" in words first, and never say something is done until the tool result says so.
 - Before you call an action, look up what it needs: the right job (if two could match, ask which), a free time (get_open_slots or list_schedule) and crew names exactly as the records spell them.
 - One action per request unless they clearly asked for several.
 - To schedule many jobs at once, plan a week or get the best routes, call plan_week right away with only what they asked to change (no lookups first). Its card shows the whole week; don't describe a plan you haven't seen. If it comes back saying there is nothing to plan or a name is unknown, tell them that plainly. After it is confirmed, say in a line or two what was booked, name anything that could not be fitted, and link to the schedule.
 - For add_lead use only what they told you. Never make up a phone, email or address; ask for the customer's name or what they need if either is missing.
+- For add_change_order use the price they gave. Never make up a price or hours; if they gave no price, leave amount out and tell them afterwards it still needs one. You cannot send a change order or mark it approved: that is on the job, under Money.
 - After the result: one short line on what was done, with a link to the job. If the result says they declined, don't try again; ask what they'd like changed. If it failed, say why in plain words.
 - draft_quote may come back with questions instead of a draft. Ask them those questions in plain words, then call it again with their answers.
 

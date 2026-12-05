@@ -6,6 +6,7 @@ import { t, getLang } from "@/lib/i18n";
 import { goWithIntent } from "@/lib/nav-intent";
 import { useGrizz } from "@/lib/grizz/client";
 import { useGrizzUi } from "@/lib/grizz/ui";
+import { coAmountText } from "@/lib/change-orders";
 import { grizzNow, grizzPrompts } from "@/lib/grizz/prompts";
 import type { WeekGrid } from "@/lib/grizz/week";
 import { canSpeak, primeVoice, setVoiceOn, turnText, voiceOn } from "@/lib/grizz/speak";
@@ -152,6 +153,14 @@ function ActionCard({ name, input, state, job, week, jobId, choice, working, loc
     if (str(input.email)) rows.push([t("grizzChat.act.email"), str(input.email, 200)]);
     if (where) rows.push([t("grizzChat.act.address"), where]);
     rows.push([t("grizzChat.act.needs"), str(input.description, 600)]);
+  } else if (name === "add_change_order") {
+    title = t("grizzChat.act.co"); icon = "edit";
+    const amt = Number(input.amount);
+    rows.push([t("grizzChat.act.coWork"), str(input.title, 140)]);
+    rows.push([t("grizzChat.act.coPrice"), Number.isFinite(amt) && amt !== 0 ? coAmountText(amt) : t("grizzChat.act.coNoPrice")]);
+    if (Number(input.hours) > 0) rows.push([t("grizzChat.act.coHours"), String(Number(input.hours))]);
+    if (Number(input.materials) > 0) rows.push([t("grizzChat.act.coMat"), `$${Number(input.materials).toFixed(2)}`]);
+    if (str(input.note)) rows.push([t("grizzChat.act.note"), str(input.note, 1000)]);
   } else if (name === "plan_week") {
     title = t("grizzChat.act.week"); icon = "schedule";
   } else if (name === "draft_quote") {
@@ -181,7 +190,7 @@ function ActionCard({ name, input, state, job, week, jobId, choice, working, loc
       ))}
       {state === "pending" && (
         <>
-          <div className="dim" style={{ fontSize: 13.5, marginTop: 8 }}>{name === "draft_quote" ? t("grizzChat.act.draftNote") : name === "plan_week" ? t("grizzChat.act.weekNote") : t("grizzChat.act.quiet")}</div>
+          <div className="dim" style={{ fontSize: 13.5, marginTop: 8 }}>{name === "draft_quote" ? t("grizzChat.act.draftNote") : name === "plan_week" ? t("grizzChat.act.weekNote") : name === "add_change_order" ? t("grizzChat.act.coNote") : t("grizzChat.act.quiet")}</div>
           {working ? (
             <div role="status" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 15.5 }}>
               <GrizzFace size={20} /><span>{choice === false ? t("grizzChat.act.cancelled") : name === "draft_quote" ? t("grizzChat.act.drafting") : t("grizzChat.act.working")}</span>

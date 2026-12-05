@@ -12,6 +12,8 @@ import { parseSchedCrew, parseSchedTime } from "../day-plan";
 import { stripNoteParts } from "../dispatch-week";
 import { cleanTime, isUuid, isYmd, scheduleNote, type Checked } from "../agent/plan";
 import { unpaidFor } from "../pay";
+import { canChangeOrder, cleanCoInput } from "../change-orders";
+import type { JobMargin } from "../job-margin";
 import type { TimeEntry } from "../types";
 import type { ToolDefLike } from "./turn";
 
@@ -89,6 +91,29 @@ export const GRIZZ_OWN_TOOLS: ToolDefLike[] = [
         phone: prop("string", "Phone, if given"),
         email: prop("string", "Email, if given"),
         street: prop("string", "Street address, if given"), city: prop("string", "City"), state: prop("string", "State"), zip: prop("string", "ZIP"),
+      },
+    },
+  },
+  {
+    name: "job_budget",
+    scope: "billing:read",
+    description: "How jobs being worked are tracking against their quote, by the same rules as the bars on the job screen: hours used vs hours quoted (a shift still open counts up to now), materials bought (receipts) vs materials quoted, where the hours are heading at the current pace, and profit so far. With no job_id: every scheduled or active job that is CLOSE to its quote (80% or more used, or heading over) or already OVER, worst first, plus how many are on track. With job_id: that one job, whatever its state. Use for \"which jobs are running over\", \"are we on budget at the Miller job\", \"how many hours are left on ...\".",
+    inputSchema: { type: "object", properties: { job_id: prop("string", "One job to check (omit for every job being worked)") } },
+  },
+  {
+    name: "add_change_order",
+    scope: "jobs:write",
+    description: "Write up a change order on a job whose quote is already approved: extra work found or asked for after the fact (or a credit, as a negative price). It is saved as a DRAFT on the job. It is never sent to the customer and never changes the job's price here: they send it or mark it approved from the job's Money → Change orders. Use the price they told you; never make one up (leave amount out if they gave none, and it is saved with no price for them to fill in). Only for jobs that are accepted, scheduled, active, complete or invoiced.",
+    inputSchema: {
+      type: "object",
+      required: ["job_id", "title"],
+      properties: {
+        job_id: prop("string", "The job id"),
+        title: prop("string", "The extra work in a few words, e.g. \"Replace rotted subfloor under tub\""),
+        amount: prop("number", "Price to the customer for it, all-in, in dollars (negative for a credit). Omit if they did not say."),
+        note: prop("string", "More detail for the customer, if they gave any"),
+        hours: prop("number", "Extra crew hours it adds, if they said (office only, the customer never sees it)"),
+        materials: prop("number", "Extra materials cost, if they said (office only)"),
       },
     },
   },
@@ -232,4 +257,71 @@ export function checkLead(a: Record<string, unknown>): Checked<NewLead> {
   const email = clip(a.email, 200).toLowerCase();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "that email doesn't look right; ask for it again or leave it out" };
   return { ok: true, value: { name, description, phone, email, street: clip(a.street, 200), city: clip(a.city, 100), state: clip(a.state, 40), zip: clip(a.zip, 20) } };
+}
+
+// ── Job budget ──────────────────────────────────────────────────────────────
+
+const pct = (ratio: number) => Math.round(ratio * 100);
+
+/** One job's margin in the words Grizz reads. "close" = 80% or more used, or
+ *  heading over at this pace; "over" = past the quote. */
+export function budgetRow(job: { id: string; customer: string; address: string; status: string }, m: JobMargin) {
+  const state = m.state === "over" ? "over" : m.state === "warn" ? "close" : m.state === "ok" ? "on_track" : "nothing_quoted_to_compare";
+  return {
+    job_id: job.id, customer: job.customer, address: job.address, status: job.status, state,
+    ...(m.hours.state !== "none" ? {
+      hours_quoted: m.hours.quoted, hours_used: m.hours.actual, hours_percent_used: pct(m.hours.ratio),
+      hours_left: cents(Math.max(0, m.hours.quoted - m.hours.actual)),
+      ...(m.hours.actual > m.hours.quoted ? { hours_over: cents(m.hours.actual - m.hours.quoted) } : {}),
+    } : { hours_used: m.hours.actual }),
+    ...(m.projectedHrs != null ? { hours_heading_for_at_this_pace: m.projectedHrs, tasks_done: `${m.tasksDone} of ${m.tasksTotal}` } : {}),
+    ...(m.pace ? { why_close: "under 80% of the hours used, but the tasks ticked off so far put it on pace to go over" } : {}),
+    ...(m.openHrs > 0 ? { someone_on_the_clock_now: true } : {}),
+    ...(m.materials.state !== "none"
+      ? { materials_quoted: m.materials.quoted, materials_spent: m.materials.actual, materials_percent_used: pct(m.materials.ratio) }
+      : (m.materials.actual > 0 ? { materials_spent: m.materials.actual } : {})),
+    ...(m.profit != null ? { price: cents(m.price), labor_cost_so_far: cents(m.laborCost), profit_so_far: cents(m.profit) } : {}),
+    ...(m.unratedHrs > 0 ? { hours_by_people_with_no_pay_rate: cents(m.unratedHrs) } : {}),
+  };
+}
+
+const BUDGET_RANK: Record<string, number> = { over: 0, close: 1, on_track: 2, nothing_quoted_to_compare: 3 };
+
+/** The jobs worth a look (over, then close; the most-used first) and the counts. */
+export function budgetList<T extends { state: string; hours_percent_used?: number; materials_percent_used?: number }>(rows: T[], max = 15) {
+  const worst = (r: T) => Math.max(r.hours_percent_used || 0, r.materials_percent_used || 0);
+  const flagged = rows.filter((r) => r.state === "over" || r.state === "close")
+    .sort((a, b) => BUDGET_RANK[a.state] - BUDGET_RANK[b.state] || worst(b) - worst(a));
+  return {
+    jobs_being_worked: rows.length,
+    over: rows.filter((r) => r.state === "over").length,
+    close: rows.filter((r) => r.state === "close").length,
+    on_track: rows.filter((r) => r.state === "on_track").length,
+    nothing_quoted_to_compare: rows.filter((r) => r.state === "nothing_quoted_to_compare").length,
+    jobs: flagged.slice(0, max),
+    ...(flagged.length > max ? { more_not_shown: flagged.length - max } : {}),
+  };
+}
+
+// ── Change order ────────────────────────────────────────────────────────────
+
+export interface NewChangeOrder { jobId: string; title: string; note: string; amount: number; hours: number; materials: number }
+
+export function checkChangeOrder(a: Record<string, unknown>): Checked<NewChangeOrder> {
+  if (!isUuid(a.job_id)) return { ok: false, error: "job_id must be a job id" };
+  for (const k of ["amount", "hours", "materials"] as const) {
+    if (a[k] != null && a[k] !== "" && !Number.isFinite(Number(a[k]))) return { ok: false, error: `${k} must be a number` };
+  }
+  const c = cleanCoInput({ title: a.title, note: a.note, amount: a.amount, hours: a.hours, materials: a.materials });
+  if (!c.ok) return { ok: false, error: c.error };
+  return { ok: true, value: { jobId: a.job_id, ...c.value } };
+}
+
+/** Why a job can't take a change order (null = it can). */
+export function changeOrderRefused(job: { status?: string | null; archived?: boolean | null }): string | null {
+  if (job.archived) return "job is archived; restore it in Creed first";
+  if (canChangeOrder(job.status)) return null;
+  return job.status === "paid"
+    ? "this job is already paid; a change order can't be added to it"
+    : "a change order is for a job whose quote is already approved; this one isn't yet, so change the quote itself instead";
 }
