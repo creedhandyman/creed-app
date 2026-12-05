@@ -194,7 +194,7 @@ function fakeDb(tables: Record<string, unknown[]>, count = 0) {
   const from = (table: string) => {
     const b: Record<string, unknown> = {};
     let head = false;
-    const chain = ["select", "eq", "in", "gte", "lte", "like", "is", "limit", "order", "or"];
+    const chain = ["select", "eq", "in", "gte", "lte", "like", "is", "limit", "order", "or", "neq"];
     for (const m of chain) b[m] = (...args: unknown[]) => { if (m === "select" && (args[1] as { head?: boolean })?.head) head = true; return b; };
     b.insert = (row: unknown) => { writes.push({ table, op: "insert", row }); return b; };
     b.update = (row: unknown) => { writes.push({ table, op: "update", row }); return b; };
@@ -377,4 +377,21 @@ describe("draft_quote never races a running draft (2.0 sweep)", () => {
     expect(draftInFlight(undefined, now)).toBe(false);
     expect(draftInFlight("junk", now)).toBe(false);
   });
+});
+
+test("the hourly limit counts real calls only, not its own 429 refusals", async () => {
+  const { runTool: run } = jest.requireActual("@/lib/agent/server") as typeof import("@/lib/agent/server");
+  const seen: unknown[][] = [];
+  const from = (table: string) => {
+    const b: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "gte", "neq", "in", "limit", "order", "or", "ilike", "is"]) {
+      b[m] = (...args: unknown[]) => { if (table === "api_activity" && m === "neq") seen.push(args); return b; };
+    }
+    b.insert = () => b;
+    b.maybeSingle = async () => ({ data: null, error: null });
+    b.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], count: 0, error: null }).then(res);
+    return b;
+  };
+  await run({ supabase: { from } as never, orgId: "org1", keyId: "key-rl", scopes: ["customers:read"] }, "find_customer", { phone: "3165550101" }, "rest");
+  expect(seen).toContainEqual(["status", 429]);
 });

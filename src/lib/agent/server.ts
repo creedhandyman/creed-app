@@ -312,7 +312,10 @@ export async function runTool(ctx: AgentCtx, name: string, args: unknown, via: "
   if (!memoryLimit(who, RATE.perMinute, 60_000)) return done({ ok: false, status: 429, error: "too many calls, slow down" }, "");
   if (ctx.keyId) {
     const { count } = await ctx.supabase.from("api_activity").select("id", { count: "exact", head: true })
-      .eq("key_id", ctx.keyId).gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
+      .eq("key_id", ctx.keyId).gte("created_at", new Date(Date.now() - 3_600_000).toISOString())
+      // Refusals don't count: a client retrying while limited used to keep
+      // itself locked out (each 429 was logged and counted; 2.0 sweep).
+      .neq("status", 429);
     if ((count || 0) >= RATE.perHour) return done({ ok: false, status: 429, error: "hourly call limit reached" }, "");
   }
   try {
