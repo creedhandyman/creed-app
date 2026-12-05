@@ -2085,7 +2085,13 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     // rule and the accepted-option lock — is assembled by the pure
     // lib/quote-save.ts, where each rule is tested on its own. This function
     // feeds it, then writes the result and resets the screen.
-    const prevJob = editingId ? useStore.getState().jobs.find((j) => j.id === editingId) : null;
+    // The job as it is NOW, not as the store had it when this screen opened:
+    // a customer who signed in the meantime had their approval (status,
+    // accepted option) undone by a save built from the stale copy (2.0
+    // sweep). Falls back to the store copy if the read fails.
+    const storeJob = editingId ? useStore.getState().jobs.find((j) => j.id === editingId) : null;
+    const freshJob = editingId ? (await db.get<Job>("jobs", { id: editingId }).catch(() => null))?.[0] : null;
+    const prevJob = freshJob || storeJob;
     // Re-sync the work order against the quote right here too (not only via the
     // effect) so a save fired in the same tick as a line edit can't write a work
     // order that's one edit behind.
