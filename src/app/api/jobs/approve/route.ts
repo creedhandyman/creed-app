@@ -166,31 +166,48 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "That option has no work in it. Please pick another option.", stale: true }, { status: 409 });
       }
     }
-    const { patch, blob, approval } = applyApproval(job, { signature: signatureValue, tier, nowIso, via: "online", ip });
-    if (blob) {
-      // Text-message consent from the approval page's optional box — kept
-      // with the job as proof of opt-in (sms-consent.ts). Unchecked never
-      // revokes an earlier website opt-in.
-      if (typeof body.smsConsent === "boolean") {
-        applySmsConsent(blob, {
-          granted: body.smsConsent,
-          at: nowIso,
-          source: "quote approval page",
-          text: trim(body.smsConsentText),
-          ip,
-        });
+    // The patch for a given copy of the job (the approval goes on ITS blob).
+    const build = (row: typeof job) => {
+      const built = applyApproval(row, { signature: signatureValue, tier, nowIso, via: "online", ip });
+      if (built.blob) {
+        // Text-message consent from the approval page's optional box — kept
+        // with the job as proof of opt-in (sms-consent.ts). Unchecked never
+        // revokes an earlier website opt-in.
+        if (typeof body.smsConsent === "boolean") {
+          applySmsConsent(built.blob, {
+            granted: body.smsConsent,
+            at: nowIso,
+            source: "quote approval page",
+            text: trim(body.smsConsentText),
+            ip,
+          });
+        }
+        built.patch.rooms = JSON.stringify(built.blob);
       }
-      patch.rooms = JSON.stringify(blob);
-    }
-
+      return built;
+    };
     // Only while still unsigned: two people approving at once (portal + the
     // texted link) used to both get 200, last write winning, two alerts.
-    const { data: updated, error: updErr } = await supabase
-      .from("jobs")
-      .update(patch)
-      .eq("id", jobId)
-      .is("client_signature", null)
-      .select("id");
+    // And only over the blob as it was read: an office save landing in
+    // between was overwritten by the approval's copy (2.0 roadmap). Then the
+    // approval is re-applied on the fresh copy, once.
+    const write = (row: typeof job, patch: Record<string, unknown>) => {
+      const q = supabase.from("jobs").update(patch).eq("id", jobId).is("client_signature", null);
+      return (row.rooms == null ? q.is("rooms", null) : q.eq("rooms", row.rooms as string)).select("id");
+    };
+    let built = build(job);
+    let { data: updated, error: updErr } = await write(job, built.patch);
+    if (!updErr && !updated?.length) {
+      const { data: again } = await supabase.from("jobs")
+        .select("id, status, client_signature, archived, org_id, customer_id, rooms, total, property, client")
+        .eq("id", jobId).limit(1);
+      const fresh = again?.[0];
+      if (fresh && !fresh.client_signature && !approvalBlocker(fresh)) {
+        built = build(fresh);
+        ({ data: updated, error: updErr } = await write(fresh, built.patch));
+      }
+    }
+    const { patch, approval } = built;
     if (updErr) {
       // The most likely failure is a missing approved_at / approved_ip
       // column. Surface a helpful hint so Bernard knows to run the
