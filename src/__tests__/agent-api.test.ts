@@ -240,6 +240,19 @@ describe("shared runner", () => {
     expect(r.ok && r.data).toEqual({ job_id: JOB, customer_id: "a", status: "lead", created: false });
     expect(f.writes.filter((w) => w.table !== "api_activity")).toEqual([]);
   });
+  it("add_work_order reuses a returning customer's address and dates the lead in the business's zone (2.0 sweep)", async () => {
+    const f = fakeDb({
+      customers: [{ id: "a", name: "Dana", phone: "316.555.0101", email: "" }],
+      addresses: [{ id: "addr1", customer_id: "a", street: "12 Elm Street", city: "Wichita", zip: "67202" }],
+      organizations: [{ booking_tz: "Pacific/Honolulu" }],
+    });
+    const r = await runTool(ctx(f.db), "add_work_order", { source: "angi", description: "Fix door", phone: "3165550101", street: "12 elm st", city: "Wichita", zip: "67202" }, "rest");
+    if (!r.ok) throw new Error(r.error);
+    expect(f.writes.some((w) => w.table === "addresses")).toBe(false);
+    const job = f.writes.find((w) => w.table === "jobs" && w.op === "insert")?.row as Record<string, unknown>;
+    expect(job.address_id).toBe("addr1");
+    expect(job.job_date).toBe(new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Honolulu" }).format(new Date()));
+  });
   it("draft_quote only drafts leads", async () => {
     const f = fakeDb({ jobs: [{ id: JOB, status: "scheduled", rooms: "{}", property: "", client: "" }] });
     const r = await runTool(ctx(f.db), "draft_quote", { job_id: JOB }, "rest");

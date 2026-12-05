@@ -13,14 +13,14 @@ import { memoryLimit } from "../rate-limit";
 import { siteOrigin } from "../site-url";
 import { readBlob, tryReadBlob } from "../job-blob";
 import { readLaborRate } from "../quote-blob";
-import { ymdInZone } from "../dates";
+import { orgToday } from "../booking-server";
 import { dispatchNotifications, resolveRecipients } from "../notify-server";
 import { DRAFTS_PER_DAY, draftLeadQuote, draftSummary, draftTotals } from "../lead-draft";
 import { addDays, localNow, readBookingSettings } from "../booking";
 import { loadBusyVisits } from "../booking-server";
 import type { Room } from "../types";
 import { hashKey, looksLikeKey, type AgentScope } from "./keys";
-import { matchCustomers, sameCustomer, type CustomerLike } from "./customer-match";
+import { matchCustomers, sameAddress, sameCustomer, type AddressLike, type CustomerLike } from "./customer-match";
 import { SCHEDULABLE, SOURCE_LABEL, checkSchedule, checkWorkOrder, isUuid, coveredDays, scheduleRows, updatedNote } from "./plan";
 import { draftPdfQuery } from "./draft-link";
 import { accessTokenGrant } from "../oauth/server";
@@ -401,7 +401,14 @@ const addWorkOrder: Handler = async (ctx, a) => {
   }
   const addressLine = [w.street, w.city, w.state, w.zip].filter(Boolean).join(", ");
   let addressId: string | null = null;
-  if (w.street || w.city) {
+  // A returning customer's same property reuses its address row (each
+  // AppFolio / Keyrenter work order used to add another copy; 2.0 sweep).
+  if (matched && w.street) {
+    const { data: addrs } = await sb.from("addresses").select("id, street, city, zip")
+      .eq("org_id", ctx.orgId).eq("customer_id", customerId).limit(200);
+    addressId = sameAddress((addrs || []) as AddressLike[], w)?.id ?? null;
+  }
+  if (!addressId && (w.street || w.city)) {
     const { data, error } = await sb.from("addresses").insert({
       org_id: ctx.orgId, customer_id: customerId, street: w.street || null, city: w.city || null, state: w.state || null, zip: w.zip || null,
     }).select("id").single();
@@ -415,7 +422,7 @@ const addWorkOrder: Handler = async (ctx, a) => {
     client: w.name || w.phone || w.email,
     customer_id: customerId,
     address_id: addressId,
-    job_date: ymdInZone(Date.now()),
+    job_date: (await orgToday(sb, ctx.orgId)).today,
     source: w.source,
     external_id: w.externalId || null,
     rooms: JSON.stringify({

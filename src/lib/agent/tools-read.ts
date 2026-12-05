@@ -10,7 +10,8 @@ import type { AgentCtx, ToolResult } from "./server";
 import { tryReadBlob, type RoomsBlob } from "../job-blob";
 import { readTierRooms, readTierNames } from "../quote-blob";
 import { siteOrigin } from "../site-url";
-import { localNow, readBookingSettings, addDays } from "../booking";
+import { orgToday } from "../booking-server";
+import { addDays } from "../booking";
 import { isUuid } from "./plan";
 import { residentOnJob } from "../resident";
 import { readChangeOrders } from "../change-orders";
@@ -38,11 +39,7 @@ type JobRow = JobLite & {
 };
 
 /** The business's "today" + time zone. */
-async function orgClock(ctx: AgentCtx): Promise<{ tz: string; today: string }> {
-  const { data } = await ctx.supabase.from("organizations").select("booking_tz").eq("id", ctx.orgId).maybeSingle();
-  const tz = readBookingSettings((data || {}) as Record<string, unknown>).tz;
-  return { tz, today: localNow(new Date(), tz).date };
-}
+const orgClock = (ctx: AgentCtx) => orgToday(ctx.supabase, ctx.orgId);
 
 async function rowsInRange(ctx: AgentCtx, from: string, to: string): Promise<SchedRowLike[]> {
   const { data, error } = await ctx.supabase.from("schedule")

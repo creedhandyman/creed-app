@@ -68,3 +68,40 @@ export function sameCustomer<C extends CustomerLike>(candidates: C[], q: MatchQu
   const m = matchCustomers(candidates, q).find((x) => x.by !== "name");
   return m ? m.customer : null;
 }
+
+export interface AddressLike {
+  id: string;
+  street?: string | null;
+  city?: string | null;
+  zip?: string | null;
+}
+
+const STREET_WORDS: Record<string, string> = {
+  street: "st", avenue: "ave", av: "ave", road: "rd", drive: "dr", lane: "ln", court: "ct", circle: "cir",
+  boulevard: "blvd", place: "pl", terrace: "ter", parkway: "pkwy", highway: "hwy", trail: "trl",
+  north: "n", south: "s", east: "e", west: "w", apartment: "apt", unit: "apt", suite: "ste",
+};
+
+/** Street folded for comparing: "1234 N. Main Street" = "1234 north main st". */
+export function streetKey(raw: string | null | undefined): string {
+  return String(raw || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+    .split(" ").map((w) => STREET_WORDS[w] || w).join(" ");
+}
+
+/** The customer's saved address for this street, or null. The street must
+ *  match after folding; a zip or city on both sides must agree too, so the
+ *  same street name in another town is a different property. */
+export function sameAddress<A extends AddressLike>(saved: A[], q: { street?: string | null; city?: string | null; zip?: string | null }): A | null {
+  const st = streetKey(q.street);
+  if (!st || !/\d/.test(st)) return null;
+  const zip = String(q.zip || "").trim().slice(0, 5);
+  const city = nameKey(q.city);
+  return saved.find((a) => {
+    if (streetKey(a.street) !== st) return false;
+    const az = String(a.zip || "").trim().slice(0, 5);
+    if (zip && az && zip !== az) return false;
+    const ac = nameKey(a.city);
+    if (city && ac && city !== ac) return false;
+    return true;
+  }) || null;
+}

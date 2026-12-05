@@ -3,7 +3,16 @@
 // lives in lib/booking.ts.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseSchedTime } from "./day-plan";
-import { addDays, readBookingSettings, visitFromRow, type BookingSettings, type BusyVisit } from "./booking";
+import { addDays, localNow, readBookingSettings, visitFromRow, type BookingSettings, type BusyVisit } from "./booking";
+
+/** The business's time zone and today's date there (booking_tz, Chicago by
+ *  default). For dates stamped server-side: a lead's job_date used to be
+ *  Chicago's date for every business (2.0 sweep). */
+export async function orgToday(supabase: SupabaseClient, orgId: string, now: Date = new Date()): Promise<{ tz: string; today: string }> {
+  const { data } = await supabase.from("organizations").select("booking_tz").eq("id", orgId).maybeSingle();
+  const tz = readBookingSettings((data || {}) as Record<string, unknown>).tz;
+  return { tz, today: localNow(now, tz).date };
+}
 
 export interface BookingOrg {
   id: string;

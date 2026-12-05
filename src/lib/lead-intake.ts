@@ -15,7 +15,7 @@ import { applySmsConsent } from "./sms-consent";
 import { recordCustomerSmsConsent } from "./sms-consent-server";
 import { draftLeadQuote } from "./lead-draft";
 import { findReferrer, recordReferralLead } from "./referrals-server";
-import { ymdInZone } from "./dates";
+import { orgToday } from "./booking-server";
 import { escapeLike } from "./like-escape";
 
 export interface LeadInput {
@@ -102,7 +102,7 @@ export async function createLead(
     client: l.name,
     customer_id: customerId,
     address_id: addressId,
-    job_date: ymdInZone(Date.now()), // the business's date, not UTC's
+    job_date: (await orgToday(supabase, orgId)).today, // the business's date, not UTC's
     rooms: JSON.stringify({
       leadDescription: l.description,
       leadPhotos: l.photos,
