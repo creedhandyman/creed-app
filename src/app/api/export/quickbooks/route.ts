@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
-import { buildQuickBooksExport, type QbCustomer, type QbJob, type QbPayment, type QbReceipt } from "@/lib/export-quickbooks";
+import { buildQuickBooksExport, localStampDate, type QbCustomer, type QbJob, type QbPayment, type QbReceipt } from "@/lib/export-quickbooks";
+import { orgToday } from "@/lib/booking-server";
 
 export const dynamic = "force-dynamic";
 
@@ -37,11 +38,14 @@ export async function POST(req: NextRequest) {
       if (a.customer_id && !firstAddr.has(a.customer_id)) firstAddr.set(a.customer_id, a);
     }
     const custs = ((customers.data || []) as QbCustomer[]).map((c) => ({ ...c, ...(firstAddr.get(c.id) || {}) }));
+    // Timestamps as the business's calendar day, not the server's (UTC).
+    const { tz } = await orgToday(sb, orgId);
+    const local = <T extends { created_at?: string | null }>(r: T): T => ({ ...r, created_at: localStampDate(r.created_at, tz) });
     const out = buildQuickBooksExport(
       {
-        jobs: (jobs.data || []) as QbJob[],
-        payments: (payments.error ? [] : payments.data || []) as QbPayment[],
-        receipts: (receipts.data || []) as QbReceipt[],
+        jobs: ((jobs.data || []) as QbJob[]).map(local),
+        payments: ((payments.error ? [] : payments.data || []) as QbPayment[]).map(local),
+        receipts: ((receipts.data || []) as QbReceipt[]).map(local),
         customers: custs,
       },
       { from, to },

@@ -38,6 +38,19 @@ export function money(n: unknown): string {
   return (x === 0 ? 0 : x).toFixed(2);
 }
 const p2 = (n: number) => String(n).padStart(2, "0");
+
+/** A full timestamp ("2026-12-01T02:30:00+00:00") → its YYYY-MM-DD in the
+ *  business's time zone; plain dates pass through. The export runs on a UTC
+ *  server, so an evening payment or refund was dated the next day in
+ *  QuickBooks and fell into the wrong range (2.0 sweep). */
+export function localStampDate(raw: string | null | undefined, tz: string): string | null {
+  if (!raw) return raw ?? null;
+  const s = String(raw);
+  if (!/T\d{2}:\d{2}/.test(s)) return s;
+  const t = Date.parse(s);
+  if (!Number.isFinite(t)) return s;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
+}
 /** MM/DD/YYYY from any date string the app stores (local parse). */
 export function qbDate(raw?: string | null): string {
   const d = parseEntryDate(raw);

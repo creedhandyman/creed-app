@@ -82,3 +82,21 @@ describe("customers", () => {
     expect(Object.keys(b).sort()).toEqual(["customers", "expenses", "invoices", "payments"]);
   });
 });
+
+describe("timestamps in the business's zone (2.0 sweep)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const q = require("@/lib/export-quickbooks") as typeof import("@/lib/export-quickbooks");
+  it("an evening refund in Wichita is that day, not the next", () => {
+    expect(q.localStampDate("2026-12-01T02:30:00+00:00", "America/Chicago")).toBe("2026-11-30");
+    expect(q.localStampDate("2026-12-01T15:00:00Z", "America/Chicago")).toBe("2026-12-01");
+  });
+  it("plain dates and blanks pass through", () => {
+    expect(q.localStampDate("2026-12-01", "America/Chicago")).toBe("2026-12-01");
+    expect(q.localStampDate(null, "America/Chicago")).toBeNull();
+  });
+  it("the export route localizes before building", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const src = require("fs").readFileSync(require("path").join(__dirname, "..", "app", "api", "export", "quickbooks", "route.ts"), "utf8");
+    expect(src).toContain("payments: ((payments.error ? [] : payments.data || []) as QbPayment[]).map(local)");
+  });
+});
