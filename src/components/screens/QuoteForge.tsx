@@ -885,7 +885,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         // hit where the materials list edit "didn't save").
         // Option tags from the work order when an older save left them off the
         // lines (readTierRooms); the next save writes them onto the lines.
-        loadedRooms = validateQuote(readTierRooms<Room>(data), { skipCaps: true });
+        loadedRooms = validateQuote(readTierRooms<Room>(data), { skipCaps: true, keepDuplicates: true });
         setRooms(loadedRooms);
       } else if (leadDraftRooms) {
         loadedRooms = validateQuote(leadDraftRooms, { skipCaps: true });
@@ -1787,7 +1787,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     // their materials down (the materials-edit-not-saving bug). The
     // newly-added item is freshly minted by the user — they typed the
     // numbers, no need to second-guess them.
-    const newRooms = validateQuote(merged, { skipCaps: true });
+    const newRooms = validateQuote(merged, { skipCaps: true, keepDuplicates: true });
     // The work-order sync effect gives this new line a task automatically.
     setRooms(newRooms);
     // Track custom material for AI learning. Tag with the property's ZIP so

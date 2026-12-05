@@ -839,7 +839,11 @@ export function calibratedHours(
 }
 
 /* ====== POST-PARSE VALIDATION ====== */
-export function validateQuote(rooms: Room[], opts?: { skipCaps?: boolean; phantomCheck?: boolean }): Room[] {
+export function validateQuote(rooms: Room[], opts?: { skipCaps?: boolean; phantomCheck?: boolean; keepDuplicates?: boolean }): Room[] {
+  // keepDuplicates skips the duplicate-line removal (step 3) for lines the
+  // person already reviewed: two identical "Replace GFCI outlet" lines they
+  // added on purpose were deleted every time a saved quote reopened, or the
+  // moment the second one was added (2.0 sweep). AI output is still deduped.
   // skipCaps suppresses the material-cost / labor-hours caps below. Use it
   // when re-validating data the user has already reviewed and saved (e.g.,
   // the editJobId reload path) — otherwise a Bernard-edited material that
@@ -966,7 +970,7 @@ export function validateQuote(rooms: Room[], opts?: { skipCaps?: boolean; phanto
       .replace(/\s+/g, " ")
       .trim();
   const globalSeen = new Set<string>();
-  rooms = rooms.map((r) => ({
+  if (!opts?.keepDuplicates) rooms = rooms.map((r) => ({
     ...r,
     items: r.items.filter((it) => {
       const detailKey = it.detail.toLowerCase().replace(/\s+/g, " ").trim();
