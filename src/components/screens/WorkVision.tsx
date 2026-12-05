@@ -13,6 +13,7 @@ import { balanceOf, invoiceText, smsHref } from "@/lib/job-send";
 import { FINISHED, stopsForDay, fmtClock } from "@/lib/day-plan";
 import { stripNoteParts } from "@/lib/dispatch-week";
 import type { Job } from "@/lib/types";
+import { readWorkRooms } from "@/lib/quote-blob";
 import { statusColor } from "@/lib/status";
 import { Icon } from "../Icon";
 import TopBar from "@/components/TopBar";
@@ -1428,7 +1429,8 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
             same structure the estimator built). ── */}
       {section === "guide" && activeJob && (() => {
         try {
-          const guide = makeGuide(jobData?.rooms || []);
+          // Only the option the customer accepted (lib/quote-blob readWorkRooms).
+          const guide = makeGuide(readWorkRooms(jobData) as Parameters<typeof makeGuide>[0]);
           return (
             <GuideShopTools
               guide={guide}

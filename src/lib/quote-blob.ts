@@ -248,3 +248,21 @@ export function readTierRooms<R = { name: string; items: TierTagged[] }>(blob: R
     };
   }) as unknown as R[];
 }
+
+/**
+ * The lines the crew actually works: on a three-tier quote, the option the
+ * customer accepted (else the one option it was sent as); otherwise every
+ * line. Work mode's shopping list used to come from ALL lines, so the crew
+ * was told to buy the materials of options the customer didn't pick (2.0
+ * roadmap). Empty rooms are dropped. Pure.
+ */
+export function readWorkRooms<R extends { name: string; items: TierTagged[] } = { name: string; items: TierTagged[] }>(blob: RoomsBlob | null | undefined): R[] {
+  const rooms = readTierRooms<R>(blob);
+  if (blob?.tieredQuote !== true) return rooms;
+  const at = blob?.acceptedTier;
+  const tier = at === "base" || at === "better" || at === "best" ? at : readSentTier(blob);
+  if (!tier) return rooms;
+  return rooms
+    .map((r) => ({ ...r, items: (r.items || []).filter((it) => itemInTier(it as Parameters<typeof itemInTier>[0], tier)) }))
+    .filter((r) => r.items.length > 0);
+}
