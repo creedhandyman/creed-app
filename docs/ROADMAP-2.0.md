@@ -52,14 +52,9 @@ business.
 
 Ranked by how likely they are to bite.
 
-1. **Approval and a concurrent edit.** The approve route rewrites the job
-   blob; an office edit saved in the same second can be overwritten. The
-   editor now re-reads before saving, which covers the common case.
-2. **Receipts:** a return receipt the AI reads with positive prices can be
-   learned as purchases; two identical items bought on two receipts the
-   same day keep one history row (the price is the same, so quotes aren't
-   affected).
-3. **Dejavoo (iPOSpays):** built, off. Needs migration
+1. **Receipts:** two identical items bought on two receipts the same day
+   keep one history row (the price is the same, so quotes aren't affected).
+2. **Dejavoo (iPOSpays):** built, off. Needs migration
    `20261205_dejavoo_payments.sql` and `PROCESSOR_CREDS_KEY` in Vercel
    before it can be turned on.
 
@@ -68,34 +63,26 @@ Ranked by how likely they are to bite.
 Value = money in or hours saved per week for one person running the
 business from a phone, against how much it costs to build.
 
-1. **"Quote from a voice memo" on the job site.** Talk through the job
-   while walking it; the draft and clarifying questions are ready in the
-   truck. The quoting pipeline already takes free text and photos; this
-   is the mic and a transcript. Saves the evening quoting session.
-2. **Learn from every sent quote automatically.** The accuracy work above
-   was a one-off comparison. Run it nightly: when Bernard edits an AI
-   draft before sending, record the change by type of work, and feed the
-   last few months back into the prompt as benchmarks. Accuracy improves
-   on its own.
-3. **Same-day follow-up on unsigned quotes, with one tap.** Quote
-   follow-ups exist; add a one-line "any questions on the quote?" text
-   Bernard approves from the notification. Unsigned quotes are the
-   biggest leak in a small shop.
-4. **Material run list per day.** From tomorrow's scheduled jobs, one
-   list grouped by store aisle, with learned prices. Saves a second trip.
-5. **Property-manager portal for Keyrenter / GRID.** One link per
-   manager showing their open work orders, quotes waiting on approval and
-   invoices, so they stop emailing for status. Uses the existing portal.
-6. **Drive-time aware scheduling.** Suggest the day that clusters jobs by
-   area (the nearby-job hint exists; extend it to real drive times and
-   the week view).
-7. **Photo before/after pairs on the invoice.** Proof of work for
-   property managers; reduces disputes and speeds payment.
-8. **Automatic mileage log** from scheduled visits for taxes.
-9. **Review request after a paid job** (text with the Google review link),
-   timed for the day after payment.
-10. **Offline mode for the job screen.** Basements and rural jobs lose
-    signal; checking off tasks and taking photos should queue and sync.
+Already in the app (checked against the code, so not rebuilt): quote from a
+voice memo (Quick Quote's Voice Walk + transcription), learning from edits
+to AI drafts (each edit is recorded and fed back to the quote prompt),
+automatic quote follow-ups, the mileage log, review requests after payment,
+before/after photos on the quote PDF.
+
+Done in the 2.0 push:
+- **Material run list per day** (Home's day card, today / tomorrow).
+
+Next, ranked:
+1. **Property-manager portal for Keyrenter / GRID.** One link per manager
+   showing their open work orders, quotes waiting on approval and invoices,
+   so they stop emailing for status. Builds on the customer portal.
+2. **Drive-time aware scheduling.** Suggest the day that clusters jobs by
+   area (the nearby-job hint exists; extend it to real drive times and the
+   week view).
+3. **Offline job screen.** Basements and rural jobs lose signal; checking
+   off tasks already queues; photos and notes should too.
+4. **One-tap "any questions?" text on an unsigned quote**, approved from
+   the notification (follow-ups exist; this is the faster nudge).
 
 Lower value for a solo operator right now: crew payroll features, multi-
 location, inventory, advanced reporting.

@@ -52,3 +52,16 @@ describe("materialRun", () => {
     expect(txt).toContain("(2 jobs)");
   });
 });
+
+describe("material run on the owner's day card", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const read = (f: string) => require("fs").readFileSync(require("path").join(__dirname, "..", "components", f), "utf8");
+  it("today's open stops and tomorrow's stops each get a row", () => {
+    const src = read("DayCards.tsx");
+    expect(src).toContain('<MaterialRunRow stops={stops.filter((s) => s.state !== "done")}');
+    expect(src).toContain("<MaterialRunRow stops={tomorrowStops}");
+  });
+  it("the sheet shares the same text runText builds", () => {
+    expect(read("MaterialRunSheet.tsx")).toContain("runText(run, title)");
+  });
+});

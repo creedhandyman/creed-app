@@ -14,6 +14,8 @@ import {
 } from "@/lib/day-plan";
 import type { TimeEntry } from "@/lib/types";
 import { Icon, type IconName } from "./Icon";
+import { MaterialRunSheet } from "./MaterialRunSheet";
+import { materialRun } from "@/lib/material-run";
 
 /**
  * Home's day cards — what's today, who's out, what needs me, and the end-of-
@@ -125,6 +127,25 @@ function DrivesRow({ setPage }: { setPage: (p: string) => void }) {
   );
 }
 
+/** "Material run" — one shopping list for a day's jobs (2.0 roadmap). Shown
+ *  only when those jobs still have something to buy. */
+function MaterialRunRow({ stops, dayLabel }: { stops: DayStop[]; dayLabel: string }) {
+  const [open, setOpen] = useState(false);
+  const jobs = stops.map((s) => s.job).filter((j): j is NonNullable<typeof j> => !!j)
+    .filter((j, i, a) => a.findIndex((x) => x.id === j.id) === i);
+  const n = jobs.length ? materialRun(jobs).lines.length : 0;
+  if (!n) return null;
+  return (
+    <>
+      <div className="linkrow" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        <span className="lf"><span className="ic"><Icon name="cart" size={15} /></span>{fill(t("run.row"), { day: dayLabel, n })}</span>
+        <Icon name="next" size={15} color="var(--color-dim)" />
+      </div>
+      {open && <MaterialRunSheet jobs={jobs} dayLabel={dayLabel} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────
 // OWNER / MANAGER
 // ─────────────────────────────────────────────────────────────────────
@@ -230,6 +251,7 @@ export function OwnerDay({ setPage, openJob, openOps }: {
             </div>
           </div>
           {mine.workedJobToday && <div style={{ marginTop: 8, borderTop: "1px solid var(--color-border-dark)" }}><DrivesRow setPage={setPage} /></div>}
+          <div onClick={(e) => e.stopPropagation()}><MaterialRunRow stops={tomorrowStops} dayLabel={t("run.tomorrow")} /></div>
         </div>
       );
     } else {
@@ -246,6 +268,7 @@ export function OwnerDay({ setPage, openJob, openOps }: {
             </div>
           ))}
           {mine.workedJobToday && <DrivesRow setPage={setPage} />}
+          <MaterialRunRow stops={tomorrowStops} dayLabel={t("run.tomorrow")} />
         </div>
       );
     }
@@ -260,7 +283,10 @@ export function OwnerDay({ setPage, openJob, openOps }: {
         />
         {/* Empty-day copy waits for a complete sync — mid-load the header stands alone. */}
         {stops.length ? (
-          <StopList stops={stops} day={today} />
+          <>
+            <StopList stops={stops} day={today} />
+            <MaterialRunRow stops={stops.filter((s) => s.state !== "done")} dayLabel={t("run.today")} />
+          </>
         ) : dataReady ? (
           <div style={{ marginTop: 6 }}>
             <div style={{ fontSize: 15, fontWeight: 600 }}>{t("day.nothingToday")}</div>
