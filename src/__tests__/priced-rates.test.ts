@@ -53,3 +53,22 @@ describe("readPricedRates", () => {
     expect(pricingInputs(org)).toMatchObject({ defaultRate: 76, tradeRates: { General: 76 } });
   });
 });
+
+describe("saved quotes keep their trip fee, markup and tax % (2.0 sweep)", () => {
+  const org = { default_rate: 76, trip_fee: 75, markup_pct: 25, tax_pct: 8.5 };
+  it("a quote saved with them prices with them, not today's org values", () => {
+    const priced = readPricedRates({ pricedRates: { rate: 76, trades: null, tripFee: 50, markupPct: 20, taxPct: 7.5 } });
+    expect(priced).toEqual({ rate: 76, trades: null, tripFee: 50, markupPct: 20, taxPct: 7.5 });
+    const p = pricingInputs(org, { priced });
+    expect([p.tripFee, p.markupPct, p.taxPct]).toEqual([50, 20, 7.5]);
+  });
+  it("0 is a real saved value (no trip fee then)", () => {
+    const p = pricingInputs(org, { priced: readPricedRates({ pricedRates: { rate: 76, trades: null, tripFee: 0 } }) });
+    expect(p.tripFee).toBe(0);
+    expect(p.markupPct).toBe(25); // not saved → today's
+  });
+  it("older quotes (no saved fees) still use the org's", () => {
+    const p = pricingInputs(org, { priced: readPricedRates({ pricedRates: { rate: 55, trades: null } }) });
+    expect([p.tripFee, p.markupPct, p.taxPct]).toEqual([75, 25, 8.5]);
+  });
+});

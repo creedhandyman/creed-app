@@ -83,7 +83,7 @@ export function readPricedRates(
   blob: RoomsBlob | null | undefined,
   legacy?: { totalLabor: unknown; minHrs: number; defaultRate: number; tradeRates: Record<string, number> | null },
 ): PricedRates | null {
-  const v = blob?.pricedRates as { rate?: unknown; trades?: unknown } | null | undefined;
+  const v = blob?.pricedRates as { rate?: unknown; trades?: unknown; tripFee?: unknown; markupPct?: unknown; taxPct?: unknown } | null | undefined;
   if (v && isNum(v.rate) && v.rate > 0) {
     let trades: Record<string, number> | null = null;
     if (v.trades && typeof v.trades === "object" && !Array.isArray(v.trades)) {
@@ -91,7 +91,12 @@ export function readPricedRates(
       for (const [k, r] of Object.entries(v.trades as Record<string, unknown>)) if (isNum(r) && r > 0) t[k] = r;
       trades = Object.keys(t).length ? t : null;
     }
-    return { rate: v.rate, trades };
+    const fee = (x: unknown) => (isNum(x) && x >= 0 ? x : undefined);
+    const out: PricedRates = { rate: v.rate, trades };
+    if (fee(v.tripFee) !== undefined) out.tripFee = fee(v.tripFee);
+    if (fee(v.markupPct) !== undefined) out.markupPct = fee(v.markupPct);
+    if (fee(v.taxPct) !== undefined) out.taxPct = fee(v.taxPct);
+    return out;
   }
   if (!legacy || readLaborRate(blob?.laborRate)) return null;
   type It = { laborHrs?: unknown; tiers?: unknown; tier?: unknown };

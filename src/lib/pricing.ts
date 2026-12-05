@@ -45,6 +45,12 @@ export interface PricingOrg {
 export interface PricedRates {
   rate: number;
   trades: Record<string, number> | null;
+  /** The org's trip fee / markup % / tax % when it was saved (saves since
+   *  2026-12-05; absent on older quotes = the org's current values). Without
+   *  them a saved quote's PDF repriced when the org changed its trip fee. */
+  tripFee?: number;
+  markupPct?: number;
+  taxPct?: number;
 }
 
 /** Per-quote decisions that beat the org's settings (all optional / nullable). */
@@ -104,10 +110,10 @@ export function pricingInputs(
     defaultRate,
     rate: o.laborRate && o.laborRate > 0 ? o.laborRate : defaultRate,
     tradeRates: priced ? priced.trades : parseTradeRates(org?.trade_rates),
-    markupPct: org?.markup_pct || 0,
-    taxPct: org?.tax_pct || 0,
+    markupPct: priced?.markupPct ?? (org?.markup_pct || 0),
+    taxPct: priced?.taxPct ?? (org?.tax_pct || 0),
     taxMode: o.taxMode ?? resolveTaxMode(org?.tax_mode),
-    tripFee: org?.trip_fee || 0,
+    tripFee: priced?.tripFee ?? (org?.trip_fee || 0),
     minHrs:
       typeof o.minLaborHours === "number" && o.minLaborHours >= 0
         ? o.minLaborHours

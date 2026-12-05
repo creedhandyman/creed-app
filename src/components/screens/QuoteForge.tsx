@@ -1154,7 +1154,10 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   // A saved quote priced at rates that are no longer the org's: offer today's.
   const todayRate = org?.default_rate || 55;
   const ratesChanged = !!pricedRates && (pricedRates.rate !== todayRate
-    || JSON.stringify(pricedRates.trades ?? null) !== JSON.stringify(parseTradeRates(org?.trade_rates)));
+    || JSON.stringify(pricedRates.trades ?? null) !== JSON.stringify(parseTradeRates(org?.trade_rates))
+    || (pricedRates.tripFee !== undefined && pricedRates.tripFee !== (org?.trip_fee || 0))
+    || (pricedRates.markupPct !== undefined && pricedRates.markupPct !== (org?.markup_pct || 0))
+    || (pricedRates.taxPct !== undefined && pricedRates.taxPct !== (org?.tax_pct || 0)));
   const { defaultRate, taxPct, tripFee, markupPct } = priceIn;
   const effectiveMinHrs = priceIn.minHrs;
   const effectiveTaxMode: TaxMode = priceIn.taxMode;
@@ -2096,7 +2099,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       steps: syncedSteps,
       guideSteps: guide.steps,
       guideState: { customTools, customShop, checkedTools, checkedShop, removedGuideShop },
-      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates }, assumptions, jobFacts },
+      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates, tripFee, markupPct, taxPct }, assumptions, jobFacts },
       pricing: { gt, tl, tm, th, tierTotals, tierBreakdown, headlineKey, hasSplit },
       inspection: inspectionData,
       prev: prevJob ? { blob: jobBlob(prevJob), status: prevJob.status } : null,
