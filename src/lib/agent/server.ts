@@ -11,7 +11,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "../api-auth";
 import { memoryLimit } from "../rate-limit";
 import { siteOrigin } from "../site-url";
-import { tryReadBlob } from "../job-blob";
+import { readBlob, tryReadBlob } from "../job-blob";
+import { readLaborRate } from "../quote-blob";
 import { ymdInZone } from "../dates";
 import { dispatchNotifications, resolveRecipients } from "../notify-server";
 import { DRAFTS_PER_DAY, draftLeadQuote, draftSummary, draftTotals } from "../lead-draft";
@@ -541,8 +542,12 @@ const draftQuote: Handler = async (ctx, a) => {
   // Optional columns, read on their own so a missing one can't break the draft.
   const { data: extra } = await sb.from("organizations").select("tiered_quotes_default, flat_pricing").eq("id", ctx.orgId).maybeSingle();
   const o = { ...(org || {}), ...(extra || {}) } as Parameters<typeof draftSummary>[1] & { flat_pricing?: boolean };
-  const totals = draftTotals(rooms, o, job.property || "");
-  const sum = draftSummary(rooms, o, job.property || "");
+  // The draft's per-quote rate (the customer's usual one), re-read: the AI
+  // draft above may have just written it.
+  const { data: fresh } = await sb.from("jobs").select("rooms").eq("id", job.id).maybeSingle();
+  const rateOverride = readLaborRate((readBlob(fresh?.rooms ?? job.rooms) as Record<string, unknown>).laborRate);
+  const totals = draftTotals(rooms, o, job.property || "", rateOverride);
+  const sum = draftSummary(rooms, o, job.property || "", rateOverride);
   const flat = (typeof blob.flatPricing === "boolean" ? blob.flatPricing : o.flat_pricing === true);
   const origin = siteOrigin();
   return {

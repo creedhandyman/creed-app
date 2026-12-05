@@ -150,7 +150,7 @@ test("pay link body: no iPOSpays fee or tax on top, Creed's tip passed through, 
   expect(b.preferences).toMatchObject({ eReceipt: false, sendPaymentLink: false, integrationVersion: "v2" });
   expect(b.personalization.merchantName).toHaveLength(35);
   expect(b.personalization.logoUrl).toBe(""); // HPP takes PNG only
-  expect(payLinkBody({ ...({} as never), amountCents: 100, tipCents: 0, referenceId: "x", tpn: "1", postApi: "", authHeader: "", returnUrl: "" }).transactionRequest).not.toHaveProperty("tipAmount");
+  expect(payLinkBody({ env: "sandbox", token: "t", amountCents: 100, tipCents: 0, referenceId: "x", tpn: "1", postApi: "", authHeader: "", returnUrl: "" } as Parameters<typeof payLinkBody>[0]).transactionRequest).not.toHaveProperty("tipAmount");
 });
 
 test("sandbox vs live hosts; references are alphanumeric and ≤ 42", () => {

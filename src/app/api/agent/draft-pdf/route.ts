@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceClient } from "@/lib/api-auth";
 import { tryReadBlob } from "@/lib/job-blob";
+import { readLaborRate } from "@/lib/quote-blob";
 import { verifyDraftPdf } from "@/lib/agent/draft-link";
 import { jobQuotePdfHtml } from "@/lib/quote-pdf";
 import { draftTotals } from "@/lib/lead-draft";
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
           estDays: draft?.estDays ?? null,
         }),
         ...(() => {
-          const t = draftTotals(rooms, o, job.property || "");
+          const t = draftTotals(rooms, o, job.property || "", readLaborRate((blob as Record<string, unknown>).laborRate));
           return { total: t.total, total_labor: t.labor, total_mat: t.materials, total_hrs: t.hours };
         })(),
       };

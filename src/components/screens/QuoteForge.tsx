@@ -41,6 +41,7 @@ import { priceCascade, rateForRoom, billedMaterial, pricingInputs, parseTradeRat
 import { aiClarifyQuestions } from "@/lib/quote-questions-client";
 import { applyAnswers, readAssumptions, type QuoteQuestion } from "@/lib/quote-questions";
 import { readQuoteSettings, readEstDays, readSentTier, readPricedRates, readTierRooms, readFlatPricing } from "@/lib/quote-blob";
+import { customerRateFromHistory, normClient } from "@/lib/customer-rate";
 import { buildQuoteSave, dominantTrade } from "@/lib/quote-save";
 import { materialTaxFor, zipTaxMap } from "@/lib/material-tax";
 import Inspector from "./Inspector";
@@ -1168,6 +1169,25 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   // Effective non-trade rate. Used for the PDF labor line + the
   // "Labor rate: $X.00/hour" line in the AI Assist system prompt.
   const rate = priceIn.rate;
+
+  // A customer's usual rate (lib/customer-rate.ts): an UNPRICED quote (new, or
+  // a lead's first build / AI draft) for a customer whose recent quotes keep a
+  // hand-set rate (Keyrenter / GRID at $55) starts at that rate. Once per
+  // customer, never over a rate the owner typed, never on a saved quote.
+  const autoRateKeyRef = useRef<string | null>(null);
+  const [autoRate, setAutoRate] = useState<number | null>(null);
+  const unpricedQuote = !editingId || jobs.find((j) => j.id === editingId)?.status === "lead";
+  useEffect(() => {
+    if (!unpricedQuote) return;
+    const key = customerId || normClient(client);
+    if (!key || autoRateKeyRef.current === key) return;
+    const hit = customerRateFromHistory(jobs, { customerId, client, excludeJobId: editingId }, org?.default_rate || 55);
+    if (!hit) return;
+    autoRateKeyRef.current = key;
+    if (laborRate) return;
+    setLaborRate(hit.rate);
+    setAutoRate(hit.rate);
+  }, [unpricedQuote, customerId, client, jobs, editingId, org?.default_rate, laborRate]);
 
   // Ask the AI for Complete / Premium add-on lines on an all-must-fix quote.
   // Adds go on top of whatever is on screen when the answer lands (the owner
@@ -3261,6 +3281,9 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
                 {t("qf.useTodayRate").replace("{rate}", String(todayRate))}
               </button>
             </span>
+          )}
+          {autoRate && laborRate === autoRate && (
+            <span style={{ fontSize: 12, color: "#888" }}>{t("qf.customerRate")}</span>
           )}
           {laborRate && laborRate > 0 ? (
             <button

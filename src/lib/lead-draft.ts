@@ -19,6 +19,7 @@ import { materialTaxFor } from "./material-tax";
 import { dispatchNotifications } from "./notify-server";
 import { tryReadBlob } from "./job-blob";
 import { TIER_KEYS, TIER_NAME, itemInTier, shouldOfferTiers, visibleTiers, type TierKey } from "./tiers";
+import { customerRateFromHistory, normClient, type RateHistoryJob } from "./customer-rate";
 
 /** Most AI drafts per business per day — a public form can't run up the bill.
  *  Counts ATTEMPTS (the `leadDraftTry` stamp written before the AI call), not
@@ -43,20 +44,22 @@ export interface DraftOrg {
  * defaults (no per-quote overrides yet): per-room rate, materials + purchase
  * tax + markup, then the shared min-labor → trip fee → tax cascade.
  */
-export function draftTotal(rooms: Room[], org: DraftOrg, property: string): number {
-  return draftTotals(rooms, org, property).total;
+export function draftTotal(rooms: Room[], org: DraftOrg, property: string, laborRate?: number | null): number {
+  return draftTotals(rooms, org, property, laborRate).total;
 }
 
 /** The same math, with the labor / materials / hours that make up the total
  *  (what the lead's Money card shows before the draft is saved as a quote). */
-export function draftTotals(rooms: Room[], org: DraftOrg, property: string): { total: number; labor: number; materials: number; hours: number } {
-  const p = pricingInputs(org); // same org-settings rules as QuoteForge + the printed quote
+export function draftTotals(rooms: Room[], org: DraftOrg, property: string, laborRate?: number | null): { total: number; labor: number; materials: number; hours: number } {
+  // Same org-settings rules as QuoteForge + the printed quote. laborRate = the
+  // draft's per-quote rate (the customer's usual one, lib/customer-rate.ts).
+  const p = pricingInputs(org, { laborRate: laborRate ?? null });
   const { defaultRate, markupPct } = p;
   const tradeRates = p.tradeRates ?? {};
   const materialTaxPct = materialTaxFor(org as Parameters<typeof materialTaxFor>[0], extractZip(property)).rate;
   let laborRaw = 0, hoursRaw = 0, materials = 0, subtotalRaw = 0;
   for (const r of rooms) {
-    const rate = rateForRoom(r.name, { defaultRate, tradeRates });
+    const rate = rateForRoom(r.name, { defaultRate, override: laborRate ?? null, tradeRates });
     for (const it of r.items) {
       const c = calculateCost(it, rate);
       const mc = billedMaterial(c.mc, { materialTaxPct, markupPct });
@@ -65,7 +68,7 @@ export function draftTotals(rooms: Room[], org: DraftOrg, property: string): { t
     }
   }
   const c = priceCascade({
-    laborRaw, hoursRaw, materials, rate: defaultRate,
+    laborRaw, hoursRaw, materials, rate: p.rate,
     minHrs: p.minHrs,
     tripFee: p.tripFee,
     discount: null,
@@ -85,7 +88,7 @@ export interface DraftLine { room: string; detail: string; price: number; hours:
  * business's "three options by default" switch, like the editor does when it
  * opens the draft; only options that change the scope are listed.
  */
-export function draftSummary(rooms: Room[], org: DraftOrg & { tiered_quotes_default?: boolean | null }, property: string): {
+export function draftSummary(rooms: Room[], org: DraftOrg & { tiered_quotes_default?: boolean | null }, property: string, laborRate?: number | null): {
   lines: DraftLine[];
   tiered: boolean;
   tiers: { key: TierKey; name: string; total: number; hours: number }[];
@@ -95,7 +98,7 @@ export function draftSummary(rooms: Room[], org: DraftOrg & { tiered_quotes_defa
   const materialTaxPct = materialTaxFor(org as Parameters<typeof materialTaxFor>[0], extractZip(property)).rate;
   const lines: DraftLine[] = [];
   for (const r of rooms) {
-    const rate = rateForRoom(r.name, { defaultRate: p.defaultRate, tradeRates });
+    const rate = rateForRoom(r.name, { defaultRate: p.defaultRate, override: laborRate ?? null, tradeRates });
     for (const it of r.items) {
       const c = calculateCost(it, rate);
       const mc = billedMaterial(c.mc, { materialTaxPct, markupPct: p.markupPct });
@@ -107,7 +110,7 @@ export function draftSummary(rooms: Room[], org: DraftOrg & { tiered_quotes_defa
   const tiers = shown.length > 1
     ? TIER_KEYS.filter((k) => shown.includes(k)).map((k) => {
         const sub = rooms.map((r) => ({ ...r, items: r.items.filter((it) => itemInTier(it, k)) })).filter((r) => r.items.length);
-        const t = draftTotals(sub, org, property);
+        const t = draftTotals(sub, org, property, laborRate);
         return { key: k, name: TIER_NAME[k], total: t.total, hours: t.hours };
       })
     : [];
@@ -131,6 +134,26 @@ async function loadSpecForCustomer(supabase: SupabaseClient, orgId: string, cust
   }
 }
 
+/** A customer's usual per-quote rate from their recent quotes (null = the
+ *  org default applies). Best-effort: any read error = null. */
+export async function customerUsualRate(
+  supabase: SupabaseClient, orgId: string, jobId: string,
+  customerId: string | null | undefined, client: string | null | undefined, defaultRate: number,
+): Promise<number | null> {
+  try {
+    const name = normClient(client);
+    if (!customerId && name.length < 3) return null;
+    let q = supabase.from("jobs").select("id, customer_id, client, status, archived, created_at, rooms")
+      .eq("org_id", orgId).neq("status", "lead").order("created_at", { ascending: false }).limit(40);
+    if (customerId) q = q.eq("customer_id", customerId);
+    else q = q.ilike("client", `%${(client || "").trim().replace(/[%_,()]/g, " ").slice(0, 60)}%`);
+    const { data } = await q;
+    return customerRateFromHistory((data || []) as RateHistoryJob[], { customerId, client, excludeJobId: jobId }, defaultRate)?.rate ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   orgId: string; jobId: string; description: string; photos: string[]; property: string; client: string;
   /** Where the request came from, for the AI ("the website quote form"). */
@@ -149,7 +172,7 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   if (!org) return { ok: false, reason: "no org" };
 
   // Only an untouched lead gets a draft — checked BEFORE the AI is paid for.
-  const { data: first } = await supabase.from("jobs").select("status, rooms, customer_id").eq("id", jobId).maybeSingle();
+  const { data: first } = await supabase.from("jobs").select("status, rooms, customer_id, client").eq("id", jobId).maybeSingle();
   if (!first || first.status !== "lead") return { ok: false, reason: "lead moved on" };
   const firstBlob = tryReadBlob(first.rooms) || {};
   if (Array.isArray(firstBlob.rooms) && firstBlob.rooms.length) return { ok: false, reason: "already quoted" };
@@ -174,7 +197,11 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   // The customer's material spec, when the lead is tied to a customer that
   // has one (service role: filtered by org + customer explicitly).
   const spec = await loadSpecForCustomer(supabase, orgId, (first as { customer_id?: string | null }).customer_id);
-  const result = await aiParsePdf(text, images, org.default_rate || 55, licensedTrades, extractZip(lead.property), undefined, {
+  // The customer's usual hand-set rate (Keyrenter / GRID at $55) from their
+  // recent quotes: the draft is priced at it, like the editor does.
+  const f = first as { customer_id?: string | null; client?: string | null };
+  const usualRate = await customerUsualRate(supabase, orgId, jobId, f.customer_id, lead.client || f.client, org.default_rate || 55);
+  const result = await aiParsePdf(text, images, usualRate || org.default_rate || 55, licensedTrades, extractZip(lead.property), undefined, {
     getCorrections: async () => {
       // Newest first, like the app's own read — the calibration and the
       // grounding both treat the first row seen as the latest word.
@@ -210,7 +237,7 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   }, { spec, customerName: lead.client });
   if (!result?.rooms?.length) return { ok: false, reason: "AI returned nothing" };
   const rooms = validateQuote(result.rooms, { skipCaps: true });
-  const totals = draftTotals(rooms, org, lead.property);
+  const totals = draftTotals(rooms, org, lead.property, usualRate);
   const total = totals.total;
 
   // Write onto the lead — only while it's still an untouched lead (the owner
@@ -220,6 +247,8 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   let blob: Record<string, unknown> = {};
   try { blob = typeof cur.rooms === "string" ? JSON.parse(cur.rooms) : (cur.rooms || {}); } catch { /* */ }
   if (Array.isArray(blob.rooms) && blob.rooms.length) return { ok: false, reason: "already quoted" };
+  // The per-quote rate the editor / PDF / agent read back (readLaborRate).
+  if (usualRate && blob.laborRate == null) blob.laborRate = usualRate;
   blob.leadDraft = {
     v: 1, rooms, estDays: result.estDays > 0 ? result.estDays : null, total, at: new Date().toISOString(),
     // What makes up the total — the lead's Money card shows these instead of
