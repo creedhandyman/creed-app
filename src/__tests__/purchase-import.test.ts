@@ -107,6 +107,15 @@ describe("classifyLine", () => {
     ["Home Depot Protection Plan", "fee"],
     ["Mountain Dew 20 Oz.", "fee"],
     ["10-Year Battery Powered Smoke Detector (3-Pack)", "item"],
+    // 2.0 sweep: tools that name a consumable, and tools the list missed
+    ["Caulk gun", "tool"],
+    ["Drill/driver kit with 2 bits", "tool"],
+    ["M18 REDLITHIUM 5.0Ah battery", "tool"],
+    ["Stud finder", "tool"], ["Pry bar", "tool"], ["Wood chisel set", "tool"], ["Margin trowel", "tool"],
+    ["Voltage tester", "tool"], ["Extension cord 50 ft", "tool"], ["LED Shop light", "tool"], ["Screw gun", "tool"],
+    ["Hole saw kit", "item"], ["2-1/8 in. Hole Saw", "item"],
+    ["Energizer AA Batteries 8-pack", "item"],
+    ["#8 x 2 in. Deck Screws", "item"],
   ])("%s → %s", (description, kind) => expect(classifyLine({ ...base, description })).toBe(kind));
   it.each([
     ["TOOLS/SAFETY", "tool"], ["TOOLS", "tool"], ["ELECTRICAL / TOOLS & ACCESSORIES", "item"], ["HARDWARE / POWER TOOL ACCESSORIES", "item"],

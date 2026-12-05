@@ -211,3 +211,24 @@ describe("latest store prices (imported purchases)", () => {
     expect(g.prompt).not.toContain("Latest store prices");
   });
 });
+
+describe("material prices need more than one shared word (the 'Drill' $113.48 bug)", () => {
+  const rec = (item_name: string, corrected_mat_cost: number) => row({ item_name, corrected_mat_cost });
+  it("a one-word receipt name never prices a request line", () => {
+    const g = buildGrounding({ request: "Drill holes for new cabinet hardware", corrections: [rec("Drill", 113.48)] });
+    expect(JSON.stringify(g)).not.toContain("113.48");
+    // Not a tool, still one word: kept as a price, but too vague to match.
+    expect(receiptPricesFrom([rec("Hinges", 41.5)])).toHaveLength(1);
+    const g2 = buildGrounding({ request: "Replace hinges on the pantry door", corrections: [rec("Hinges", 41.5)] });
+    expect(JSON.stringify(g2)).not.toContain("41.5");
+    const g3 = buildGrounding({ request: "Replace hinges on the pantry door", corrections: [rec("Door hinges", 12.98)] });
+    expect(JSON.stringify(g3)).toContain("12.98");
+  });
+  it("old tool rows are skipped when read", () => {
+    expect(receiptPricesFrom([rec("DEWALT Cordless Impact Driver", 99)])).toEqual([]);
+  });
+  it("past-work matching keeps the one-word rule (minShared default 1)", () => {
+    expect(rankByRequest(["Caulk"], (t) => t, "Caulk the tub", 5)).toEqual(["Caulk"]);
+    expect(rankByRequest(["Caulk"], (t) => t, "Caulk the tub", 5, 0.7, 2)).toEqual([]);
+  });
+});

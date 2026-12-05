@@ -18,6 +18,7 @@
  *   4. shop prices   — the curated materials list (materials-db)
  */
 import { MATERIALS_DB } from "./materials-db";
+import { classifyLine } from "./purchase-import";
 
 /** A price_corrections row, as grounding reads it (newest-first). */
 export interface GroundingRow {
@@ -113,6 +114,9 @@ export function rankByRequest<T>(
   request: string,
   limit: number,
   minShare = 0.7,
+  /** Fewest shared words for any match. 2 for material prices: a one-word
+   *  receipt name ("Drill", $113.48) used to price "Hole saw / drill bit". */
+  minShared = 1,
 ): T[] {
   const segs = findings(request);
   if (segs.length === 0 || candidates.length === 0) return [];
@@ -131,7 +135,7 @@ export function rankByRequest<T>(
     for (const seg of segs) {
       let shared = 0, sharedCount = 0;
       ts.forEach((t, k) => { if (seg.has(t)) { shared += w[k]; sharedCount += 1; } });
-      const enoughWords = sharedCount >= 2 || sharedCount === ts.length;
+      const enoughWords = sharedCount >= Math.max(2, minShared) || (sharedCount === ts.length && sharedCount >= minShared);
       if (enoughWords && shared / all >= minShare && shared > best) best = shared;
     }
     if (best > 0) scored.push({ item: c, weight: best });
@@ -243,6 +247,8 @@ export function receiptPricesFrom(rows: GroundingRow[], zip?: string): ReceiptPr
   for (const r of rows) {
     const name = typeof r.item_name === "string" ? r.item_name.trim() : "";
     if (!name || isJobRow(name) || !isReceiptRow(r) || NOT_MATERIAL.test(name)) continue;
+    // Old receipt rows were learned before the tool filter (2026-11-20).
+    if (classifyLine({ qty: 1, total: 1, unit_price: 1, description: name }) === "tool") continue;
     const key = name.toLowerCase().replace(/\s+/g, " ");
     let e = by.get(key);
     if (!e) { e = { name, local: [], all: [] }; by.set(key, e); order.push(key); }
@@ -351,7 +357,7 @@ export function buildGrounding(input: GroundingInput): Grounding {
   const request = input.request || "";
   const rows = input.corrections || [];
   const past = rankByRequest(pastWorkFrom(rows), (p) => p.task, request, 20);
-  const receipts = rankByRequest(receiptPricesFrom(rows, input.zip), (p) => p.name, request, 12);
+  const receipts = rankByRequest(receiptPricesFrom(rows, input.zip), (p) => p.name, request, 12, 0.7, 2);
   const kb = rankByRequest(usableKbRows(input.kb || []), kbTask, request, 25);
   const shop = shopPricesFor(request);
   // Latest store prices: product descriptions are long ("1 gal. Pure White
@@ -360,7 +366,7 @@ export function buildGrounding(input: GroundingInput): Grounding {
   // common word ("drill") never pulls a product in.
   const store = rankByRequest(
     (input.storePrices || []).filter((p) => p.unit_price > 0 && !NOT_MATERIAL.test(p.description)),
-    (p) => p.description, request, 15, 0.4,
+    (p) => p.description, request, 15, 0.4, 2,
   );
 
   const parts: string[] = [];

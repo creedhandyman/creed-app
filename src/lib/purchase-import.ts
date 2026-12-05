@@ -120,14 +120,19 @@ const FOOD_RE = /\b(powerade|gatorade|mountain\s*dew|monster|red\s*bull|coke|pep
  *  "TOOLS & ACCESSORIES" or "POWER TOOL ACCESSORIES", where HD files wire
  *  connectors and bits. */
 const TOOL_DEPT_RE = /\btools?\b(?![^/]*accessor)/i;
-const TOOL_DESC_RE = /\b(drill|driver|impact\s*driver|saw|sander|grinder|router|multi-?tool|oscillating|nail\s*gun|nailer|stapler|wrench|pliers|screwdriver|hammer|level|tape\s*measure|utility\s*knife|shop\s*vac|wet\/dry|ladder|step\s*stool|tool\s*(bag|box|belt)|charger|coverall|gloves?|safety\s*glasses|respirator|knee\s*pads?|taping\s*knife|joint\s*knife|putty\s*knife|pencils?)\b/i;
+const TOOL_DESC_RE = /\b(\d+(\.\d+)?\s*ah\b[^,]*batter(y|ies)|batter(y|ies)\s*pack|redlithium|stud\s*finder|pry\s*bar|chisels?|trowel|tester|extension\s*cord|(work|shop)\s*light|drill|driver|impact\s*driver|saw|sander|grinder|router|multi-?tool|oscillating|nail\s*gun|nailer|stapler|wrench|pliers|screwdriver|hammer|level|tape\s*measure|utility\s*knife|shop\s*vac|wet\/dry|ladder|step\s*stool|tool\s*(bag|box|belt)|charger|coverall|gloves?|safety\s*glasses|respirator|knee\s*pads?|taping\s*knife|joint\s*knife|putty\s*knife|pencils?)\b/i;
 /** Consumables that share a tool's word but ARE materials (bits, blades…). */
-const CONSUMABLE_RE = /\b(bits?|blades?|sanding\s*(discs?|sheets?|sponges?)|sandpaper|abrasive|anchors?|screws?|nails|staples|caulk)\b/i;
+const CONSUMABLE_RE = /\b(hole\s*saws?|bits?|blades?|sanding\s*(discs?|sheets?|sponges?)|sandpaper|abrasive|anchors?|screws?|nails|staples|caulk)\b/i;
+
+/** A tool even though it names a consumable ("caulk gun", "drill/driver kit
+ *  with 2 bits", "screw gun"): checked before CONSUMABLE_RE (2.0 sweep). */
+const TOOL_FIRST_RE = /\b(caulk(ing)?\s*gun|screw\s*gun|(drill|driver|impact|(?<!hole\s)saw|sander|combo)\b[^,]*\bkit)\b/i;
 
 /** Returns, fees and tools are kept out of material prices by default. */
 export function classifyLine(l: { qty: number; total: number | null; unit_price: number; description: string; department?: string | null }): LineKind {
   if (l.qty < 0 || (l.total ?? 0) < 0) return "return";
   if (!(l.unit_price > 0) || FEE_RE.test(l.description) || FOOD_RE.test(l.description)) return "fee";
+  if (TOOL_FIRST_RE.test(l.description)) return "tool";
   if (CONSUMABLE_RE.test(l.description)) return "item";
   if (l.department && TOOL_DEPT_RE.test(l.department)) return "tool";
   if (TOOL_DESC_RE.test(l.description)) return "tool";
