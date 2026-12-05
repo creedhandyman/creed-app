@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getAuthedProfile } from "@/lib/api-auth";
 import { orgTrialEnd } from "@/lib/trial";
+import { LIVE_SUB_STATUSES } from "@/lib/stripe-subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,9 @@ export async function POST(req: NextRequest) {
     if (!prof || !prof.orgId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (prof.role !== "owner" && prof.role !== "manager") {
+      return NextResponse.json({ error: "Only the owner or a manager can subscribe" }, { status: 403 });
+    }
     const orgId = prof.orgId;
 
     const { plan, returnUrl } = (await req.json()) as {
@@ -73,6 +77,21 @@ export async function POST(req: NextRequest) {
 
     if (orgErr || !org) {
       return NextResponse.json({ error: "Org not found" }, { status: 404 });
+    }
+
+    // Already subscribed (trialing with a card, active, past due): a second
+    // checkout would start a second subscription and bill twice. Manage it in
+    // the billing portal instead.
+    if (org.stripe_subscription_id) {
+      try {
+        const existing = await stripe.subscriptions.retrieve(org.stripe_subscription_id);
+        if (LIVE_SUB_STATUSES.includes(existing.status)) {
+          return NextResponse.json(
+            { error: "You already have a subscription. Manage it in Ops → Billing.", code: "already_subscribed" },
+            { status: 409 },
+          );
+        }
+      } catch { /* gone in Stripe: let them subscribe */ }
     }
 
     let customerId = org.stripe_customer_id;

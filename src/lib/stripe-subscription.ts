@@ -104,3 +104,24 @@ export async function findOrgIdForSub(
   }
   return null;
 }
+
+/**
+ * A subscription event about a subscription that is NOT the org's current one
+ * (an old sub replaced by a new checkout) must not touch the org (2.0 sweep):
+ * Stripe cancelling the old one used to set a PAYING org to "canceled".
+ * Live updates (active / trialing / past_due) of a different sub still apply:
+ * that is a new checkout taking over.
+ */
+export function ignoreSubEvent(
+  orgSubId: string | null | undefined,
+  sub: { id: string; status?: string | null },
+  kind: "updated" | "deleted",
+): boolean {
+  if (!orgSubId || orgSubId === sub.id) return false;
+  if (kind === "deleted") return true;
+  return !["active", "trialing", "past_due"].includes(String(sub.status || ""));
+}
+
+/** Org billing statuses that already have a live Stripe subscription: a new
+ *  checkout would bill twice. */
+export const LIVE_SUB_STATUSES = ["active", "trialing", "past_due", "unpaid", "incomplete"];

@@ -42,7 +42,7 @@ export default function BillingGate({ children }: { children: React.ReactNode })
       ? Math.ceil((trialEnd.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
       : TRIAL_DAYS;
     if (daysLeft > 0) {
-      return <TrialBanner daysLeft={daysLeft} org={org} user={user}>{children}</TrialBanner>;
+      return <TrialBanner daysLeft={daysLeft} org={org} user={user} subscribed>{children}</TrialBanner>;
     }
   }
 
@@ -282,9 +282,10 @@ function PaywallPromoCode({ orgId }: { orgId: string }) {
 // BillingGate so it can hold its own dismissed-state without re-rendering
 // the paywall on every state change.
 function TrialBanner({
-  daysLeft, org, user, children,
+  daysLeft, org, user, children, subscribed = false,
 }: {
   daysLeft: number;
+  subscribed?: boolean;
   org: { id: string; name: string; plan?: string };
   user: { email: string };
   children: React.ReactNode;
@@ -301,11 +302,15 @@ function TrialBanner({
         <div style={{
           position: "fixed", top: 0, left: 0, right: 0, zIndex: 1000,
           background: daysLeft <= 3 ? "#C00000" : "#D4760A",
-          color: "#fff", textAlign: "center", padding: "6px 32px 6px 12px",
+          color: "#fff", textAlign: "center", padding: "calc(6px + env(safe-area-inset-top)) 32px 6px 12px",
           fontSize: 14, fontFamily: "Source Sans 3, sans-serif",
         }}>
           ⏳ Trial ends in {daysLeft} day{daysLeft !== 1 ? "s" : ""} —{" "}
-          {isTwa() ? (
+          {subscribed ? (
+            // Already subscribed in Stripe (card on file): the plan starts by
+            // itself. A second checkout here used to bill twice.
+            <span>your plan starts then</span>
+          ) : isTwa() ? (
             // Play build: no checkout link (Play payments policy).
             <span style={{ fontWeight: 600 }}>subscribe at creedhm.com</span>
           ) : (

@@ -7,7 +7,7 @@ import { fulfillJobPayment, paymentFromCheckoutSession, recordJobRefund } from "
 import { stripeExcessRefunder } from "@/lib/stripe-refund";
 import { notifyBankPayment } from "@/lib/bank-payment-notify";
 import { saveCardFromCheckout, savedCardPaymentFromIntent } from "@/lib/payments/saved-card";
-import { findOrgIdForSub, orgUpdateFromSubscription } from "@/lib/stripe-subscription";
+import { findOrgIdForSub, ignoreSubEvent, orgUpdateFromSubscription } from "@/lib/stripe-subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,11 @@ async function syncSubscriptionToOrg(sub: Stripe.Subscription): Promise<void> {
   const orgId = await findOrgIdForSub(supabase, sub);
   if (!orgId) {
     console.warn("[stripe webhook] no org found for subscription", sub.id);
+    return;
+  }
+  const { data: cur } = await supabase.from("organizations").select("stripe_subscription_id").eq("id", orgId).maybeSingle();
+  if (ignoreSubEvent((cur as { stripe_subscription_id?: string | null } | null)?.stripe_subscription_id, sub, "updated")) {
+    console.warn("[stripe webhook] ignoring update of a replaced subscription", sub.id);
     return;
   }
   await supabase.from("organizations").update(orgUpdateFromSubscription(sub)).eq("id", orgId);
@@ -282,10 +287,13 @@ export async function POST(req: NextRequest) {
         }
         const orgId = await findOrgIdForSub(supabase, sub);
         if (orgId) {
-          await supabase
-            .from("organizations")
-            .update({ subscription_status: "canceled" })
-            .eq("id", orgId);
+          const { data: cur } = await supabase.from("organizations").select("stripe_subscription_id").eq("id", orgId).maybeSingle();
+          if (!ignoreSubEvent((cur as { stripe_subscription_id?: string | null } | null)?.stripe_subscription_id, sub, "deleted")) {
+            await supabase
+              .from("organizations")
+              .update({ subscription_status: "canceled" })
+              .eq("id", orgId);
+          }
         }
         break;
       }
