@@ -51,6 +51,17 @@ export function readMaterialTax(blob: RoomsBlob | null | undefined): { pct: numb
   return { pct, zip: typeof blob?.materialTaxZip === "string" ? blob.materialTaxZip : "" };
 }
 
+/** The materials tax a SAVED quote reopens with in the editor. A quote saved
+ *  before materialTaxPct existed was priced with none, which is what its PDF
+ *  shows (quote-pdf uses 0); the editor used today's ZIP rate instead and a
+ *  re-save raised the total (2.0 sweep). Pinned to the job's ZIP, so moving
+ *  the job to another address still looks the new rate up. */
+export function savedMaterialTax(blob: RoomsBlob | null | undefined, jobZip: string): { pct: number; zip: string } | null {
+  const saved = readMaterialTax(blob);
+  if (saved) return saved;
+  return Array.isArray(blob?.rooms) && blob!.rooms.length ? { pct: 0, zip: jobZip } : null;
+}
+
 /** Names of the upper two tiers. FIXED since three-tier quoting (2026-11-12):
  *  Complete / Premium, whatever an old quote saved (renaming is gone — one
  *  system). Kept as a reader so callers keep their shape. */

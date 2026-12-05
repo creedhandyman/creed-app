@@ -72,3 +72,16 @@ describe("saved quotes keep their trip fee, markup and tax % (2.0 sweep)", () =>
     expect([p.tripFee, p.markupPct, p.taxPct]).toEqual([75, 25, 8.5]);
   });
 });
+
+describe("savedMaterialTax (editor = PDF for quotes saved before the setting)", () => {
+  const { savedMaterialTax } = jest.requireActual("@/lib/quote-blob") as typeof import("@/lib/quote-blob");
+  it("a saved rate is kept", () => {
+    expect(savedMaterialTax({ rooms: [{}], materialTaxPct: 7.5, materialTaxZip: "67203" }, "67203")).toEqual({ pct: 7.5, zip: "67203" });
+  });
+  it("an older saved quote reopens at 0 for its own ZIP, like its PDF", () => {
+    expect(savedMaterialTax({ rooms: [{}] }, "67203")).toEqual({ pct: 0, zip: "67203" });
+  });
+  it("a quote with no lines yet uses today's rate", () => {
+    expect(savedMaterialTax({}, "67203")).toBeNull();
+  });
+});

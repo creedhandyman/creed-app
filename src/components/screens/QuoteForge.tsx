@@ -40,7 +40,7 @@ import { resolveTaxMode, type TaxMode } from "@/lib/tax";
 import { priceCascade, rateForRoom, billedMaterial, pricingInputs, parseTradeRates, type PricedRates } from "@/lib/pricing";
 import { aiClarifyQuestions } from "@/lib/quote-questions-client";
 import { applyAnswers, readAssumptions, type QuoteQuestion } from "@/lib/quote-questions";
-import { readQuoteSettings, readEstDays, readSentTier, readPricedRates, readTierRooms, readFlatPricing } from "@/lib/quote-blob";
+import { readQuoteSettings, readEstDays, readSentTier, readPricedRates, readTierRooms, readFlatPricing, savedMaterialTax } from "@/lib/quote-blob";
 import { customerRateFromHistory, normClient } from "@/lib/customer-rate";
 import { buildQuoteSave, dominantTrade } from "@/lib/quote-save";
 import { materialTaxFor, zipTaxMap } from "@/lib/material-tax";
@@ -940,7 +940,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       }));
       setMinLaborHours(q.minLaborHours);
       setTaxMode(q.taxMode);
-      setQuoteMatTax(q.materialTax);
+      setQuoteMatTax(savedMaterialTax(data, extractZip(job.property || "")));
       // A lead's server AI draft was tagged by the same parser: tiers come on
       // the same way as a fresh Quick Quote until the first save.
       setTieredQuote(q.tieredQuote || (!!leadDraftRooms && shouldOfferTiers(leadDraftRooms, tierDefault)));
