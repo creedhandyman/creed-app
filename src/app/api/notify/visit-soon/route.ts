@@ -82,9 +82,11 @@ async function handle(req: NextRequest) {
         .eq("org_id", orgId).eq("type", "visit_reminder").gte("created_at", new Date(now - 3 * 3_600_000).toISOString()).limit(5000);
       const told = new Set(((old || []) as { user_id: string; title: string; body: string }[]).map((n) => reminderKey(n.user_id, n)));
 
-      // Already there: an open shift on that job.
+      // Already there: an open shift on that job. time_entries.start_time is
+      // TEXT ("09:15 AM"), so comparing it to an ISO timestamp matched nothing
+      // and clocked-in crew were still pinged (2.0 sweep). Open = no end_time.
       const { data: open } = await sb.from("time_entries").select("user_id, job_id, end_time")
-        .eq("org_id", orgId).gte("start_time", new Date(now - 24 * 3_600_000).toISOString()).limit(5000);
+        .eq("org_id", orgId).or("end_time.is.null,end_time.eq.").limit(5000);
       const onJob = new Set(((open || []) as { user_id?: string | null; job_id?: string | null; end_time?: string | null }[])
         .filter((e) => !e.end_time && e.user_id && e.job_id).map((e) => `${e.user_id}|${e.job_id}`));
 
