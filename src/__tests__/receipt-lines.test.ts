@@ -140,3 +140,15 @@ describe("storedItems (the item list kept on the receipt row)", () => {
     expect(storedItems({ a: 1 })).toEqual([]);
   });
 });
+
+describe("learnableItems only learns from supply stores (2.0 sweep)", () => {
+  const items: ScannedItem[] = [{ name: "UNLEADED", price: 41.2, qty: 1 }, { name: "BAG ICE 10LB", price: 2.99, qty: 1 }];
+  it("a gas station receipt teaches nothing", () => {
+    expect(learnableItems({ vendor: "QuikTrip #412", items })).toEqual([]);
+  });
+  it("a supply store still learns; an unread store name still learns", () => {
+    const wood: ScannedItem[] = [{ name: "2X4X8 SPF #2", price: 3.98, qty: 1 }];
+    expect(learnableItems({ vendor: "The Home Depot", items: wood })).toHaveLength(1);
+    expect(learnableItems({ vendor: "", items: wood })).toHaveLength(1);
+  });
+});

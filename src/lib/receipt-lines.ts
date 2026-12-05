@@ -116,6 +116,10 @@ export function receiptPurchaseLines(
 /** Per-unit price a quote may learn from: materials only (no tools, fees,
  *  snacks, returns or discount lines). */
 export function learnableItems(scan: { vendor?: string | null; items?: ScannedItem[] | null }): PurchaseLine[] {
+  // A QuikTrip / lunch receipt taught "Unleaded" and "Ice" as material prices
+  // (2.0 sweep). A named store that isn't a supply store teaches nothing; an
+  // unreadable store name still learns (the item filters apply).
+  if (String(scan.vendor ?? "").trim() && !isSupplyStore(scan.vendor)) return [];
   return receiptPurchaseLines(scan).filter((l) => l.kind === "item");
 }
 
