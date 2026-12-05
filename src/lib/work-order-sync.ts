@@ -23,15 +23,19 @@
  */
 import { makeGuide, priFromCondition, type GuideStep, type GuideStepSrc } from "./parser";
 import type { Room } from "./types";
+import { itemInTier, type TierKey } from "./tiers";
 
 const FIELDS = ["room", "detail", "action", "pri", "hrs"] as const;
 
 const norm = (s?: string) => (s || "").toLowerCase().trim();
 
-/** Every line id in the quote — seed for `known` when a work order is loaded. */
-export function quoteItemIds(rooms: Room[]): Set<string> {
+/** Every line id in the quote — seed for `known` when a work order is loaded.
+ *  With `tier` (the option the customer accepted) only that option's lines:
+ *  approval removed the other options' tasks, so those lines were never
+ *  "removed on purpose" and may get a task once moved into the option. */
+export function quoteItemIds(rooms: Room[], tier?: TierKey | null): Set<string> {
   const ids = new Set<string>();
-  for (const r of rooms) for (const it of r.items) if (it.id) ids.add(it.id);
+  for (const r of rooms) for (const it of r.items) if (it.id && (!tier || itemInTier(it, tier))) ids.add(it.id);
   return ids;
 }
 
@@ -39,12 +43,17 @@ export function quoteItemIds(rooms: Room[]): Set<string> {
  * Returns the synced work order, or null when nothing changed (so a React
  * functional update can return the same array and skip a re-render).
  */
-export function syncWorkOrder(steps: GuideStep[], rooms: Room[], known: Set<string>): GuideStep[] | null {
+export function syncWorkOrder(steps: GuideStep[], rooms: Room[], known: Set<string>, opts: { tier?: TierKey | null } = {}): GuideStep[] | null {
   const items = new Map<string, GuideStepSrc>();
   const order: { id: string; room: string; detail: string }[] = [];
+  // An accepted quote (opts.tier): the crew works that option only, so only
+  // its lines are synced into tasks. A line moved INTO the option gets one;
+  // its task used to never appear (2.0 sweep).
+  const inOption = (it: Room["items"][number]) => !opts.tier || itemInTier(it, opts.tier);
   for (const r of rooms) {
     for (const it of r.items) {
       if (!it.id) continue;
+      if (!inOption(it) && !steps.some((s) => s.itemId === it.id)) continue;
       items.set(it.id, {
         room: r.name,
         detail: it.detail,
@@ -130,7 +139,7 @@ export function syncWorkOrder(steps: GuideStep[], rooms: Room[], known: Set<stri
   // trade-workflow order makeGuide uses.
   if (order.some((o) => !linked.has(o.id) && !known.has(o.id))) {
     for (const g of makeGuide(rooms).steps) {
-      if (!g.itemId || linked.has(g.itemId) || known.has(g.itemId)) continue;
+      if (!g.itemId || !items.has(g.itemId) || linked.has(g.itemId) || known.has(g.itemId)) continue;
       out.push({ ...g, src: items.get(g.itemId) });
       linked.add(g.itemId);
       changed = true;

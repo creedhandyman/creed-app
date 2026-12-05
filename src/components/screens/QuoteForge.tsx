@@ -471,6 +471,9 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   // the quote when the work order was loaded, plus tasks removed in the Guide
   // tab. A line NOT in here and with no task is new → syncWorkOrder adds one.
   const woKnownIdsRef = useRef<Set<string>>(new Set());
+  // The option the customer accepted, when the loaded quote has one: the
+  // work order follows that option's lines only (lib/work-order-sync).
+  const woTierRef = useRef<TierKey | null>(null);
   // Per-quote discount. Lives on the rooms JSON blob (no schema change).
   // null = no discount; on save, persisted as `data.discount` so reloads
   // round-trip.
@@ -660,6 +663,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       setContactSource(typeof d.contactSource === "string" ? d.contactSource : ""); setResidentPatch(d.residentPatch ?? null);
       setRooms(d.rooms || []); setWorkers(d.workers || []); setJobPhotos(d.jobPhotos || []);
       woKnownIdsRef.current = quoteItemIds(d.rooms || []);
+      woTierRef.current = null;
       setCustomWorkOrder(d.customWorkOrder ?? null);
       setDiscount(d.discount ?? null); setLaborRate(d.laborRate ?? null);
       setMinLaborHours(d.minLaborHours ?? null); setTaxMode(d.taxMode ?? null);
@@ -724,6 +728,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         setResidentPatch(d.residentPatch ?? null);
         setRooms(d.rooms || []); setWorkers(d.workers || []); setJobPhotos(d.jobPhotos || []);
         woKnownIdsRef.current = quoteItemIds(d.rooms || []);
+        woTierRef.current = null;
         setCustomWorkOrder(d.customWorkOrder ?? null);
         setDiscount(d.discount ?? null); setLaborRate(d.laborRate ?? null);
         setMinLaborHours(d.minLaborHours ?? null); setTaxMode(d.taxMode ?? null);
@@ -905,7 +910,9 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         // Keep the quote-line link (itemId) so later quote edits follow the
         // task; every line already in the quote counts as accounted for, so a
         // task removed on purpose isn't re-added (see work-order-sync).
-        woKnownIdsRef.current = quoteItemIds(loadedRooms);
+        const at = data?.acceptedTier;
+        woTierRef.current = data?.tieredQuote === true && (at === "base" || at === "better" || at === "best") ? at : null;
+        woKnownIdsRef.current = quoteItemIds(loadedRooms, woTierRef.current);
         setCustomWorkOrder(data.workOrder.map((s: GuideStep) => ({
           room: s.room, detail: s.detail, action: s.action, pri: s.pri, hrs: s.hrs,
           ...(s.itemId ? { itemId: s.itemId } : {}),
@@ -918,6 +925,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
         // lines as "removed on purpose" — that's what left a job with lines
         // but an empty work order forever.
         woKnownIdsRef.current = new Set();
+        woTierRef.current = null;
         setCustomWorkOrder(null);
       }
       // Guide-tab persistent state — same keys WorkVision uses, so
@@ -1726,7 +1734,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   useEffect(() => {
     setCustomWorkOrder((curr) => {
       if (curr === null) return null;
-      return syncWorkOrder(curr, rooms, woKnownIdsRef.current) ?? curr;
+      return syncWorkOrder(curr, rooms, woKnownIdsRef.current, { tier: woTierRef.current }) ?? curr;
     });
   }, [rooms, customWorkOrder]);
 
@@ -2096,7 +2104,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     // effect) so a save fired in the same tick as a line edit can't write a work
     // order that's one edit behind.
     const syncedSteps = customWorkOrder
-      ? (syncWorkOrder(customWorkOrder, rooms, woKnownIdsRef.current) ?? customWorkOrder)
+      ? (syncWorkOrder(customWorkOrder, rooms, woKnownIdsRef.current, { tier: woTierRef.current }) ?? customWorkOrder)
       : guide.steps;
     const { row: jobData, droppedDone } = buildQuoteSave({
       rooms,
@@ -2391,6 +2399,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
     setRooms([]);
     setCustomWorkOrder(null);
     woKnownIdsRef.current = new Set();
+    woTierRef.current = null;
     setJobPhotos([]);
     setInspectionData(null);
     setEditingId(null);

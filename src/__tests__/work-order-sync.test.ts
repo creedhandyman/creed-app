@@ -133,3 +133,38 @@ describe("syncWorkOrder", () => {
     expect(settle(wo, rooms, quoteItemIds(rooms))).toHaveLength(2);
   });
 });
+
+describe("accepted option (2.0 sweep)", () => {
+  // Accepted "better": approval kept only Better's tasks.
+  const rooms = (): Room[] => [{ name: "Plumbing", items: [
+    item("b1", "Bath — Replace faucet", { tiers: ["base", "better", "best"] }),
+    item("x1", "Bath — Replace valve", { tiers: ["best"] }),
+  ] }];
+  const run = (steps: GuideStep[], r: Room[], known: Set<string>) => {
+    let cur = steps;
+    for (let i = 0; i < 5; i++) {
+      const next = syncWorkOrder(cur, r, known, { tier: "better" });
+      if (!next) return cur;
+      cur = next;
+    }
+    throw new Error("sync did not settle");
+  };
+  const loaded = () => {
+    const r = rooms();
+    const steps = makeGuide(r).steps.filter((s) => s.itemId === "b1");
+    return { r, steps, known: quoteItemIds(r, "better") };
+  };
+
+  test("other options' lines get no task", () => {
+    const { r, steps, known } = loaded();
+    expect(known.has("x1")).toBe(false);
+    expect(run(steps, r, known).map((s) => s.itemId)).toEqual(["b1"]);
+  });
+
+  test("a line moved into the accepted option gets a task", () => {
+    const { r, steps, known } = loaded();
+    const settled = run(steps, r, known);
+    const moved = editLine(r, "x1", { tiers: ["better", "best"] });
+    expect(run(settled, moved, known).map((s) => s.itemId).sort()).toEqual(["b1", "x1"]);
+  });
+});
