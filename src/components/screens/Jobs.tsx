@@ -3084,7 +3084,7 @@ ${invoicePhotosHtml}
             aria-label={t("common.close")}
             style={{
               position: "fixed",
-              top: 12,
+              top: "calc(12px + env(safe-area-inset-top, 0px))",
               right: 12,
               width: 40,
               height: 40,
@@ -3109,7 +3109,7 @@ ${invoicePhotosHtml}
             onClick={(e) => e.stopPropagation()}
             style={{
               position: "fixed",
-              top: 16,
+              top: "calc(16px + env(safe-area-inset-top, 0px))",
               left: 16,
               fontSize: 14,
               color: "rgba(255,255,255,0.7)",

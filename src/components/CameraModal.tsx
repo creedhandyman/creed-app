@@ -298,7 +298,8 @@ export function CameraModal({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "14px 16px",
+          // Below the notch / Dynamic Island in the installed app.
+          padding: "calc(14px + env(safe-area-inset-top, 0px)) 16px 14px",
           color: "#fff",
           flexShrink: 0,
         }}
