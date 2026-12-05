@@ -395,3 +395,17 @@ test("the hourly limit counts real calls only, not its own 429 refusals", async 
   await run({ supabase: { from } as never, orgId: "org1", keyId: "key-rl", scopes: ["customers:read"] }, "find_customer", { phone: "3165550101" }, "rest");
   expect(seen).toContainEqual(["status", 429]);
 });
+
+describe("a key dies with its creator's access (2.0 sweep)", () => {
+  const { keyCreatorAllowed } = jest.requireActual("@/lib/agent/server") as typeof import("@/lib/agent/server");
+  it("active owner / manager of the same business → works", () => {
+    expect(keyCreatorAllowed({ org_id: "o1", role: "owner", status: "active" }, "o1")).toBe(true);
+    expect(keyCreatorAllowed({ org_id: "o1", role: "manager", status: null }, "o1")).toBe(true);
+  });
+  it("removed, demoted, moved to another business, or pending → refused", () => {
+    expect(keyCreatorAllowed(null, "o1")).toBe(false);
+    expect(keyCreatorAllowed({ org_id: "o1", role: "tech", status: "active" }, "o1")).toBe(false);
+    expect(keyCreatorAllowed({ org_id: "o2", role: "owner", status: "active" }, "o1")).toBe(false);
+    expect(keyCreatorAllowed({ org_id: "o1", role: "manager", status: "pending" }, "o1")).toBe(false);
+  });
+});

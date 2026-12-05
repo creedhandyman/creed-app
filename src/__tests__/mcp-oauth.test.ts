@@ -62,7 +62,12 @@ const VERIFIER = "dBjftJeZ4CVP-mJ92K9mCDsF5I8bc4m3BSCjF3T6ntE";
 const ORG = "0rg00000-0000-4000-8000-000000000001";
 const form = (o: Record<string, string>) => new URLSearchParams(o);
 
-beforeEach(() => { for (const k of Object.keys(T)) delete T[k]; profile = null; });
+beforeEach(() => {
+  for (const k of Object.keys(T)) delete T[k];
+  profile = null;
+  // The user who approves connections stays an active owner (authenticateKey checks).
+  T.profiles = [{ id: "u1", org_id: ORG, role: "owner", status: "active" }];
+});
 
 describe("metadata", () => {
   it("protected resource + authorization server documents point at each other", () => {
@@ -290,4 +295,11 @@ describe("MCP endpoint without credentials", () => {
     const bad = await mcpPOST({ headers: new Headers({ host: "www.creedhm.com", authorization: "Bearer creed_at_nope" }), json: async () => ({}) } as unknown as NextRequest);
     expect(bad.headers.get("www-authenticate")).toContain('error="invalid_token"');
   });
+});
+
+test("a connection stops working once its creator is no longer an owner/manager (2.0 sweep)", async () => {
+  T.api_keys = [{ id: "k9", org_id: ORG, scopes: ["schedule:read"], revoked_at: null, created_by: "u1", key_hash: "h" }];
+  T.profiles = [{ id: "u1", org_id: ORG, role: "tech", status: "active" }];
+  const { keyCreatorAllowed } = jest.requireActual("@/lib/agent/server") as typeof import("@/lib/agent/server");
+  expect(keyCreatorAllowed(T.profiles[0] as never, ORG)).toBe(false);
 });

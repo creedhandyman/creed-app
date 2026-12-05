@@ -261,6 +261,12 @@ export function bearerKey(h: { get(n: string): string | null }): string {
   return m ? m[1] : (h.get("x-api-key") || "").trim();
 }
 
+/** A key works only while its creator is an active owner / manager of the
+ *  key's business. */
+export function keyCreatorAllowed(p: { org_id?: string | null; role?: string | null; status?: string | null } | null | undefined, orgId: string): boolean {
+  return !!p && p.org_id === orgId && (p.role === "owner" || p.role === "manager") && p.status !== "pending" && p.status !== "disabled" && p.status !== "removed";
+}
+
 /** The business + scopes behind a pasted key (creed_sk_…) or a "Sign in
  *  with Creed" access token (creed_at_…), or null (unknown, revoked, expired,
  *  malformed). Both end at an api_keys row: its org and scopes rule. */
@@ -268,7 +274,7 @@ export async function authenticateKey(key: string): Promise<AgentCtx | null> {
   const oauth = isAccessToken(key);
   if (!oauth && !looksLikeKey(key)) return null;
   const supabase = serviceClient();
-  let q = supabase.from("api_keys").select("id, org_id, scopes, revoked_at");
+  let q = supabase.from("api_keys").select("id, org_id, scopes, revoked_at, created_by");
   if (oauth) {
     const grantId = await accessTokenGrant(supabase, key);
     if (!grantId) return null;
@@ -278,6 +284,13 @@ export async function authenticateKey(key: string): Promise<AgentCtx | null> {
   }
   const { data, error } = await q.maybeSingle();
   if (error || !data || data.revoked_at) return null;
+  // The person who made the key must still run this business (2.0 sweep: a
+  // removed or demoted manager's Claude connection kept working, refresh
+  // tokens renewing it forever).
+  if (data.created_by) {
+    const { data: who, error: whoErr } = await supabase.from("profiles").select("org_id, role, status").eq("id", data.created_by).maybeSingle();
+    if (whoErr || !keyCreatorAllowed(who, String(data.org_id))) return null;
+  }
   // Best-effort: "last used" on the settings page.
   await supabase.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
   return { supabase, orgId: String(data.org_id), keyId: String(data.id), scopes: (data.scopes || []) as AgentScope[] };
