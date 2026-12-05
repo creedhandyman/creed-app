@@ -594,7 +594,11 @@ export async function recordJobRefund(
       const patch: Record<string, unknown> = { amount_paid: amountPaid };
       // Job fee = sum of its charges' (post-refund) fees.
       if (chargeRow) patch.platform_fee_cents = sums.feeCents;
-      if (j2?.status === "paid" && !coversTotal(amountPaid, total)) {
+      // Only a charge refunded IN FULL (or nothing left paid) reopens the
+      // job. A partial refund of a charge is almost always a goodwill
+      // discount: flipping to "invoiced" restarted the automatic "you owe $20"
+      // reminder texts (the DB trigger re-stamps invoice_sent_at) (2.0 sweep).
+      if (j2?.status === "paid" && !coversTotal(amountPaid, total) && (r.fullyRefunded || amountPaid <= 0.005)) {
         patch.status = "invoiced";
         patch.paid_at = null;
         reverted = true;

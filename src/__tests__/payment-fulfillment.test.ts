@@ -279,12 +279,12 @@ function paidJobDb(opts?: FakeOpts) {
   }, opts);
 }
 
-test("partial refund of the deposit: fee prorated, job back to invoiced, org-scoped, idempotent", async () => {
+test("partial refund of the deposit: fee prorated, job STAYS paid (goodwill, no reminders), org-scoped, idempotent", async () => {
   const { db, tables, calls } = paidJobDb();
   const r = await recordJobRefund(db, { paymentIntentId: "pi_a", chargeCents: 40000, refundedCents: 10000, fullyRefunded: false });
-  expect(r).toEqual({ ok: true, jobId: JOB, orgId: ORG, amountPaid: 900, reverted: true });
+  expect(r).toEqual({ ok: true, jobId: JOB, orgId: ORG, amountPaid: 900, reverted: false });
   expect(tables.payments.find((p) => p.id === "p1")!.platform_fee_cents).toBe(30);
-  expect(tables.jobs[0]).toMatchObject({ amount_paid: 900, status: "invoiced", paid_at: null, platform_fee_cents: 90 });
+  expect(tables.jobs[0]).toMatchObject({ amount_paid: 900, status: "paid", platform_fee_cents: 90 });
   // Every jobs read/write carries the org filter.
   for (const c of calls.filter((c) => c.table === "jobs")) {
     expect(c.filters).toContainEqual(["eq", "org_id", ORG]);
@@ -300,7 +300,8 @@ test("partial refund of the deposit: fee prorated, job back to invoiced, org-sco
   const refunds = tables.payments.filter((p) => p.kind === "refund");
   expect(refunds).toHaveLength(1);
   expect(refunds[0].amount).toBe(-400);
-  expect(tables.jobs[0]).toMatchObject({ amount_paid: 600, platform_fee_cents: 60 });
+  // The deposit charge refunded in full: now the job reopens.
+  expect(tables.jobs[0]).toMatchObject({ amount_paid: 600, platform_fee_cents: 60, status: "invoiced", paid_at: null });
 });
 
 test("refund leaves a still-covered job paid; pre-migration column still flips status", async () => {
@@ -396,7 +397,7 @@ test("refunding only the tip leaves a paid job paid", async () => {
   const never = jest.fn(async () => 0);
   await recordJobRefund(plain.db, { paymentIntentId: "pi_a", chargeCents: 100000, refundedCents: 20000, fullyRefunded: false, overpaymentRefundedCents: never });
   expect(never).not.toHaveBeenCalled();
-  expect(plain.tables.jobs[0]).toMatchObject({ status: "invoiced", amount_paid: 800 });
+  expect(plain.tables.jobs[0]).toMatchObject({ status: "paid", amount_paid: 800 }); // partial = goodwill
 });
 
 // ── Two charges landing together ────────────────────────────────────────────
