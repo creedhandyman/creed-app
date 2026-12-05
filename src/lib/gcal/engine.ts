@@ -113,6 +113,10 @@ export async function syncOrg(o: {
   const pullRows = new Map((await store.rowsByIds([...linkedIds])).map((r) => [String(r.id), r]));
   await loadJobs([...pullRows.values()]);
 
+  // A Google change Creed couldn't save: the sync token must not move past
+  // it, or Google never sends it again and the two stay different for good
+  // (2.0 sweep). The next run fetches it again.
+  let unhandled = false;
   for (const ev of events) {
     let m = byEvent.get(ev.id);
     if (!m) {
@@ -152,7 +156,7 @@ export async function syncOrg(o: {
         await dropMap(m.schedule_id);
         pullRows.delete(m.schedule_id);
         res.removedInCreed++;
-      }
+      } else unhandled = true;
       continue;
     }
     const visit = eventToVisit(ev, tz);
@@ -160,7 +164,7 @@ export async function syncOrg(o: {
     const patch = applyVisit(row, visit);
     let now = row;
     if (patch) {
-      if (!(await store.patchRow(String(row.id), patch))) continue;
+      if (!(await store.patchRow(String(row.id), patch))) { unhandled = true; continue; }
       now = { ...row, ...patch };
       pullRows.set(m.schedule_id, now);
       res.pulled++;
@@ -170,7 +174,7 @@ export async function syncOrg(o: {
     await setMap({ ...m, etag: ev.etag || null, creed_hash: creedChanged ? m.creed_hash : hashOf(now) });
   }
   // The token is saved only after every change it covers has been handled.
-  if (listing.nextSyncToken) await store.saveLink({ sync_token: listing.nextSyncToken });
+  if (listing.nextSyncToken && !unhandled) await store.saveLink({ sync_token: listing.nextSyncToken });
 
   // ── PUSH ──
   const rows = await store.rowsInWindow(addDaysYmd(o.today, -30), addDaysYmd(o.today, 183));

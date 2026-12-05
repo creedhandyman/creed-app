@@ -12,7 +12,7 @@ const URL0 = "https://app.test";
 class FakeGoogle implements Api {
   cals = new Set<string>();
   events = new Map<string, GEvent>(); // id → event (cancelled ones kept, like Google)
-  changed: string[] = [];             // event ids changed since the last token
+  changed: string[] = [];             // every event id change, in order; a token is a position in it
   n = 0;
   clock = Date.parse("2026-11-20T12:00:00Z");
   writes = 0;
@@ -25,10 +25,11 @@ class FakeGoogle implements Api {
   async calendarExists(id: string) { return this.cals.has(id); }
   async createCalendar() { this.cals.add("cal1"); return "cal1"; }
   async listEvents(_c: string, token: string | null) {
-    const ids = token ? [...new Set(this.changed)] : [...this.events.keys()];
-    const items = ids.map((id) => this.events.get(id)!).filter((e) => token || e.status !== "cancelled");
-    this.changed = [];
-    return { items: items.map((e) => ({ ...e })), nextSyncToken: `t${this.n}` };
+    // Like Google: an old token gets every change since it again.
+    const from = token ? Number(token.slice(1)) || 0 : 0;
+    const ids = token ? [...new Set(this.changed.slice(from))] : [...this.events.keys()];
+    const items = ids.map((id) => this.events.get(id)).filter((e): e is GEvent => !!e).filter((e) => token || e.status !== "cancelled");
+    return { items: items.map((e) => ({ ...e })), nextSyncToken: `t${this.changed.length}` };
   }
   async insertEvent(_c: string, body: GEvent) {
     this.writes++;
@@ -223,6 +224,20 @@ describe("gcal sync pass", () => {
     const w = g.writes;
     await run();
     expect(g.writes).toBe(w);
+  });
+
+  test("a Google move Creed couldn't save is fetched again next run (2.0 sweep)", async () => {
+    const { g, s, run } = setup();
+    await run();
+    g.userMove(evId("1"), "2026-11-25", "13:00", 180);
+    const realPatch = s.patchRow.bind(s);
+    s.patchRow = async () => false; // a database blip
+    const tokenBefore = s.link0.sync_token;
+    expect((await run()).pulled).toBe(0);
+    expect(s.link0.sync_token).toBe(tokenBefore);
+    s.patchRow = realPatch;
+    expect((await run()).pulled).toBe(1);
+    expect(s.rows.get("1")).toMatchObject({ sched_date: "2026-11-25" });
   });
 
   test("deleting the event in Google removes the visit and puts the job back to approved", async () => {
