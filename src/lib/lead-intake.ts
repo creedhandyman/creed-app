@@ -6,6 +6,7 @@
  * consent and referral, and optionally alerts the team and starts the AI
  * draft quote. Service-role client; org always resolved by the caller.
  */
+import { sameCustomer, type CustomerLike } from "./agent/customer-match";
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dispatchNotifications, resolveRecipients } from "./notify-server";
@@ -37,6 +38,33 @@ export interface LeadInput {
   mailTag: string;
 }
 
+/**
+ * The existing customer a lead belongs to, or null. Exact phone, then email
+ * (any case), then the same number typed another way: "(316) 555-0101" on
+ * the form vs "+13165550101" saved by Twilio used to make a duplicate
+ * customer for every repeat website lead (2.0 sweep). The fallback reuses
+ * the agent's matcher, so a phone or email match counts, a name never does.
+ */
+export async function findLeadCustomer(
+  supabase: SupabaseClient, orgId: string, phone?: string | null, email?: string | null,
+): Promise<string | null> {
+  if (phone) {
+    const { data } = await supabase.from("customers").select("id").eq("org_id", orgId).eq("phone", phone).limit(1);
+    if (data?.length) return data[0].id as string;
+  }
+  if (email) {
+    const { data } = await supabase.from("customers").select("id").eq("org_id", orgId).ilike("email", escapeLike(email)).limit(1);
+    if (data?.length) return data[0].id as string;
+  }
+  if (phone && phone.replace(/\D/g, "").length >= 10) {
+    const { data } = await supabase.from("customers").select("id, name, phone, email").eq("org_id", orgId)
+      .not("phone", "is", null).limit(10000);
+    const hit = sameCustomer((data || []) as CustomerLike[], { phone });
+    if (hit) return hit.id;
+  }
+  return null;
+}
+
 export type LeadResult = { ok: true; jobId: string } | { ok: false; error: string };
 
 export async function createLead(
@@ -45,15 +73,7 @@ export async function createLead(
   l: LeadInput,
   opts: { notify: boolean; draft: boolean; extraBlob?: Record<string, unknown> },
 ): Promise<LeadResult> {
-  let customerId: string | null = null;
-  if (l.phone) {
-    const { data } = await supabase.from("customers").select("id").eq("org_id", orgId).eq("phone", l.phone).limit(1);
-    if (data?.length) customerId = data[0].id;
-  }
-  if (!customerId && l.email) {
-    const { data } = await supabase.from("customers").select("id").eq("org_id", orgId).ilike("email", escapeLike(l.email)).limit(1);
-    if (data?.length) customerId = data[0].id;
-  }
+  let customerId = await findLeadCustomer(supabase, orgId, l.phone, l.email);
   const createdNewCustomer = !customerId;
   if (!customerId) {
     const { data, error } = await supabase.from("customers")
