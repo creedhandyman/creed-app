@@ -326,7 +326,11 @@ export async function fulfillJobPayment(
     .select("id, org_id, customer_id, total, platform_fee_cents, paid_at, status")
     .eq("id", p.jobId)
     .maybeSingle();
-  if (jobErr || !job) return { ok: false, reason: "job_not_found" };
+  // A failed READ is not "no such job": throw so the webhook answers 5xx and
+  // Stripe retries (2.0 sweep: a blip here acked the event and the payment
+  // was never recorded). Only a successful read that finds nothing is final.
+  if (jobErr) throw new Error(`job read failed: ${jobErr.message}`);
+  if (!job) return { ok: false, reason: "job_not_found" };
   if (p.expectOrgId && p.expectOrgId !== job.org_id) return { ok: false, reason: "org_mismatch" };
 
   const result = await recordJobPayment(supabase, {
@@ -497,13 +501,16 @@ export async function recordJobRefund(
   let orgId: string | null = null;
   let chargeRow: { id: string; platform_fee_cents: number } | null = null;
   {
-    const { data: pay } = await supabase
+    const { data: pay, error: payErr } = await supabase
       .from("payments")
       .select("id, job_id, org_id, platform_fee_cents")
       .eq(r.chargeSessionId ? "stripe_session_id" : "stripe_payment_intent_id", chargeKey)
       .neq("kind", "refund")
       .limit(1)
       .maybeSingle();
+    // Same rule: a failed lookup throws (webhook → non-2xx → Stripe retries)
+    // instead of falling through to "no_job" and dropping the refund.
+    if (payErr) throw new Error(`refund lookup failed: ${payErr.message}`);
     if (pay) {
       jobId = pay.job_id;
       orgId = pay.org_id;
@@ -513,11 +520,12 @@ export async function recordJobRefund(
   // Legacy fallback: job paid before the ledger existed.
   let legacyFee: number | null = null;
   if (!jobId && !r.chargeSessionId) {
-    const { data: j } = await supabase
+    const { data: j, error: jErr } = await supabase
       .from("jobs")
       .select("id, org_id, platform_fee_cents")
       .eq("stripe_payment_intent_id", piId)
       .maybeSingle();
+    if (jErr) throw new Error(`refund job lookup failed: ${jErr.message}`);
     if (j) {
       jobId = j.id;
       orgId = j.org_id;

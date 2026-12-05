@@ -20,6 +20,7 @@ interface FakeOpts {
   missingColumns?: string[];     // jobs column does not exist (select/update)
   throwOn?: string[];            // any query on this table rejects
   failInsert?: string[];         // inserts into this table return a (non-duplicate) error
+  failSelect?: string[];         // selects on this table return a transient error
 }
 interface Call { table: string; op: string; payload?: unknown; filters: [string, string, unknown][] }
 
@@ -44,6 +45,9 @@ function fakeDb(seed: Record<string, Row[]>, opts: FakeOpts = {}) {
     function run(): { data: unknown; error: { code?: string; message: string } | null } {
       calls.push({ table, op, payload, filters: [...filters] });
       if (opts.throwOn?.includes(table)) throw new Error(`boom on ${table}`);
+      if (op === "select" && opts.failSelect?.includes(table)) {
+        return { data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } };
+      }
       if (opts.missingTables?.includes(table)) {
         return { data: null, error: { code: "42P01", message: `relation "${table}" does not exist` } };
       }
@@ -489,4 +493,17 @@ test("the owner choosing Paid by hand settles a job that was never marked comple
   expect(r.ok && r.result).toMatchObject({ fullyPaid: true, settled: true });
   expect(tables.jobs[0].status).toBe("paid");
   expect(tables.jobs[0].paid_at).toBeTruthy();
+});
+
+// ── 2.0 sweep: a failed READ must make Stripe retry, never drop the event ────
+test("a transient job read error throws (webhook 5xx → Stripe retries), not job_not_found", async () => {
+  const { db, tables } = fakeDb({ jobs: [job()] }, { failSelect: ["jobs"] });
+  await expect(fulfillJobPayment(db, charge("cs_blip", 100))).rejects.toThrow(/job read failed/);
+  expect(tables.payments ?? []).toHaveLength(0);
+});
+
+test("a transient ledger lookup error on a refund throws instead of 'no_job'", async () => {
+  const { db } = fakeDb({ jobs: [job({ status: "paid" })], payments: [] }, { failSelect: ["payments"] });
+  await expect(recordJobRefund(db, { paymentIntentId: "pi_x", chargeCents: 100, refundedCents: 100, fullyRefunded: true }))
+    .rejects.toThrow(/refund lookup failed/);
 });
