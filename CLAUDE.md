@@ -538,8 +538,9 @@ When you ship a feature or add a migration, add the entry THERE, not here.
   phase 2; Tap to Pay not now. Details, deviations from the plan, open
   questions: `docs/claude/dejavoo-payments.md`.
 
-- **BUG (logged 2026-11-16, not started): material price lookup matches on
-  one shared word.** A quote's material "Hole saw / drill bit" pulled $113.48
+- **DONE 2026-12-05 (commit 3b1c449): material price lookup matches on
+  one shared word.** Receipt / store prices now need 2 shared words, tool
+  rows are skipped, tool detection widened. Original note: A quote's material "Hole saw / drill bit" pulled $113.48
   from a price_corrections row "Lowe's: Drill" (a June receipt — a TOOL
   purchase). The bad row is already deleted in Supabase; the fix is the logic.
   Likely spot: `lib/quote-grounding.ts rankByRequest` (via `receiptPricesFrom`)
