@@ -509,8 +509,9 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
     // Materials only, per-unit (lib/receipt-scan.ts), then every line item
     // to the material log with the price paid + the store's item number.
     const job = jobs.find((j) => j.id === jobId);
-    const learned = await learnFromReceipt({ vendor, items }, { property: job?.property, trade: job?.trade });
-    await logReceiptItems({ vendor, items, date: typeof data.date === "string" ? data.date : "" }, jobId);
+    const total = typeof data.total === "number" ? data.total : null;
+    const learned = await learnFromReceipt({ vendor, items, total }, { property: job?.property, trade: job?.trade });
+    await logReceiptItems({ vendor, items, date: typeof data.date === "string" ? data.date : "", total }, jobId);
     await loadAll();
     useStore.getState().showToast(
       `Scanned: ${learned} item${learned !== 1 ? "s" : ""} logged for AI learning`,

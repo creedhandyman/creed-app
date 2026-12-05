@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthedProfile, serviceClient } from "@/lib/api-auth";
-import { isSupplyStore, receiptLog, receiptPurchaseLines, type ScannedItem } from "@/lib/receipt-lines";
+import { isReturnReceipt, isSupplyStore, receiptLog, receiptPurchaseLines, type ScannedItem } from "@/lib/receipt-lines";
 import type { StoredPrice } from "@/lib/purchase-import";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
   if (!prof.orgId) return NextResponse.json({ error: "No organization on profile" }, { status: 403 });
   const orgId = prof.orgId;
 
-  let body: { vendor?: unknown; date?: unknown; items?: unknown; jobId?: unknown };
+  let body: { vendor?: unknown; date?: unknown; items?: unknown; jobId?: unknown; total?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Bad request" }, { status: 400 }); }
 
   const vendor = typeof body.vendor === "string" ? body.vendor.slice(0, 80) : "";
@@ -38,6 +38,10 @@ export async function POST(req: NextRequest) {
   if (!items.length) return NextResponse.json({ ok: true, saved: 0, prices: 0 });
   // A gas or lunch receipt is an expense on the job, not a material price.
   if (!isSupplyStore(vendor)) return NextResponse.json({ ok: true, saved: 0, prices: 0, skipped: "store" });
+  // A return / refund receipt is not a purchase.
+  if (isReturnReceipt({ total: typeof body.total === "number" ? body.total : null })) {
+    return NextResponse.json({ ok: true, saved: 0, prices: 0, skipped: "return" });
+  }
 
   const sb = serviceClient();
 

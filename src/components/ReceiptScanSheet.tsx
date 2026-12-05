@@ -144,9 +144,9 @@ export default function ReceiptScanSheet({ job, initialFiles, onClose }: {
         await supabase.from("receipts").update({ items: kept, vendor: vendor.trim().slice(0, 80) || null } as never).eq("id", newId);
       }
 
-      const learned = await learnFromReceipt({ vendor, items }, job);
+      const learned = await learnFromReceipt({ vendor, items, total: amt }, job);
       // Every line item → the material log (price paid, store item number).
-      await logReceiptItems({ vendor, items, date: rdate }, job.id);
+      await logReceiptItems({ vendor, items, date: rdate, total: amt }, job.id);
 
       await useStore.getState().loadAll();
       useStore.getState().showToast(

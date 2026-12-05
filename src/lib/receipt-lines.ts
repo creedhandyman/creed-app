@@ -115,7 +115,14 @@ export function receiptPurchaseLines(
 
 /** Per-unit price a quote may learn from: materials only (no tools, fees,
  *  snacks, returns or discount lines). */
-export function learnableItems(scan: { vendor?: string | null; items?: ScannedItem[] | null }): PurchaseLine[] {
+/** A return / refund receipt: money came back (negative grand total). Its
+ *  lines are often read as positive prices, which taught returned items as
+ *  purchases (2.0 roadmap); such a receipt teaches nothing. */
+export const isReturnReceipt = (scan: { total?: number | null }): boolean =>
+  typeof scan.total === "number" && Number.isFinite(scan.total) && scan.total < 0;
+
+export function learnableItems(scan: { vendor?: string | null; items?: ScannedItem[] | null; total?: number | null }): PurchaseLine[] {
+  if (isReturnReceipt(scan)) return [];
   // A QuikTrip / lunch receipt taught "Unleaded" and "Ice" as material prices
   // (2.0 sweep). A named store that isn't a supply store teaches nothing; an
   // unreadable store name still learns (the item filters apply).

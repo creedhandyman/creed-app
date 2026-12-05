@@ -9,7 +9,7 @@
 import { apiFetch } from "./api";
 import { db } from "./supabase";
 import { extractZip } from "./parser";
-import { learnableItems, type ScannedItem } from "./receipt-lines";
+import { isReturnReceipt, learnableItems, type ScannedItem } from "./receipt-lines";
 
 /** name = as printed; product = plain product name; sku = the store's item
  *  number; price = the LINE total. */
@@ -98,7 +98,7 @@ export function receiptNote(scan: Pick<ReceiptScan, "vendor" | "items">): string
  *  returns and discount lines are never learned (a drill is not a material
  *  price). Returns the count. */
 export async function learnFromReceipt(
-  scan: Pick<ReceiptScan, "vendor" | "items">,
+  scan: Pick<ReceiptScan, "vendor" | "items"> & { total?: number | null },
   job: { property?: string | null; trade?: string | null },
 ): Promise<number> {
   const trade = job.trade || "General";
@@ -122,15 +122,15 @@ export async function learnFromReceipt(
  *  receipt itself is already saved, so this never throws. Returns how many
  *  lines were logged. */
 export async function logReceiptItems(
-  scan: Pick<ReceiptScan, "vendor" | "items"> & { date?: string },
+  scan: Pick<ReceiptScan, "vendor" | "items"> & { date?: string; total?: number | null },
   jobId?: string | null,
 ): Promise<number> {
-  if (!scan.items.length) return 0;
+  if (!scan.items.length || isReturnReceipt(scan)) return 0;
   try {
     const res = await apiFetch("/api/receipts/log-items", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ vendor: scan.vendor, date: scan.date || "", items: scan.items, jobId: jobId || null }),
+      body: JSON.stringify({ vendor: scan.vendor, date: scan.date || "", items: scan.items, jobId: jobId || null, total: scan.total ?? null }),
     });
     if (!res.ok) return 0;
     const data = await res.json().catch(() => ({}));
