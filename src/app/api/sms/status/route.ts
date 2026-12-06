@@ -3,6 +3,7 @@ import { serviceClient } from "@/lib/api-auth";
 import { recordOptOut, TWILIO_UNSUBSCRIBED } from "@/lib/sms-log";
 import { formParams, validTwilioSignature } from "@/lib/twilio-signature";
 import { siteOrigin } from "@/lib/site-url";
+import { validTwilioRequest } from "@/lib/org-sms-server";
 
 export const dynamic = "force-dynamic";
 
@@ -15,14 +16,16 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const params = formParams(await req.text());
   const url = `${siteOrigin()}/api/sms/status`;
-  if (!validTwilioSignature(process.env.TWILIO_AUTH_TOKEN, req.headers.get("x-twilio-signature"), url, params)) {
+  const supabase = serviceClient();
+  const sig = req.headers.get("x-twilio-signature");
+  // A business's own number (org-sms.ts) reports with its subaccount's token.
+  if (!(await validTwilioRequest(supabase, (tok) => validTwilioSignature(tok, sig, url, params), params.AccountSid))) {
     return NextResponse.json({ error: "Bad signature" }, { status: 403 });
   }
   const sid = params.MessageSid || params.SmsSid;
   const status = params.MessageStatus || params.SmsStatus;
   if (!sid || !status) return NextResponse.json({ ok: true });
 
-  const supabase = serviceClient();
   const errorCode = Number(params.ErrorCode) || 0;
   const { data } = await supabase
     .from("sms_messages")

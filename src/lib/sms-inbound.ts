@@ -168,3 +168,19 @@ export function imageExt(contentType: string): string {
   if (t.includes("heic")) return "heic";
   return "jpg";
 }
+
+/**
+ * A text sent to a business's OWN number (lib/org-sms.ts) can only be for
+ * that business: keep the match rules but drop every other business's
+ * thread, customers and residents, and let an unknown number land with it
+ * instead of being held.
+ */
+export function scopeToOrg(m: MatchInput, orgId: string): MatchInput {
+  return {
+    thread: m.thread && m.thread.orgId === orgId ? m.thread : null,
+    customers: m.customers.filter((c) => c.orgId === orgId),
+    customerJobs: m.customerJobs.filter((j) => j.orgId === orgId),
+    residentJobs: m.residentJobs.filter((r) => r.orgId === orgId),
+    textingOrgs: [orgId],
+  };
+}

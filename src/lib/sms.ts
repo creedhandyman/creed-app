@@ -5,6 +5,7 @@
 // text gets the STOP opt-out line (withOptOut).
 import { withOptOut } from "@/lib/sms-consent";
 import { normalizePhone } from "@/lib/phone";
+import type { SmsSender } from "@/lib/org-sms";
 
 // Kept exported from here so existing imports keep working.
 export { normalizePhone };
@@ -34,6 +35,10 @@ export function smsConfigured(): boolean {
 export interface SendSmsOptions {
   /** Absolute URL Twilio posts delivery updates to (/api/sms/status). */
   statusCallback?: string;
+  /** Send as this business's own number (lib/org-sms.ts smsSenderFor). Unset =
+   *  Creed's shared sender from the env, as always. Creed's main credentials
+   *  authenticate for its subaccounts. */
+  sender?: SmsSender | null;
 }
 
 export async function sendSms(to: string, body: string, opts: SendSmsOptions = {}): Promise<SmsResult> {
@@ -53,12 +58,14 @@ export async function sendSms(to: string, body: string, opts: SendSmsOptions = {
     };
   }
 
-  const url = `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`;
+  const own = opts.sender?.own ? opts.sender : null;
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${own ? own.accountSid : sid}/Messages.json`;
   const auth = Buffer.from(`${sid}:${token}`).toString("base64");
   const form = new URLSearchParams({ To: dest, Body: withOptOut(text) });
   // A Messaging Service wins over a bare number: it is what the 10DLC
   // campaign is registered on.
-  if (service) form.set("MessagingServiceSid", service);
+  if (own?.messagingServiceSid) form.set("MessagingServiceSid", own.messagingServiceSid);
+  else if (service) form.set("MessagingServiceSid", service);
   else form.set("From", from as string);
   if (opts.statusCallback) form.set("StatusCallback", opts.statusCallback);
 

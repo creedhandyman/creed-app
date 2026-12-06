@@ -406,6 +406,12 @@ Excluded from the app's tsconfig; has its own package.json/node_modules.
   (`openssl rand -hex 32`), mark Sensitive. No fallback: unset = Dejavoo can't
   be switched on (Stripe unaffected). Changing it makes saved credentials
   unreadable (owners re-enter them).
+- `ORG_SMS_NUMBERS` — set to `"1"` to turn on per-business texting numbers
+  (`lib/org-sms.ts`, 2026-12-06): Settings → Customer messages gets "Your own
+  texting number" (sign-up for the carrier registration), System check gets
+  the admin panel, and a business marked approved there sends its automatic
+  texts from its own Twilio subaccount. Unset = everything on Creed's shared
+  number, as before. Needs migration `20261206_org_texting_numbers.sql`.
 - `TURNSTILE_SECRET_KEY` + `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — optional
   Cloudflare Turnstile on the public quote forms. OFF unless the secret is
   set; when on, set the site key in BOTH the app env and

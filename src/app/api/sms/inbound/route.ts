@@ -1,3 +1,4 @@
+import { orgByTextingNumber, subaccountAuthToken } from "@/lib/org-sms-server";
 import { after, NextRequest, NextResponse } from "next/server";
 import { serviceClient } from "@/lib/api-auth";
 import { normalizePhone } from "@/lib/sms";
@@ -43,7 +44,16 @@ export async function POST(req: NextRequest) {
   const raw = await req.text();
   const params = formParams(raw);
   const url = `${siteOrigin()}/api/sms/inbound`;
-  if (!validTwilioSignature(process.env.TWILIO_AUTH_TOKEN, req.headers.get("x-twilio-signature"), url, params)) {
+  // A text to a business's OWN number (org-sms.ts) is signed with its Twilio
+  // subaccount's token and belongs to that business only.
+  const supabase = serviceClient();
+  const sig = req.headers.get("x-twilio-signature");
+  const numberOrg = await orgByTextingNumber(supabase, params.To || "");
+  let signed = validTwilioSignature(process.env.TWILIO_AUTH_TOKEN, sig, url, params);
+  if (!signed && numberOrg?.subaccount_sid) {
+    signed = validTwilioSignature((await subaccountAuthToken(numberOrg.subaccount_sid)) || undefined, sig, url, params);
+  }
+  if (!signed) {
     return NextResponse.json({ error: "Bad signature" }, { status: 403 });
   }
 
@@ -54,10 +64,9 @@ export async function POST(req: NextRequest) {
   const photos = photosFrom(params);
   if (!from) return twiml();
 
-  const supabase = serviceClient();
   // "Yes" is START only from a number that opted out; otherwise it's a reply.
   const keyword = keywordOf(text, isYes(text) && (await isOptedOut(supabase, from)));
-  const match = await matchInbound(supabase, from);
+  const match = await matchInbound(supabase, from, numberOrg?.org_id);
   const saved = await saveInbound(supabase, { sid, from, to, body: text, kind: keyword || "reply", match });
   if (saved.duplicate) return twiml(); // Twilio retry of a text we already handled
 

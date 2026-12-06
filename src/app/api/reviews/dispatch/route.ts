@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { orgSmsSender } from "@/lib/org-sms-server";
+import type { SmsSender } from "@/lib/org-sms";
 import { sendEmail } from "@/lib/email";
 import { residentContact } from "@/lib/resident";
 import { autoTextConsent, residentTextConsent } from "@/lib/sms-consent";
@@ -92,12 +94,12 @@ function firstName(full: string | null | undefined): string {
 /** The review text via the shared Twilio sender (lib/sms.ts — it adds the STOP
  *  line). Keeps this cron's own error wording, which lands in
  *  review_requests.error for the owner to read. */
-async function sendReviewSms(to: string, body: string): Promise<{ ok: true } | { ok: false; error: string }> {
+async function sendReviewSms(to: string, body: string, sender: SmsSender | null = null): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!smsConfigured()) {
     return { ok: false, error: "Twilio not configured (TWILIO_ACCOUNT_SID/TOKEN + MESSAGING_SERVICE_SID or FROM_NUMBER)" };
   }
   if (!normalizePhone(to)) return { ok: false, error: "No valid phone number on customer record" };
-  const r = await sendSms(to, body);
+  const r = await sendSms(to, body, { sender });
   return r.ok ? { ok: true } : { ok: false, error: r.error || "Twilio send failed" };
 }
 
@@ -168,7 +170,7 @@ async function dispatchOne(
     } else if (!resident.phone && !autoTextConsent(customer, job.rooms).ok) {
       errors.push(`SMS: ${autoTextConsent(customer, job.rooms).reason || "no text-message consent on record for this customer"}`);
     } else {
-      const r = await sendReviewSms(toPhone, body);
+      const r = await sendReviewSms(toPhone, body, await orgSmsSender(supabase, row.org_id));
       if (r.ok) sentAny = true; else errors.push(`SMS: ${r.error}`);
     }
   }

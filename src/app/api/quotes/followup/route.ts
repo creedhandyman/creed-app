@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { cronAuth } from "@/lib/cron-auth";
 import { sendEmail } from "@/lib/email";
 import { sendSms } from "@/lib/sms";
+import { orgSmsSender } from "@/lib/org-sms-server";
 import { autoTextConsent } from "@/lib/sms-consent";
 import { loadCustomersWithConsent } from "@/lib/sms-consent-server";
 import { signJobToken } from "@/lib/job-token";
@@ -138,7 +139,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     let error: string | undefined;
     try {
       if (channel === "sms") {
-        const r = await sendSms(cust!.phone as string, msg);
+        const r = await sendSms(cust!.phone as string, msg, { sender: await orgSmsSender(supabase, j.org_id) });
         if (r.ok) via = "sms"; else error = `SMS: ${r.error}`;
       }
       if (via === "owner" && (channel === "sms" || channel === "email") && (cust?.email || "").includes("@")) {

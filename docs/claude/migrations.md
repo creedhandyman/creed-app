@@ -2,6 +2,17 @@
 
 Moved out of CLAUDE.md to keep it short. Newest first. Each entry says whether it has been run in prod.
 
+- Business texting numbers (2026-12-06, **NOT run**, needs Bernard's yes):
+  `supabase/migrations/20261206_org_texting_numbers.sql` (safe to re-run).
+  New table `org_texting` (one row per business: status, brand_type,
+  application jsonb, requested_at, subaccount_sid, messaging_service_sid,
+  phone_number, admin_note), unique on phone_number / subaccount_sid. RLS ON,
+  SELECT only for the business's members; no write policies (the
+  /api/texting routes write with the service role), so an owner can't point
+  their texts at another business's Twilio account. Until it runs, Settings
+  says "being set up" and every text goes from Creed's shared number. Also
+  gated by Vercel env `ORG_SMS_NUMBERS=1` (off by default).
+
 - Dejavoo card payments (2026-12-05, **NOT run** — needs Bernard's yes):
   file `supabase/migrations/20261205_dejavoo_payments.sql` (safe to re-run).
   New tables `org_payment_processors` (encrypted credentials per business)

@@ -25,6 +25,7 @@ import BookingSettings from "../BookingSettings";
 import AgentConnectionSettings from "../AgentConnectionSettings";
 import GoogleCalendarSync, { useGcalStatus } from "../GoogleCalendarSync";
 import DejavooSettings from "../DejavooSettings";
+import TextingNumberCard, { TextingAdminPanel } from "../TextingNumberSettings";
 import StorePricesCard from "../StorePricesCard";
 import Campaigns from "./Campaigns";
 import { CampaignsCard, ReferralsCard } from "../MarketingSettings";
@@ -514,7 +515,7 @@ function OpsSettings() {
           // Review Automation auto-schedules a review-request SMS / email N hours
           // after a Stripe-paid invoice; follow-up nudges unanswered quotes; the
           // text-messaging links go in the approval page's consent box.
-          content: (<><QuoteFollowupCard org={org} saveOrg={saveOrg} /><ReviewAutomationCard org={org} saveOrg={saveOrg} /><AutoTextsCard org={org} saveOrg={saveOrg} /><CampaignsCard org={org} saveOrg={saveOrg} /><ReferralsCard org={org} saveOrg={saveOrg} /><BrandingSettings part="texting" /></>),
+          content: (<><QuoteFollowupCard org={org} saveOrg={saveOrg} /><ReviewAutomationCard org={org} saveOrg={saveOrg} /><AutoTextsCard org={org} saveOrg={saveOrg} /><CampaignsCard org={org} saveOrg={saveOrg} /><ReferralsCard org={org} saveOrg={saveOrg} /><TextingNumberCard /><BrandingSettings part="texting" /></>),
         },
         {
           // "Job starts at 9:00 AM" to the crew before each timed visit
@@ -545,7 +546,7 @@ function OpsSettings() {
         // Beta preflight — one-tap deployment readiness check. Platform
         // operators only: customers shouldn't see env vars / migrations.
         ...(isPlatformAdmin(userEmail)
-          ? [{ id: "system", icon: "settings", title: t("ops.cat.system"), sub: t("ops.cat.systemSub"), content: <PreflightPanel /> }]
+          ? [{ id: "system", icon: "settings", title: t("ops.cat.system"), sub: t("ops.cat.systemSub"), content: <><PreflightPanel /><TextingAdminPanel /></> }]
           : []),
       ]}
     />

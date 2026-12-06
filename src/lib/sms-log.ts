@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizePhone, sendSms, type SmsResult } from "@/lib/sms";
 import { siteOrigin } from "@/lib/site-url";
+import { orgSmsSender } from "@/lib/org-sms-server";
 import type { RecipientRole, SmsKind } from "@/lib/sms-recipient";
 
 /**
@@ -76,7 +77,8 @@ export async function sendLoggedSms(supabase: SupabaseClient, m: LoggedSmsInput)
   }
   let r: SmsResult;
   try {
-    r = await sendSms(to, m.body, { statusCallback: `${siteOrigin()}/api/sms/status` });
+    // From the business's own number once it has one (org-sms.ts), else Creed's.
+    r = await sendSms(to, m.body, { statusCallback: `${siteOrigin()}/api/sms/status`, sender: await orgSmsSender(supabase, m.orgId) });
   } catch (e) {
     r = { ok: false, error: e instanceof Error ? e.message : String(e), status: 500 };
   }

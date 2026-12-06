@@ -10,8 +10,7 @@ import {
   RESIDENT_DAYS,
   THREAD_DAYS,
   type InboundMatch,
-  type MatchInput,
-} from "@/lib/sms-inbound";
+  type MatchInput, scopeToOrg } from "@/lib/sms-inbound";
 
 /**
  * Server side of incoming customer texts: load match candidates, save the
@@ -23,7 +22,9 @@ import {
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
 /** Who a text from `from` (E.164) belongs to. */
-export async function matchInbound(supabase: SupabaseClient, from: string): Promise<InboundMatch> {
+/** `onlyOrg`: the text was sent to that business's own number (org-sms.ts),
+ *  so only that business can own it. */
+export async function matchInbound(supabase: SupabaseClient, from: string, onlyOrg?: string | null): Promise<InboundMatch> {
   const digits = last10(from);
   const input: MatchInput = { thread: null, customers: [], customerJobs: [], residentJobs: [], textingOrgs: [] };
 
@@ -111,7 +112,7 @@ export async function matchInbound(supabase: SupabaseClient, from: string): Prom
     /* none */
   }
 
-  return pickMatch(input);
+  return pickMatch(onlyOrg ? scopeToOrg(input, onlyOrg) : input);
 }
 
 export interface SavedInbound {

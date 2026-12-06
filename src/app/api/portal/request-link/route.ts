@@ -1,3 +1,4 @@
+import { orgSmsSender } from "@/lib/org-sms-server";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { generatePortalToken } from "@/lib/portal-session";
@@ -89,7 +90,7 @@ export async function POST(req: NextRequest) {
       // to resend manually. We don't surface failures to the requester
       // because we shouldn't leak which phone numbers exist.
       try {
-        await sendSms(c.phone || phoneInput, message);
+        await sendSms(c.phone || phoneInput, message, { sender: await orgSmsSender(supabase, c.org_id) });
       } catch (e) {
         // eslint-disable-next-line no-console
         console.error("portal/request-link SMS error:", e);
