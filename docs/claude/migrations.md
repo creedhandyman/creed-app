@@ -22,12 +22,9 @@ Moved out of CLAUDE.md to keep it short. Newest first. Each entry says whether i
   been run and every business stays on Stripe. Also needs Vercel env
   `PROCESSOR_CREDS_KEY`. Preflight checks all three.
 
-- Crew reminder lead time (2026-12-04, **NOT run**):
+- Crew reminder lead time (2026-12-04, **run in prod 2026-12-06**):
   `supabase/migrations/20261204_crew_reminders.sql` (safe to re-run). Adds
-  `organizations.crew_remind_min` (integer; 0 = off, NULL = 30). Until it
-  runs: the 30-minute crew reminder still goes out to every business, but
-  Operations -> Settings -> Crew reminders can't save a different choice.
-  Not in preflight's DB_CHECKS (optional, like brand_color).
+  `organizations.crew_remind_min` (integer; 0 = off, NULL = 30).   Not in preflight's DB_CHECKS (optional, like brand_color).
 
 - Quote-form spam review (2026-11-23, **NOT run** — needs Bernard's yes):
   `supabase/migrations/20261123_lead_review.sql` (safe to re-run). Table

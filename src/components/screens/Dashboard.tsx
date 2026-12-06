@@ -200,7 +200,9 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
       {/* Ask Grizz, and the day in one tap. The brief runs only when asked
           for (it is an AI call), never on its own. */}
       {isAdmin && grizzHosted && (
-        <div className="cd" onClick={() => openGrizz()} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px 9px 12px", marginBottom: 14, cursor: "pointer" }}>
+        <div className="cd" onClick={() => openGrizz()} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px 9px 12px", marginBottom: 14, cursor: "pointer", position: "relative", zIndex: 3 }}>
+          {/* Above the cards below it: the bear's joke bubble hangs over them,
+              and the glowing Start a Quote card used to show through it. */}
           {/* Tap the bear for a hop and a one-liner; the rest of the row opens the chat. */}
           <span onClick={(e) => e.stopPropagation()} style={{ flexShrink: 0 }}>
             <Grizz pose="wave" size={36} chatty bubbleAlign="left" bubbleBelow />

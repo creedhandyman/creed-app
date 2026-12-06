@@ -44,8 +44,7 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
     Settings -> Crew reminders (`CrewRemindCard`, `organizations.
     crew_remind_min`: 0 = off, not set = 30, read through `leadMinutes`). The
     window moves with it: (lead - 15, lead + 5] minutes before the start.
-    Needs `20261204_crew_reminders.sql`; until it runs, saving a choice fails
-    and every business gets 30 minutes (the cron reads without the column).
+    Column from `20261204_crew_reminders.sql` (run in prod 2026-12-06).
   - Not done: the customer is not reminded here (their texts are
     `/api/sms/reminders`). Not seen fire in production yet.
 
