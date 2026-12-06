@@ -869,16 +869,15 @@ button:focus-visible {
   /* iOS safe-area aware on the right (when in landscape with notch) */
   padding-right: env(safe-area-inset-right);
 }
+/* SOLID, no see-through blur: on phones that skip the blur (battery saver,
+   some Android builds) the numbers on the cards behind the bar showed through
+   the menu and read as part of it. */
 .dark .vnav {
-  background: rgba(13, 13, 24, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgb(13, 13, 24);
   border-left-color: var(--color-border-dark);
 }
 .light .vnav {
-  background: rgba(232, 237, 245, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgb(232, 237, 245);
   border-left-color: #d5dce5;
 }
 
