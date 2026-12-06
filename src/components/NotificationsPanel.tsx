@@ -5,6 +5,10 @@ import { isPushSupported, isSubscribed, enablePush } from "@/lib/push";
 import { t } from "@/lib/i18n";
 import { Icon, type IconName } from "./Icon";
 import type { AppNotification, NotificationType } from "@/lib/types";
+import { quickQuestionOffer, quickQuestionText } from "@/lib/quote-followup";
+import { smsHref } from "@/lib/job-send";
+import { getStatusLink } from "@/lib/api";
+import { markQuoteSent } from "@/lib/quote-send";
 
 interface Props {
   onClose: () => void;
@@ -51,6 +55,32 @@ export default function NotificationsPanel({ onClose, onOpenJob, onOpenOps, onOp
   const notifications = useStore((s) => s.notifications);
   const markRead = useStore((s) => s.markNotificationRead);
   const markAll = useStore((s) => s.markAllNotificationsRead);
+  const jobs = useStore((s) => s.jobs);
+  const customers = useStore((s) => s.customers);
+  const user = useStore((s) => s.user);
+  const org = useStore((s) => s.org);
+
+  // One-tap "any questions?" text on an unsigned quote: opens the owner's own
+  // Messages app with the text filled in (never Twilio). Opening it counts as
+  // a follow-up (quote_sent_at = last contact), so the automatic one waits.
+  const askTarget = (n: AppNotification) => {
+    const job = n.job_id ? jobs.find((j) => j.id === n.job_id) : undefined;
+    const cust = job?.customer_id ? customers.find((c) => c.id === job.customer_id) : undefined;
+    return job && quickQuestionOffer(n, job, cust?.phone) ? { job, cust: cust! } : null;
+  };
+  const [askBusy, setAskBusy] = useState("");
+  const textQuestion = async (n: AppNotification) => {
+    const tgt = askTarget(n);
+    if (!tgt || askBusy) return;
+    setAskBusy(n.id);
+    if (!n.read_at) markRead(n.id);
+    let link = "";
+    try { link = await getStatusLink(tgt.job.id); } catch { link = ""; }
+    const msg = quickQuestionText({ customer: tgt.job.client || tgt.cust.name, owner: user?.name, business: org?.name, property: tgt.job.property, link });
+    setAskBusy("");
+    void markQuoteSent(tgt.job.id);
+    window.location.href = smsHref(tgt.cust.phone, msg);
+  };
 
   // Push-enable nudge at the top — checked after mount (avoids SSR/hydration
   // mismatch), auto-hides once this device is subscribed.
@@ -194,6 +224,16 @@ export default function NotificationsPanel({ onClose, onOpenJob, onOpenOps, onOp
                       <span className="dim" style={{ fontSize: 12.5, whiteSpace: "nowrap", flexShrink: 0 }}>{ago(n.created_at)}</span>
                     </div>
                     <div className="dim" style={{ fontSize: 13.5, marginTop: 2, lineHeight: 1.35 }}>{n.body}</div>
+                    {askTarget(n) && (
+                      <button
+                        className="bo"
+                        onClick={(e) => { e.stopPropagation(); void textQuestion(n); }}
+                        disabled={askBusy === n.id}
+                        style={{ marginTop: 8, padding: "6px 12px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}
+                      >
+                        <Icon name="texts" size={14} /> {askBusy === n.id ? "…" : t("notif.askQuestions")}
+                      </button>
+                    )}
                   </div>
                   {isUnread && (
                     <span style={{ width: 8, height: 8, borderRadius: 4, background: "var(--color-primary)", flexShrink: 0, marginTop: 6 }} />

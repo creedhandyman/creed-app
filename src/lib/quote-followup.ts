@@ -136,3 +136,38 @@ export function followupMessage(o: {
     ? `${hi} I saw you had a chance to look at ${what}. Any questions? Happy to adjust anything. ${o.link}`
     : `${hi} Just making sure you got ${what}. Here's the link: ${o.link}`;
 }
+
+/**
+ * The one-tap "any questions?" text (2.0 roadmap). When the owner is told a
+ * customer opened a quote (or a follow-up couldn't go out on its own), the
+ * notification offers a Text button. It opens the OWNER'S phone Messages app
+ * with this filled in (owner rule 2026-11-10: hand-sent texts never go
+ * through Twilio), and nothing is sent until they press send there.
+ * Offered only while the quote is still waiting on the customer and a phone
+ * is on file.
+ */
+export function quickQuestionOffer(
+  n: { type?: string | null; job_id?: string | null },
+  job: (FollowupJob & { id?: string }) | null | undefined,
+  phone: string | null | undefined,
+): boolean {
+  if (n.type !== "quote_viewed" && n.type !== "quote_followup") return false;
+  if (!n.job_id || !job) return false;
+  if (job.status !== "quoted" || job.archived || isApproved(job.rooms)) return false;
+  return (phone || "").replace(/\D/g, "").length >= 10;
+}
+
+/** The pre-filled text: one short line in the owner's voice, plus the link. */
+export function quickQuestionText(o: {
+  customer?: string | null;
+  owner?: string | null;
+  business?: string | null;
+  property?: string | null;
+  link: string;
+}): string {
+  const me = firstName(o.owner) !== "there" ? firstName(o.owner) : "";
+  const biz = (o.business || "").trim();
+  const who = me && biz ? `${me} with ${biz}` : me || biz || "us";
+  const what = (o.property || "").trim() ? `the quote for ${(o.property || "").trim()}` : "the quote";
+  return `Hi ${firstName(o.customer)}, it's ${who}. Any questions on ${what}? Happy to adjust anything. ${o.link}`.trim();
+}

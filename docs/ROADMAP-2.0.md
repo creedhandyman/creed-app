@@ -73,6 +73,8 @@ Done in the 2.0 push:
 - **Material run list per day** (Home's day card, today / tomorrow).
 - **Property-manager view of the customer portal** (open work across all
   properties, property / WO search).
+- **One-tap "any questions?" text** from the quote-opened alert (opens the
+  owner's own Messages app).
 
 Next, ranked:
 1. **Drive-time aware scheduling.** Suggest the day that clusters jobs by
@@ -80,8 +82,5 @@ Next, ranked:
    week view).
 2. **Offline job screen.** Basements and rural jobs lose signal; checking
    off tasks already queues; photos and notes should too.
-3. **One-tap "any questions?" text on an unsigned quote**, approved from
-   the notification (follow-ups exist; this is the faster nudge).
-
 Lower value for a solo operator right now: crew payroll features, multi-
 location, inventory, advanced reporting.
