@@ -200,18 +200,16 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
       {/* Ask Grizz, and the day in one tap. The brief runs only when asked
           for (it is an AI call), never on its own. */}
       {isAdmin && grizzHosted && (
-        <div className="cd" onClick={() => openGrizz()} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px 9px 12px", marginBottom: 14, cursor: "pointer", position: "relative", zIndex: 3 }}>
-          {/* Above the cards below it: the bear's joke bubble hangs over them,
-              and the glowing Start a Quote card used to show through it. */}
-          {/* Tap the bear for a hop and a one-liner; the rest of the row opens the chat. */}
-          <span onClick={(e) => e.stopPropagation()} style={{ flexShrink: 0 }}>
-            <Grizz pose="wave" size={36} chatty bubbleAlign="left" bubbleBelow />
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 16, letterSpacing: ".3px" }}>{t("more.askGrizz")}</div>
-            <div className="dim" style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t("more.askGrizzSubAdmin")}</div>
-          </div>
-          <button onClick={(e) => { e.stopPropagation(); openGrizz(t("grizzChat.briefAsk")); }} style={{ flexShrink: 0, background: "rgba(245,180,0,.14)", border: "1px solid rgba(245,180,0,.55)", color: darkMode ? "#f5b400" : "#7a5900", borderRadius: 999, padding: "9px 13px", fontSize: 14.5, fontWeight: 600, cursor: "pointer", textTransform: "none", letterSpacing: 0, fontFamily: "inherit", minHeight: 40 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "-4px 0 10px", position: "relative", zIndex: 3 }}>
+          {/* One slim line, no card (owner, 2026-12-06: it took too much of
+              Home). Above the cards below it so the bear's joke bubble, which
+              hangs over them, is not shown through. Tap the bear for a hop and
+              a one-liner; "Ask Grizz" opens the chat; the pill asks for the brief. */}
+          <Grizz pose="wave" size={28} chatty bubbleAlign="left" bubbleBelow style={{ flexShrink: 0 }} />
+          <button onClick={() => openGrizz()} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", color: "inherit", padding: "8px 2px", minHeight: 40, cursor: "pointer", fontFamily: "Oswald", fontWeight: 600, fontSize: 16, letterSpacing: ".3px", textTransform: "none" }}>
+            {t("more.askGrizz")}
+          </button>
+          <button onClick={() => openGrizz(t("grizzChat.briefAsk"))} style={{ flexShrink: 0, background: "rgba(245,180,0,.14)", border: "1px solid rgba(245,180,0,.55)", color: darkMode ? "#f5b400" : "#7a5900", borderRadius: 999, padding: "7px 13px", fontSize: 14.5, fontWeight: 600, cursor: "pointer", textTransform: "none", letterSpacing: 0, fontFamily: "inherit", minHeight: 38 }}>
             {t(new Date().getHours() < 12 ? "grizzChat.briefAm" : "grizzChat.brief")}
           </button>
         </div>
