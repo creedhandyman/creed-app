@@ -8,6 +8,7 @@ import { openJobQuotePdf } from "@/lib/quote-pdf";
 import { itemInTier, tierDeltas, visibleTiers, TIER_KEYS, TIER_NAME, RECOMMENDED_TIER, type TierKey } from "@/lib/tiers";
 import { scopeFingerprint } from "@/lib/approval";
 import { payPlan, quotePayTotal } from "@/lib/pay-plan";
+import { bankClearing } from "@/lib/invoice-reminder";
 import { TIP_PCTS, tipAllowed, tipCentsFor } from "@/lib/tips";
 import { cardConsentText } from "@/lib/payments/saved-card";
 import { smsConsentGranted } from "@/lib/sms-consent";
@@ -354,8 +355,10 @@ function StatusContent() {
       // the server clamps to the balance as well). A finished job defaults to
       // the whole balance but the customer can still pick part now.
       const billing = job.status === "complete" || job.status === "invoiced";
+      // A bank transfer still clearing counts as paid here (the server agrees).
+      const paidNow = Number(job.amount_paid) || 0;
       const { amount, balanceDue: owed } = payPlan({
-        total: baseTotal, paid: Number(job.amount_paid) || 0, orgDepositPct, billing, pick: depositPick,
+        total: baseTotal, paid: paidNow + Math.min(Math.max(0, baseTotal - paidNow), bankClearing(job.rooms)), orgDepositPct, billing, pick: depositPick,
       });
       const tipOk = tipAllowed({ tipsEnabled: org.tips_enabled, jobStatus: job.status, payAmount: amount, balance: owed });
       if (amount <= 0) {
@@ -428,13 +431,16 @@ function StatusContent() {
   // After the work: a bill for the balance — shown whether or not the
   // customer signed online (owner-entered / verbally approved jobs too).
   const billing = job.status === "complete" || job.status === "invoiced";
-  const plan = payPlan({ total: effectiveTotal, paid: paidToDate, orgDepositPct, billing, pick: depositPick });
+  // A bank transfer still clearing is on its way: the customer isn't asked
+  // for it again (the checkout route subtracts it the same way).
+  const clearing = Math.round(Math.min(Math.max(0, effectiveTotal - paidToDate), bankClearing(job.rooms)) * 100) / 100;
+  const plan = payPlan({ total: effectiveTotal, paid: paidToDate + clearing, orgDepositPct, billing, pick: depositPick });
   const { balanceDue, amount: payAmount, remaining: remainingAfterPay } = plan;
   const showTip = tipAllowed({ tipsEnabled: org?.tips_enabled, jobStatus: job.status, payAmount, balance: balanceDue });
   const tipAmount = showTip ? tipCentsFor(Math.round(payAmount * 100), tipPct) / 100 : 0;
   // Paid in full, including up front before the work is done (the job keeps
   // its status until it's completed, so status alone can't say "paid").
-  const paidUp = job.status === "paid" || (effectiveTotal > 0 && paidToDate > 0 && balanceDue <= 0.009);
+  const paidUp = job.status === "paid" || (effectiveTotal > 0 && paidToDate > 0 && effectiveTotal - paidToDate <= 0.009);
   const showPayCard = job.total > 0 && job.status !== "paid" && cardsOnline(org) && balanceDue > 0
     && (billing || !!job.client_signature);
   // Only surface the picker when the options actually differ in price — a
@@ -861,6 +867,16 @@ function StatusContent() {
             deposit (the default) or the whole thing. After the work: the whole
             balance by default, with a "pay part now" choice when the business
             takes deposits (a payment plan). Amounts: lib/pay-plan.ts. */}
+        {clearing > 0 && job.status !== "paid" && (
+          <div className="card">
+            <div className="lbl">Bank payment on its way</div>
+            <p style={{ fontSize: 14, color: "#c9ccd6", lineHeight: 1.5, margin: 0 }}>
+              Your bank payment of <b>${clearing.toFixed(2)}</b> is clearing. Bank transfers take about 4 business days.
+              {balanceDue > 0.009 ? " It's already taken off what you owe below." : " There's nothing more to pay right now."}
+            </p>
+          </div>
+        )}
+
         {showPayCard && (
           <div className="card">
             <div className="lbl">
@@ -925,6 +941,7 @@ function StatusContent() {
             <p style={{ fontSize: 12, color: "#666", textAlign: "center", margin: "9px 0 0" }}>
               {usesDejavoo(org) ? "Secure card checkout." : "Secure checkout via Stripe."}
               {paidToDate > 0 && (billing ? ` $${paidToDate.toFixed(2)} already paid of $${effectiveTotal.toFixed(2)}.` : ` $${paidToDate.toFixed(2)} already paid.`)}
+              {clearing > 0 && ` $${clearing.toFixed(2)} bank payment clearing.`}
               {remainingAfterPay > 0 && (billing ? ` Remaining $${remainingAfterPay.toFixed(2)} still due after this payment.` : ` Remaining $${remainingAfterPay.toFixed(2)} due on completion.`)}
             </p>
             {!billing && payError && <p style={{ fontSize: 13, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}

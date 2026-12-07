@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
 import { fulfillJobPayment } from "@/lib/payment-fulfillment";
+import { bankClearing } from "@/lib/invoice-reminder";
 import { stripeExcessRefunder } from "@/lib/stripe-refund";
 import { platformFeeFor } from "@/lib/payments/fee-cap";
 import {
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
 
   const { data: job } = await supabase
     .from("jobs")
-    .select("id, org_id, total, property, client, customer_id, status")
+    .select("id, org_id, total, property, client, customer_id, status, rooms")
     .eq("id", body.jobId)
     .eq("org_id", orgId)
     .maybeSingle();
@@ -73,7 +74,9 @@ export async function POST(req: NextRequest) {
   const { data: paidRow, error: paidErr } = await supabase
     .from("jobs").select("amount_paid").eq("id", job.id).maybeSingle();
   const alreadyPaid = paidErr ? 0 : Number(paidRow?.amount_paid) || 0;
-  const balance = Math.round(Math.max(0, (Number(job.total) || 0) - alreadyPaid) * 100) / 100;
+  // A bank transfer still clearing comes off it too (it's on its way).
+  const owed = Math.max(0, (Number(job.total) || 0) - alreadyPaid);
+  const balance = Math.round((owed - Math.min(owed, bankClearing(job.rooms))) * 100) / 100;
   const requested = Number(body.amount);
   const payAmount = Number.isFinite(requested) && requested > 0 ? Math.min(requested, balance) : balance;
   if (payAmount <= 0) return NextResponse.json({ error: "Nothing left to charge on this job" }, { status: 400 });

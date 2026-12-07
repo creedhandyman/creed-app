@@ -993,7 +993,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
     const invoiceNum = "INV-" + j.id.slice(0, 6).toUpperCase();
     const orgName = org?.name || "Service Provider";
     // A deposit already collected comes off what's due.
-    const { paid: paidSoFar, due: balanceDueNow } = balanceOf(j);
+    const { paid: paidSoFar, clearing: clearingNow, due: balanceDueNow } = balanceOf(j);
 
     // Totals breakdown. The invoice used to print only labor + materials + the
     // grand total, so a per-quote discount was invisible (and labor+materials
@@ -1121,9 +1121,9 @@ ${pics.map((p) => `  <figure style="margin:0;break-inside:avoid;page-break-insid
 
 <section style="margin:12px 0 20px;padding:22px 26px;background:linear-gradient(135deg,#f0f4f8 0%,#e8eef5 100%);border-radius:10px;border-left:4px solid #2E75B6;display:flex;justify-content:space-between;align-items:center">
   <div>
-    <div style="font-family:Oswald,sans-serif;font-size:11px;text-transform:uppercase;color:#888;letter-spacing:.12em">${paidSoFar > 0 ? "Balance Due" : "Total Amount Due"}</div>
+    <div style="font-family:Oswald,sans-serif;font-size:11px;text-transform:uppercase;color:#888;letter-spacing:.12em">${paidSoFar > 0 || clearingNow > 0 ? "Balance Due" : "Total Amount Due"}</div>
     <div style="font-size:11px;color:#666;margin-top:2px">Reference: ${invoiceNum}</div>
-    ${paidSoFar > 0 ? `<div style="font-size:11.5px;color:#444;margin-top:6px">Invoice total $${(j.total || 0).toFixed(2)} · Paid $${paidSoFar.toFixed(2)}</div>` : ""}
+    ${paidSoFar > 0 || clearingNow > 0 ? `<div style="font-size:11.5px;color:#444;margin-top:6px">Invoice total $${(j.total || 0).toFixed(2)}${paidSoFar > 0 ? ` · Paid $${paidSoFar.toFixed(2)}` : ""}${clearingNow > 0 ? ` · Bank payment clearing $${clearingNow.toFixed(2)}` : ""}</div>` : ""}
   </div>
   <div style="font-family:Oswald,sans-serif;font-size:34px;color:#2E75B6;font-weight:700">$${balanceDueNow.toFixed(2)}</div>
 </section>
@@ -1308,8 +1308,8 @@ ${invoicePhotosHtml}
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 24, color: "var(--color-money)" }}>${(dj.total || 0).toFixed(0)}</div>
                 {/* A deposit is in but the job isn't paid off — say what's left. */}
-                {(dj.amount_paid || 0) > 0 && dj.status !== "paid" && (() => {
-                  const { paid, due } = balanceOf(dj);
+                {((dj.amount_paid || 0) > 0 || balanceOf(dj).clearing > 0) && dj.status !== "paid" && (() => {
+                  const { paid, clearing, due } = balanceOf(dj);
                   // Paid up front: nothing owed, the work just isn't done yet.
                   if (isPaidUp(dj)) {
                     return (
@@ -1320,7 +1320,9 @@ ${invoicePhotosHtml}
                   }
                   return (
                     <div className="dim" style={{ fontSize: 12, marginTop: -2 }}>
-                      {t("jobs.paidDue").replace("{paid}", paid.toFixed(2)).replace("{due}", due.toFixed(2))}
+                      {clearing > 0
+                        ? t("jobs.clearingDue").replace("{amt}", clearing.toFixed(2)).replace("{due}", due.toFixed(2))
+                        : t("jobs.paidDue").replace("{paid}", paid.toFixed(2)).replace("{due}", due.toFixed(2))}
                     </div>
                   );
                 })()}
@@ -1710,15 +1712,22 @@ ${invoicePhotosHtml}
             </div>
             {/* Partial payments — a deposit shows here without the job being
                 marked paid. Balance due is what the Pay/Invoice buttons charge. */}
-            {(dj.amount_paid || 0) > 0 && (() => {
-              const paid = Math.round((dj.amount_paid || 0) * 100) / 100;
-              const due = Math.round(Math.max(0, (dj.total || 0) - paid) * 100) / 100;
+            {((dj.amount_paid || 0) > 0 || balanceOf(dj).clearing > 0) && (() => {
+              const { paid, clearing, due } = balanceOf(dj);
               return (
                 <>
-                  <div className="drow">
-                    <span className="l" style={{ textTransform: "capitalize" }}>{t("jobs.alreadyPaid")}</span>
-                    <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: "var(--color-money)" }}>${paid.toFixed(2)}</span>
-                  </div>
+                  {paid > 0 && (
+                    <div className="drow">
+                      <span className="l" style={{ textTransform: "capitalize" }}>{t("jobs.alreadyPaid")}</span>
+                      <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: "var(--color-money)" }}>${paid.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {clearing > 0 && (
+                    <div className="drow">
+                      <span className="l">{t("jobs.bankClearing")}</span>
+                      <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: "var(--color-money)" }}>${clearing.toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="drow">
                     <span className="l" style={{ textTransform: "capitalize" }}>{t("jobs.balanceDue")}</span>
                     <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: due > 0 ? "var(--color-warning)" : "var(--color-money)" }}>${due.toFixed(2)}</span>

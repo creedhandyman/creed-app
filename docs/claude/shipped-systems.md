@@ -2,6 +2,19 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **A bank transfer still clearing comes off the bill (2026-12-07)** - owner:
+  a customer whose ACH deposit was still clearing got re-invoiced for the
+  whole job. The webhook's `bankPaymentPending {at, amount}` marker (set on
+  checkout.session.completed with payment_status unpaid, cleared on
+  async_payment_succeeded / _failed) is read by `invoice-reminder.ts
+  bankClearing(rooms, now)` (0 once older than BANK_PENDING_HOLD_DAYS, 10)
+  and subtracted by `job-send.ts balanceOf` (now `{paid, clearing, due}`:
+  Jobs card + detail rows, printed invoice, invoice text, Record payment /
+  Paid / QR amounts, Work mode), the /status pay card (plus a "Bank payment on
+  its way" note) and BOTH server clamps (`/api/checkout`,
+  `/api/payments/charge-saved`). `isPaidUp` ignores clearing money (not
+  received yet). The marker only exists on transfers started after 1e82ac3
+  (2026-12-05); older pending transfers need it added by hand.
 - **Dejavoo card payments v1 (2026-12-05)** - a business can take cards
   through its own Dejavoo / iPOSpays merchant account instead of Stripe.
   Full detail + API facts: `docs/claude/dejavoo-payments.md`.

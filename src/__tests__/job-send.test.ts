@@ -21,8 +21,8 @@ describe("smsHref", () => {
 
 describe("balanceOf", () => {
   it("is the total less what's been paid, to the cent", () => {
-    expect(balanceOf({ total: 250, amount_paid: 100.005 })).toEqual({ paid: 100.01, due: 149.99 });
-    expect(balanceOf({ total: 110 })).toEqual({ paid: 0, due: 110 });
+    expect(balanceOf({ total: 250, amount_paid: 100.005 })).toEqual({ paid: 100.01, clearing: 0, due: 149.99 });
+    expect(balanceOf({ total: 110 })).toEqual({ paid: 0, clearing: 0, due: 110 });
   });
 
   it("never goes below zero", () => {
@@ -51,5 +51,33 @@ describe("invoiceText", () => {
     const text = invoiceText(job, { url: "https://x.test/s", payOnline: false });
     expect(text).toContain("View your invoice: https://x.test/s");
     expect(text).toContain("from us for");
+  });
+});
+
+describe("a bank transfer still clearing", () => {
+  const now = Date.parse("2026-12-07T23:00:00Z");
+  const rooms = JSON.stringify({ bankPaymentPending: { at: "2026-12-02T19:57:28Z", amount: 503.2 } });
+  const job = { client: "Pat", property: "12 Elm St", total: 1006.4, amount_paid: 0, rooms };
+
+  it("comes off what's owed (the deposit isn't billed twice)", () => {
+    expect(balanceOf(job, now)).toEqual({ paid: 0, clearing: 503.2, due: 503.2 });
+  });
+
+  it("is named on the invoice text", () => {
+    const text = invoiceText(job, { url: "", now });
+    expect(text).toContain("Balance due: $503.20");
+    expect(text).toContain("$503.20 bank payment, which is still clearing");
+  });
+
+  it("is ignored once the hold has passed (a lost webhook)", () => {
+    expect(balanceOf(job, Date.parse("2026-12-20T00:00:00Z")).due).toBe(1006.4);
+  });
+
+  it("never takes off more than is owed", () => {
+    expect(balanceOf({ ...job, amount_paid: 800 }, now)).toEqual({ paid: 800, clearing: 206.4, due: 0 });
+  });
+
+  it("no marker: nothing changes", () => {
+    expect(balanceOf({ total: 100, amount_paid: 40 }, now)).toEqual({ paid: 40, clearing: 0, due: 60 });
   });
 });

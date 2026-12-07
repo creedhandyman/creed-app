@@ -26,6 +26,20 @@ export function readBankPending(rooms: unknown): string | null {
   const v = (b.bankPaymentPending as { at?: unknown } | undefined)?.at;
   return typeof v === "string" && v ? v : null;
 }
+
+/** How much a bank transfer (ACH) that is still clearing will pay, or 0. It
+ *  comes off what the customer is asked to pay (pay page, checkout, invoice,
+ *  job screen) so they aren't billed for money already on its way (owner,
+ *  2026-12-07: a customer's $503.20 deposit was invoiced again in full while
+ *  it cleared). A marker older than the hold is stale and counts as nothing. */
+export function bankClearing(rooms: unknown, now: number = Date.now()): number {
+  const b = readBlob(rooms) as Record<string, unknown>;
+  const p = b.bankPaymentPending as { at?: unknown; amount?: unknown } | undefined;
+  const at = Date.parse(typeof p?.at === "string" ? p.at : "");
+  if (!Number.isFinite(at) || now - at >= BANK_PENDING_HOLD_DAYS * DAY_MS) return 0;
+  const amount = Number(p?.amount);
+  return amount > 0 ? Math.round(amount * 100) / 100 : 0;
+}
 const HOUR_MS = 3_600_000;
 
 export interface InvoiceReminderJob {

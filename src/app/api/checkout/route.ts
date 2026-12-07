@@ -14,6 +14,7 @@ import { activeDejavoo } from "@/lib/processor-creds";
 import { startDejavooCheckout } from "@/lib/dejavoo-payments";
 import { INTEGRATION } from "@/lib/dejavoo";
 import { siteOrigin } from "@/lib/site-url";
+import { bankClearing } from "@/lib/invoice-reminder";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     const supabase = serviceClient();
     const { data: job, error: jobErr } = await supabase
       .from("jobs")
-      .select("id, total, property, client, org_id, status, customer_id")
+      .select("id, total, property, client, org_id, status, customer_id, rooms")
       .eq("id", jobId)
       .single();
     if (jobErr || !job) {
@@ -62,7 +63,10 @@ export async function POST(req: NextRequest) {
 
     // Only the OUTSTANDING BALANCE is chargeable. A client-supplied amount
     // (a deposit) is clamped to it, so deposit + balance can never over-collect.
-    const balance = Math.round(Math.max(0, invoiceTotal - alreadyPaid) * 100) / 100;
+    // A bank transfer still clearing comes off it too (it's on its way).
+    const owed = Math.max(0, invoiceTotal - alreadyPaid);
+    const clearing = Math.min(owed, bankClearing(job.rooms));
+    const balance = Math.round((owed - clearing) * 100) / 100;
     const requested = Number(amount);
     const payAmount =
       Number.isFinite(requested) && requested > 0 ? Math.min(requested, balance) : balance;
@@ -72,7 +76,7 @@ export async function POST(req: NextRequest) {
     const amountCents = Math.round(payAmount * 100);
     // Ledger classification, recorded in metadata and copied onto the payments row.
     const paymentKind =
-      payAmount < balance ? "deposit" : alreadyPaid > 0 ? "balance" : "payment";
+      payAmount < balance ? "deposit" : alreadyPaid > 0 || clearing > 0 ? "balance" : "payment";
 
     // Payout destination + subscription plan come from the job's org, not the body.
     const { data: org } = await supabase
