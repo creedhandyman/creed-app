@@ -176,6 +176,51 @@ describe("gcal sync pass", () => {
     expect(g.writes).toBe(w);
   });
 
+  test("editing the JOB (client, property) updates its existing event (jobs 3e527892 / b7c9cccc)", async () => {
+    const { g, s, run } = setup();
+    s.jobs.get("j1")!.property = "12 Elm St";
+    await run();
+    expect(g.events.get(evId("1"))!.summary).toContain("Ann Lee");
+    // The visit's own `job` text is a booking-time copy; the job's address and client change later.
+    s.jobs.get("j1")!.client = "Max";
+    s.jobs.get("j1")!.property = "425 N Park Ridge, Wichita, KS";
+    const r = await run();
+    expect(r.pushed).toBe(1);
+    const ev = g.events.get(evId("1"))!;
+    expect(ev.summary).toBe("Bo: 425 N Park Ridge, Wichita, KS — Max");
+    expect(ev.location).toBe("425 N Park Ridge, Wichita, KS");
+    expect(ev.description).toContain("Client: Max");
+    expect(ev.description).not.toContain("Ann Lee");
+    expect(g.live()).toHaveLength(1);
+    expect((await run()).pushed).toBe(0); // and settles
+  });
+
+  test("a visit with no job property still uses its own address text", () => {
+    const ev = desiredEvent({ id: 1, job: "9 Oak Ave", sched_date: "2026-11-24", note: "" }, { id: "j", property: "" }, TZ, URL0);
+    expect(ev.location).toBe("9 Oak Ave");
+  });
+
+  test("one visit Google refuses doesn't stop the others; it is retried next pass", async () => {
+    const { g, s, run } = setup();
+    s.put({ id: "2", job: "9 Oak Ave", job_id: null, sched_date: "2026-11-25", note: "" });
+    s.put({ id: "3", job: "3 Ash Rd", job_id: null, sched_date: "2026-11-26", note: "" });
+    const insert = g.insertEvent.bind(g);
+    let refuse = true;
+    g.insertEvent = async (c, body) => {
+      if (refuse && body.id === evId("1")) throw new GoogleError(400, "bad request");
+      return insert(c, body);
+    };
+    const r1 = await run();
+    expect(r1.failed).toBe(1);
+    expect(r1.firstError).toMatch(/visit 1/);
+    expect(g.events.has(evId("2"))).toBe(true);
+    expect(g.events.has(evId("3"))).toBe(true);
+    refuse = false;
+    const r2 = await run();
+    expect(r2.failed).toBe(0);
+    expect(g.live()).toHaveLength(3);
+  });
+
   test("lost mapping / overlapping passes never duplicate an event", async () => {
     const { g, s, run } = setup();
     await run();

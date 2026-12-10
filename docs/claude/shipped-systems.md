@@ -486,6 +486,16 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
     `needs_reconnect`, ONE bell alert to owners/managers (type job_scheduled),
     red banner + Reconnect in Settings. Reconnecting with the same Google
     account keeps the calendar and links; another account starts fresh.
+  - **Fixes 2026-12-10**: the event's place (title + location) is the JOB's
+    current `property`, not `schedule.job` (that's a booking-time copy that
+    never follows a job edit; job b7c9cccc showed an old address). A client /
+    property / crew / time / note change re-renders the event (hash differs →
+    patched). One visit Google refuses no longer ends the pass (it used to
+    throw, so every later visit was skipped every pass); it's counted in
+    `failed`, retried next pass, and shown as `last_error` in Settings.
+    Server-side writes (agent / Grizz `schedule_job`, `update_job`,
+    `move_visit`) call `gcal/server.ts kickOrgSync` so they sync in seconds,
+    not at the 10-min cron.
   - **.ics feed fix (same day)**: the subscribe feed wrote floating local
     times, which Google subscriptions read as UTC (jobs 5–6 h early); it now
     writes UTC instants from the org's zone (`lib/tz.ts`) + X-WR-TIMEZONE.

@@ -54,13 +54,17 @@ export interface Api {
   deleteEvent(calendarId: string, eventId: string): Promise<void>;
 }
 
-export interface SyncResult { pulled: number; pushed: number; removedInCreed: number; removedInGoogle: number; skipped: number }
+export interface SyncResult {
+  pulled: number; pushed: number; removedInCreed: number; removedInGoogle: number; skipped: number;
+  /** Visits Google refused this pass (retried next pass); firstError says why. */
+  failed: number; firstError?: string;
+}
 
 export async function syncOrg(o: {
   orgId: string; store: Store; api: Api; tz: string; appUrl: string; today: string; calendarName?: string;
 }): Promise<SyncResult> {
   const { orgId, store, api, tz, appUrl } = o;
-  const res: SyncResult = { pulled: 0, pushed: 0, removedInCreed: 0, removedInGoogle: 0, skipped: 0 };
+  const res: SyncResult = { pulled: 0, pushed: 0, removedInCreed: 0, removedInGoogle: 0, skipped: 0, failed: 0 };
 
   // ── The calendar ──
   let link = await store.link();
@@ -191,13 +195,25 @@ export async function syncOrg(o: {
     let ev: GEvent | null = null;
     const eventId = m?.event_id || eventIdFor(orgId, sid);
     try {
-      ev = m
-        ? await api.patchEvent(calId, eventId, body, m.etag)
-        : await insertOrAdopt(api, calId, eventId, body);
+      try {
+        ev = m
+          ? await api.patchEvent(calId, eventId, body, m.etag)
+          : await insertOrAdopt(api, calId, eventId, body);
+      } catch (e) {
+        if (e instanceof GoogleError && e.status === 412) { res.skipped++; continue; } // changed in Google just now — next pull decides
+        if (e instanceof GoogleError && (e.status === 404 || e.status === 410)) ev = await insertOrAdopt(api, calId, eventId, body);
+        else throw e;
+      }
     } catch (e) {
-      if (e instanceof GoogleError && e.status === 412) { res.skipped++; continue; } // changed in Google just now — next pull decides
-      if (e instanceof GoogleError && (e.status === 404 || e.status === 410)) ev = await insertOrAdopt(api, calId, eventId, body);
-      else throw e;
+      // One visit Google refuses (a bad field, a rate limit) must not stop
+      // the rest: a throw here used to end the pass, so every visit after it
+      // in the list never reached Google, pass after pass. Its mapping is
+      // left as it was, so the next pass tries it again. A revoked
+      // connection still stops everything.
+      if (e instanceof AuthError) throw e;
+      res.failed++;
+      if (!res.firstError) res.firstError = `visit ${sid}: ${e instanceof Error ? e.message : String(e)}`;
+      continue;
     }
     await setMap({ schedule_id: sid, event_id: ev.id || eventId, etag: ev.etag || null, creed_hash: hash });
     res.pushed++;

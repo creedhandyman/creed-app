@@ -9,7 +9,8 @@
  * Actions here are only ever reached from grizzAct, i.e. after a tap on the
  * confirm card (lib/grizz/step.ts never runs an action on the model's word).
  */
-import { logActivity, runTool, TOOLS, type AgentCtx, type ToolResult } from "../agent/server";
+import { GCAL_WRITE_TOOLS, logActivity, runTool, TOOLS, type AgentCtx, type ToolResult } from "../agent/server";
+import { kickOrgSync } from "../gcal/server";
 import { sameCustomer, type CustomerLike } from "../agent/customer-match";
 import { withNames } from "../agent/tools-read";
 import { addChangeOrder, readChangeOrders } from "../change-orders";
@@ -297,6 +298,7 @@ export async function grizzRunTool(ctx: AgentCtx, name: string, args: unknown, v
   if (!memoryLimit(`grizz:${ctx.userId || ctx.orgId}`, 30, 60_000)) return done({ ok: false, status: 429, error: "too many calls, slow down" }, "");
   try {
     const out = await OWN[name](ctx, a);
+    if (out.result.ok && GCAL_WRITE_TOOLS.has(name)) await kickOrgSync(ctx.orgId);
     return done(out.result, out.summary, out.jobId ?? argJob);
   } catch (e) {
     console.error(`[grizz] ${name} failed:`, e);

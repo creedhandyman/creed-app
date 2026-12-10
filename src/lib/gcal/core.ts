@@ -32,6 +32,8 @@ export interface SyncRow {
 export interface SyncJob {
   id: string;
   client?: string | null;
+  /** The job's property address: the event's place (the visit's own `job` text is a copy made when it was booked). */
+  property?: string | null;
   requested_tech?: string | null;
   total_hrs?: number | null;
   trade?: string | null;
@@ -80,7 +82,10 @@ export function excluded(row: SyncRow, job: SyncJob | undefined): boolean {
 /** The Google event Creed wants for this visit. */
 export function desiredEvent(row: SyncRow, job: SyncJob | undefined, tz: string, appUrl: string): EventBody {
   const v = visitSnap(row, job?.requested_tech);
-  const place = v.job || "Job";
+  // The job's CURRENT property, not the visit's copy: schedule.job is the
+  // address text at booking time and never follows a later edit of the job,
+  // so an event kept showing an address the job no longer had (job b7c9cccc).
+  const place = (job?.property || "").trim() || v.job || "Job";
   const crewTag = v.crew.length ? `${v.crew.map((c) => c.split(" ")[0]).join(", ")}: ` : "";
   const last = v.end || v.date;
   const multi = last > v.date;

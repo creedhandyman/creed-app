@@ -116,7 +116,8 @@ export async function syncOrgById(orgId: string, sb: SupabaseClient = serviceCli
     const result = await syncOrg({ orgId, store, api, tz, appUrl: siteOrigin(), today: todayIn(tz) });
     const cal = (await store.link()).calendar_id;
     if (cal) await ensureWatch(sb, link, api, cal);
-    await sb.from("google_calendar_links").update({ last_synced_at: new Date().toISOString(), last_error: null, sync_lock_until: null }).eq("org_id", orgId);
+    const lastError = result.failed ? `${result.failed} visit(s) not updated in Google, retrying: ${result.firstError || ""}`.slice(0, 300) : null;
+    await sb.from("google_calendar_links").update({ last_synced_at: new Date().toISOString(), last_error: lastError, sync_lock_until: null }).eq("org_id", orgId);
     return { ok: true, result };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -144,6 +145,22 @@ export async function disconnectOrg(orgId: string, sb: SupabaseClient = serviceC
   }
   await sb.from("google_calendar_events").delete().eq("org_id", orgId);
   await sb.from("google_calendar_links").delete().eq("org_id", orgId);
+}
+
+/**
+ * After a SERVER-side write to the schedule or a job (agent / Grizz tools,
+ * AppFolio import): sync this business once the response is sent, so the
+ * change reaches Google in seconds rather than at the next 10-minute cron.
+ * No-op when Google Calendar isn't connected; never throws (outside a request,
+ * e.g. in tests, `after` is unavailable and the cron still covers it).
+ */
+export async function kickOrgSync(orgId: string, sb?: SupabaseClient): Promise<void> {
+  try {
+    const { data } = await (sb || serviceClient()).from("google_calendar_links").select("status").eq("org_id", orgId).maybeSingle();
+    if (data?.status !== "active") return;
+    const { after } = await import("next/server");
+    after(() => syncSoon(orgId));
+  } catch { /* cron fallback */ }
 }
 
 /** For the kick + webhook: sync now, and if a pass is already running, try again shortly so this change isn't left for the cron. */

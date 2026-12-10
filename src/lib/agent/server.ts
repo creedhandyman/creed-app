@@ -30,6 +30,10 @@ import { parseSchedTime } from "../day-plan";
 import { isAccessToken } from "../oauth/core";
 import { applyAnswers, readAssumptions, readQuestions, type QuestionAnswer, type QuoteQuestion } from "../quote-questions";
 import { askQuoteQuestions } from "../quote-questions-server";
+import { kickOrgSync } from "../gcal/server";
+
+/** Tools whose writes change what Google Calendar shows (a visit, or a job field on its event). */
+export const GCAL_WRITE_TOOLS = new Set(["schedule_job", "update_job", "move_visit"]);
 
 export interface AgentCtx {
   supabase: SupabaseClient;
@@ -333,6 +337,8 @@ export async function runTool(ctx: AgentCtx, name: string, args: unknown, via: "
   }
   try {
     const out = await HANDLERS[def.name](ctx, a);
+    // A server-side write: the app's own kick never sees it, so sync now.
+    if (out.result.ok && GCAL_WRITE_TOOLS.has(def.name)) await kickOrgSync(ctx.orgId);
     return done(out.result, out.summary, out.jobId ?? jobId);
   } catch (e) {
     console.error(`[agent] ${name} failed:`, e);

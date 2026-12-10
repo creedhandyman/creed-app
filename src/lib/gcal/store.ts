@@ -61,7 +61,7 @@ export function supabaseStore(sb: SupabaseClient, orgId: string): Store {
     async jobsByIds(ids) {
       const out: SyncJob[] = [];
       for (const part of chunks(ids)) {
-        const { data, error } = await sb.from("jobs").select("id, client, requested_tech, total_hrs, trade, archived, status").eq("org_id", orgId).in("id", part);
+        const { data, error } = await sb.from("jobs").select("id, client, property, requested_tech, total_hrs, trade, archived, status").eq("org_id", orgId).in("id", part);
         fail("jobs", error);
         out.push(...((data || []) as SyncJob[]));
       }
