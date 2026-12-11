@@ -2,6 +2,16 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Several bank transfers at once (2026-12-11)**: the clearing marker is now
+  one entry PER CHECKOUT SESSION, `blob.bankPaymentsPending {[cs_id]: {at,
+  amount}}` (`invoice-reminder.ts applyBankPending` / `bankPendingEntries`;
+  `bankClearing` sums the live ones, `readBankPending` = newest live start).
+  The old single `bankPaymentPending` slot is still read; a session with no
+  entry of its own clears it. Why: Deborah (job 03a794b5) paid the deposit
+  and then the balance by bank; the balance's start overwrote the slot and
+  the deposit clearing deleted it, so she was shown and reminded about money
+  already sent. `setBankPending` writes only over the blob it read (3 tries);
+  the webhook skips "started" when the session is already in `payments`.
 - **A bank transfer still clearing comes off the bill (2026-12-07)** - owner:
   a customer whose ACH deposit was still clearing got re-invoiced for the
   whole job. The webhook's `bankPaymentPending {at, amount}` marker (set on

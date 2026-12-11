@@ -1,6 +1,7 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { dispatchNotifications, resolveRecipients } from "@/lib/notify-server";
 import { readBlob } from "@/lib/job-blob";
+import { applyBankPending } from "@/lib/invoice-reminder";
 
 /**
  * Owner/manager alerts for bank transfer (ACH) payments, which settle days
@@ -61,23 +62,30 @@ export async function notifyBankPayment(
 }
 
 /**
- * Mark (at = ISO time) or clear (null) "a bank transfer for this job is
- * clearing" on the job blob, so invoice reminders don't ask a customer who
- * already paid (lib/invoice-reminder.ts). Best-effort and never throws.
+ * Mark (at = ISO time) or clear (null) "this checkout session's bank transfer
+ * is clearing" on the job blob (lib/invoice-reminder.ts applyBankPending: one
+ * entry per session, so a second transfer is never erased by the first one
+ * clearing), so invoice reminders don't ask a customer who already paid.
+ * The write only lands over the blob it read (an office save or a second
+ * webhook in between is re-read and re-applied). Best-effort, never throws.
  */
 export async function setBankPending(
   supabase: SupabaseClient,
-  p: { jobId: string; orgId: string; at: string | null; amount?: number },
+  p: { jobId: string; orgId: string; sessionId: string; at: string | null; amount?: number },
 ): Promise<void> {
   try {
     if (!p.jobId || !p.orgId) return;
-    const { data } = await supabase.from("jobs").select("rooms").eq("id", p.jobId).eq("org_id", p.orgId).maybeSingle();
-    if (!data) return;
-    const blob = readBlob((data as { rooms?: unknown }).rooms) as Record<string, unknown>;
-    if (!p.at && !blob.bankPaymentPending) return;
-    if (p.at) blob.bankPaymentPending = { at: p.at, amount: Number(p.amount) || 0 };
-    else delete blob.bankPaymentPending;
-    await supabase.from("jobs").update({ rooms: JSON.stringify(blob) }).eq("id", p.jobId).eq("org_id", p.orgId);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data } = await supabase.from("jobs").select("rooms").eq("id", p.jobId).eq("org_id", p.orgId).maybeSingle();
+      if (!data) return;
+      const rooms = (data as { rooms?: unknown }).rooms;
+      const blob = readBlob(rooms) as Record<string, unknown>;
+      if (!applyBankPending(blob, p.sessionId, p.at, p.amount)) return;
+      const q = supabase.from("jobs").update({ rooms: JSON.stringify(blob) }).eq("id", p.jobId).eq("org_id", p.orgId);
+      const { data: hit } = await (rooms == null ? q.is("rooms", null) : q.eq("rooms", rooms as string)).select("id");
+      if (hit?.length) return;
+    }
+    console.error("[bank-payment] marker not saved: the job kept changing");
   } catch (e) {
     console.error("[bank-payment] marker not saved:", e);
   }

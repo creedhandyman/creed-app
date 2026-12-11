@@ -212,7 +212,12 @@ export async function POST(req: NextRequest) {
           const pay = paymentFromCheckoutSession(session);
           if (pay.orgId && pay.jobId) {
             await notifyBankPayment(supabase, { jobId: pay.jobId, orgId: pay.orgId, amount: pay.paidNow, stage: "started" });
-            await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, at: new Date().toISOString(), amount: pay.paidNow });
+            // Stripe doesn't promise event order: if this session's transfer
+            // already cleared (it's in the ledger), don't mark it clearing again.
+            const { data: landed } = await supabase.from("payments").select("id").eq("stripe_session_id", session.id).limit(1);
+            if (!landed?.length) {
+              await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, sessionId: session.id, at: new Date().toISOString(), amount: pay.paidNow });
+            }
           }
         }
         break;
@@ -227,7 +232,7 @@ export async function POST(req: NextRequest) {
           const failed = await fulfillCheckoutJobPayment(session, stripe);
           if (failed) return failed;
           const pay = paymentFromCheckoutSession(session);
-          if (pay.jobId && pay.orgId) await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, at: null });
+          if (pay.jobId && pay.orgId) await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, sessionId: session.id, at: null });
         }
         break;
       }
@@ -267,7 +272,7 @@ export async function POST(req: NextRequest) {
         const pay = paymentFromCheckoutSession(session);
         if (pay.jobId && pay.orgId) {
           await notifyBankPayment(supabase, { jobId: pay.jobId, orgId: pay.orgId, amount: pay.paidNow, stage: "failed" });
-          await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, at: null });
+          await setBankPending(supabase, { jobId: pay.jobId, orgId: pay.orgId, sessionId: session.id, at: null });
         }
         break;
       }
