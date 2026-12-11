@@ -60,6 +60,27 @@ test("an office save between read and write survives the approval", async () => 
   expect(T.job.status).toBe("accepted");
 });
 
+test("a quote saved with an EMPTY signature ('') can be approved (job b7c9cccc)", async () => {
+  // The app stores "" for unsigned jobs; the write used to require NULL and
+  // answered "This quote has already been approved." to every such customer.
+  T.job = { id: "j1", status: "quoted", client_signature: "", approved_at: null, archived: false, org_id: "o", customer_id: "c1", total: 147.63,
+    rooms: JSON.stringify({ rooms: [{ name: "Appliance", items: [line] }] }), property: "425 N Park Ridge", client: "Deborah" };
+  const r = await POST(req());
+  expect(r.status).toBe(200);
+  expect(T.job.client_signature).toBe("Pat Lee");
+  expect(T.job.status).toBe("accepted");
+  expect(T.job.approved_at).toBeTruthy();
+});
+
+test("an empty-signature quote signed by someone else in between is refused once", async () => {
+  T.job = { id: "j1", status: "quoted", client_signature: "", archived: false, org_id: "o", customer_id: null, total: 76,
+    rooms: JSON.stringify({ rooms: [{ name: "Carpentry", items: [line] }] }), property: "12 Elm", client: "Pat" };
+  T.beforeFirstUpdate = () => { T.job.client_signature = "Other Person"; T.job.status = "accepted"; };
+  const r = await POST(req());
+  expect(r.status).toBe(409);
+  expect(T.job.client_signature).toBe("Other Person");
+});
+
 test("a second approval is still refused", async () => {
   T.job = { id: "j1", status: "accepted", client_signature: "Someone", archived: false, org_id: "o", customer_id: null, total: 76,
     rooms: JSON.stringify({ rooms: [{ name: "Carpentry", items: [line] }] }), property: "12 Elm", client: "Pat" };

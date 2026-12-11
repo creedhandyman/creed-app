@@ -191,8 +191,14 @@ export async function POST(req: NextRequest) {
     // And only over the blob as it was read: an office save landing in
     // between was overwritten by the approval's copy (2.0 roadmap). Then the
     // approval is re-applied on the fresh copy, once.
+    // "Still unsigned" = the blank signature we READ: NULL or "" (the app
+    // saves new jobs with ""; every unsigned job in prod has it). Matching
+    // only NULL refused every such approval as "already approved" (Deborah,
+    // job b7c9cccc, 2026-12-11).
     const write = (row: typeof job, patch: Record<string, unknown>) => {
-      const q = supabase.from("jobs").update(patch).eq("id", jobId).is("client_signature", null);
+      const sig = row.client_signature as string | null | undefined;
+      const base = supabase.from("jobs").update(patch).eq("id", jobId);
+      const q = sig == null ? base.is("client_signature", null) : base.eq("client_signature", sig);
       return (row.rooms == null ? q.is("rooms", null) : q.eq("rooms", row.rooms as string)).select("id");
     };
     let built = build(job);
