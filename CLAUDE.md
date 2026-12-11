@@ -539,7 +539,7 @@ When you ship a feature or add a migration, add the entry THERE, not here.
   `/status`, invoice texts all follow); confirmed only by re-querying
   queryPaymentStatus, then the shared `fulfillJobPayment` (ledger key
   `dv_<reference>`); refunds / voids on the job screen via iPOS Transact →
-  `recordJobRefund`. Needs SQL `20261205_dejavoo_payments.sql` (NOT run) and
+  `recordJobRefund`. SQL `20261205_dejavoo_payments.sql` run 2026-12-11; still needs
   Vercel env `PROCESSOR_CREDS_KEY`. FEED (CloudPOS / terminal charges) is
   phase 2; Tap to Pay not now. Details, deviations from the plan, open
   questions: `docs/claude/dejavoo-payments.md`.

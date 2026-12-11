@@ -13,7 +13,7 @@ Moved out of CLAUDE.md to keep it short. Newest first. Each entry says whether i
   says "being set up" and every text goes from Creed's shared number. Also
   gated by Vercel env `ORG_SMS_NUMBERS=1` (off by default).
 
-- Dejavoo card payments (2026-12-05, **NOT run** — needs Bernard's yes):
+- Dejavoo card payments (2026-12-05, **run in prod 2026-12-11** on Bernard's yes; all orgs stayed card_processor stripe):
   file `supabase/migrations/20261205_dejavoo_payments.sql` (safe to re-run).
   New tables `org_payment_processors` (encrypted credentials per business)
   and `payment_attempts` (one row per pay link), both RLS ON with NO client
