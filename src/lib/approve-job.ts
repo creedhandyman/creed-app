@@ -22,11 +22,17 @@ type JobRow = { status?: string | null; rooms?: unknown; total?: number | string
 
 export function applyApproval(
   job: JobRow,
-  opts: { signature: string; tier?: TierKey | null; nowIso: string; via?: ApprovalVia; by?: string; signer?: string; ip?: string | null },
+  opts: {
+    signature: string; tier?: TierKey | null; nowIso: string; via?: ApprovalVia; by?: string; signer?: string; ip?: string | null;
+    /** The business's time zone (organizations.booking_tz via orgToday). The
+     *  server runs on UTC, so without it an evening signature in Wichita was
+     *  dated the NEXT day (burn sweep 2026-12-12). */
+    tz?: string | null;
+  },
 ): { patch: Record<string, unknown>; blob: Record<string, unknown> | null; approval: ApprovalRecord | null } {
   const patch: Record<string, unknown> = {
     client_signature: opts.signature,
-    signature_date: new Date(opts.nowIso).toLocaleDateString(),
+    signature_date: signatureDate(opts.nowIso, opts.tz),
     approved_at: opts.nowIso,
     approved_ip: opts.ip || null,
   };
@@ -79,6 +85,17 @@ export function applyApproval(
     blob.approval = approval;
   }
   return { patch, blob, approval };
+}
+
+/** The calendar day a signature was made, as M/D/YYYY, in the business's
+ *  time zone. An unknown / invalid zone keeps the old reading (the clock of
+ *  whatever machine runs this). */
+export function signatureDate(nowIso: string, tz?: string | null): string {
+  const d = new Date(nowIso);
+  if (tz) {
+    try { return new Intl.DateTimeFormat("en-US", { timeZone: tz }).format(d); } catch { /* bad zone */ }
+  }
+  return d.toLocaleDateString();
 }
 
 /**

@@ -101,6 +101,16 @@ test("a replaced card or a changed fee gets a new charge key (2.0 sweep)", () =>
   expect(savedCardChargeKey("job-1", 58401, 0, "pm_old", 0)).not.toBe(k);
 });
 
+test("a charge after a refund gets a new key; a retry with no new ledger row keeps it (burn sweep)", () => {
+  // Same amount, same paid-to-date (the refund put it back), but the ledger
+  // grew by the charge and its refund.
+  const first = savedCardChargeKey("job-1", 10000, 0, "pm_1", 0, 0);
+  expect(savedCardChargeKey("job-1", 10000, 0, "pm_1", 0, 2)).not.toBe(first);
+  expect(savedCardChargeKey("job-1", 10000, 0, "pm_1", 0, 0)).toBe(first);
+  // Jobs with no ledger rows keep the exact key they had before this change.
+  expect(first).toBe(savedCardChargeKey("job-1", 10000, 0, "pm_1", 0));
+});
+
 test("a failed charge always points to a pay link", () => {
   expect(savedCardFailureMessage({ code: "authentication_required" })).toMatch(/confirm this charge.*pay link/);
   expect(savedCardFailureMessage({ type: "StripeCardError", code: "card_declined" })).toMatch(/declined.*pay link/);

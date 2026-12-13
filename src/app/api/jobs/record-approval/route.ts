@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
 import { applyApproval } from "@/lib/approve-job";
+import { orgToday } from "@/lib/booking-server";
 import type { ApprovalVia } from "@/lib/approval";
 import { readBlob } from "@/lib/job-blob";
 
@@ -68,7 +69,10 @@ export async function POST(req: NextRequest) {
     } catch { /* email fallback */ }
 
     const nowIso = new Date().toISOString();
+    // Signed date = the business's calendar day, not the UTC server's.
+    const tz = await orgToday(supabase, job.org_id).then((o) => o.tz, () => null);
     const { patch, blob, approval } = applyApproval(job, {
+      tz,
       // A drawn signature prints as the signature; otherwise their name does.
       signature: drawn || name,
       tier,

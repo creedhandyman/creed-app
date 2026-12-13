@@ -89,18 +89,11 @@ async function applyTimed(promo: TimedPromo, orgId: string) {
   }
 
   const end = promoEndFor(promo, orgTrialEnd(org));
-  // Already trialing in Stripe: Stripe bills on its own trial end, so move
-  // that first; if Stripe refuses, the code is not used up.
   const ext = stripeTrialExtension(org, end);
-  if (ext) {
-    if (!process.env.STRIPE_SECRET_KEY) return NextResponse.json({ ok: false, error: "Billing isn't set up" }, { status: 500 });
-    try {
-      await new Stripe(process.env.STRIPE_SECRET_KEY).subscriptions.update(ext.subscriptionId, { trial_end: ext.trialEnd, proration_behavior: "none" });
-    } catch (e) {
-      console.error("[promo] could not extend the Stripe trial:", e);
-      return NextResponse.json({ ok: false, error: "Couldn't apply the code to your subscription. Try again in a minute." }, { status: 502 });
-    }
-  }
+  if (ext && !process.env.STRIPE_SECRET_KEY) return NextResponse.json({ ok: false, error: "Billing isn't set up" }, { status: 500 });
+  // Secure this business's use of the code FIRST; only then move Stripe's
+  // trial. Moving Stripe first gave the free months away even when the code
+  // turned out to be used up (burn sweep 2026-12-12).
   if (!tableMissing) {
     const { error: insErr } = await sb.from("promo_redemptions").insert({ promo_id: promo.id, org_id: orgId });
     if (insErr) return NextResponse.json({ ok: false, error: "This promo code has already been used" }, { status: 400 });
@@ -110,6 +103,18 @@ async function applyTimed(promo: TimedPromo, orgId: string) {
     if ((count || 0) > promo.maxUses) {
       await sb.from("promo_redemptions").delete().eq("promo_id", promo.id).eq("org_id", orgId);
       return NextResponse.json({ ok: false, error: "This promo code has already been used" }, { status: 400 });
+    }
+  }
+  // Already trialing in Stripe: Stripe bills on its own trial end, so move
+  // that too. If Stripe refuses, the use is given back (the code is not used
+  // up) and nothing else changes.
+  if (ext) {
+    try {
+      await new Stripe(process.env.STRIPE_SECRET_KEY!).subscriptions.update(ext.subscriptionId, { trial_end: ext.trialEnd, proration_behavior: "none" });
+    } catch (e) {
+      console.error("[promo] could not extend the Stripe trial:", e);
+      if (!tableMissing) await sb.from("promo_redemptions").delete().eq("promo_id", promo.id).eq("org_id", orgId);
+      return NextResponse.json({ ok: false, error: "Couldn't apply the code to your subscription. Try again in a minute." }, { status: 502 });
     }
   }
   const { error } = await sb.from("organizations").update({ trial_ends_at: end.toISOString() }).eq("id", orgId);

@@ -229,12 +229,19 @@ export function buildSavedCardChargeParams(i: SavedCardChargeInput): StripeInten
  * save failure returns the same charge, while the next real charge (paid-to-
  * date has moved) gets a new key.
  */
-export function savedCardChargeKey(jobId: string, amountCents: number, paidCents: number, paymentMethodId = "", feeCents = 0): string {
+export function savedCardChargeKey(jobId: string, amountCents: number, paidCents: number, paymentMethodId = "", feeCents = 0, ledgerRows = 0): string {
   // The card and the platform fee are in the key too: Stripe refuses a
   // reused key whose request differs, so a replaced card or a fee that
   // changed (the monthly cap was reached) used to block the charge for a
   // day with "won't charge twice" (2.0 sweep).
-  return `card-on-file:${jobId}:${Math.round(amountCents)}:${Math.round(paidCents)}:${paymentMethodId}:${Math.round(feeCents)}`;
+  // So is the number of rows on the job's payments ledger: a refund puts
+  // paid-to-date back where it was, and without it charging again after a
+  // refund reused the key, so Stripe returned the old (refunded) charge and
+  // the owner was told the card was charged when it wasn't (burn sweep
+  // 2026-12-12). A retry after a failed save adds no row, so it still lands
+  // on the same charge.
+  const base = `card-on-file:${jobId}:${Math.round(amountCents)}:${Math.round(paidCents)}:${paymentMethodId}:${Math.round(feeCents)}`;
+  return ledgerRows > 0 ? `${base}:${Math.round(ledgerRows)}` : base;
 }
 
 /** Plain words for the owner when a saved-card charge doesn't go through. */

@@ -11,6 +11,7 @@ import { applySmsConsent } from "@/lib/sms-consent";
 import { recordCustomerSmsConsent } from "@/lib/sms-consent-server";
 import { notifyQuoteApproved } from "@/lib/notify-server";
 import { tryReadBlob } from "@/lib/job-blob";
+import { orgToday } from "@/lib/booking-server";
 
 export const dynamic = "force-dynamic";
 
@@ -155,6 +156,9 @@ export async function POST(req: NextRequest) {
 
     const ip = getClientIp(req);
     const nowIso = new Date().toISOString();
+    // The business's time zone, so the signed date is ITS calendar day (the
+    // server's clock is UTC). Best-effort: unknown = the old reading.
+    const tz = await orgToday(supabase, job.org_id).then((o) => o.tz, () => null);
 
     // Lock the job to what was approved (status, picked option's price +
     // work order, approval record) — shared with owner-recorded approvals.
@@ -168,7 +172,7 @@ export async function POST(req: NextRequest) {
     }
     // The patch for a given copy of the job (the approval goes on ITS blob).
     const build = (row: typeof job) => {
-      const built = applyApproval(row, { signature: signatureValue, tier, nowIso, via: "online", ip });
+      const built = applyApproval(row, { signature: signatureValue, tier, nowIso, via: "online", ip, tz });
       if (built.blob) {
         // Text-message consent from the approval page's optional box — kept
         // with the job as proof of opt-in (sms-consent.ts). Unchecked never

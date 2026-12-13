@@ -83,6 +83,21 @@ export async function POST(req: NextRequest) {
   const amountCents = Math.round(payAmount * 100);
   const kind = payAmount < balance ? "deposit" : alreadyPaid > 0 ? "balance" : "payment";
 
+  // How many rows the job's payments ledger has (charges AND refunds) — part
+  // of the charge key, so a charge after a refund is a NEW charge (see
+  // savedCardChargeKey). A read that fails for any reason but a missing table
+  // refuses: guessing a count could charge a retry twice.
+  let ledgerRows = 0;
+  {
+    const { data: rows, error: rowsErr } = await supabase.from("payments").select("id").eq("job_id", job.id);
+    if (rowsErr) {
+      const missing = rowsErr.code === "42P01" || /does not exist/i.test(rowsErr.message || "");
+      if (!missing) return NextResponse.json({ error: "Couldn't check this job's payments. Try again in a minute." }, { status: 503 });
+    } else {
+      ledgerRows = (rows || []).length;
+    }
+  }
+
   const platformFeeCents = await platformFeeFor(supabase, orgId, org.subscription_plan ?? null, amountCents);
   const params = buildSavedCardChargeParams({
     job,
@@ -101,7 +116,7 @@ export async function POST(req: NextRequest) {
   let intentId: string;
   try {
     const pi = await stripe.paymentIntents.create(params as Parameters<typeof stripe.paymentIntents.create>[0], {
-      idempotencyKey: savedCardChargeKey(job.id, amountCents, Math.round(alreadyPaid * 100), cust.card_payment_method_id, platformFeeCents),
+      idempotencyKey: savedCardChargeKey(job.id, amountCents, Math.round(alreadyPaid * 100), cust.card_payment_method_id, platformFeeCents, ledgerRows),
     });
     if (pi.status !== "succeeded") {
       // Cards settle at once; anything else (needs the customer, processing)
