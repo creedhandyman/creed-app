@@ -6,6 +6,7 @@ import { db } from "@/lib/supabase";
 import { peekNavIntent, clearNavIntent, goWithIntent } from "@/lib/nav-intent";
 import { parseSchedTime, parseSchedCrew, entryJob, isJobScheduled, readyToBook, afterVisitRemoved, editedVisitEnd } from "@/lib/day-plan";
 import { stripNoteParts } from "@/lib/dispatch-week";
+import { workRuns, workDaysFor, cancelDay, runFields, type Run } from "@/lib/work-days";
 import BookingRequests from "@/components/BookingRequests";
 import type { ScheduleEntry } from "@/lib/types";
 import { t } from "@/lib/i18n";
@@ -164,6 +165,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
   const loadAll = useStore((s) => s.loadAll);
   const darkMode = useStore((s) => s.darkMode);
   const user = useStore((s) => s.user);
+  const org = useStore((s) => s.org);
   const isAdmin = user?.role === "owner" || user?.role === "manager";
 
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -285,16 +287,34 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
     const note = parts.join(" · ");
     // Multi-day jobs span sched_date..end_date.
     const endDate = editedVisitEnd(editSched, dropTarget, endTarget);
+    // A multi-day range covers WORKING days only (lib/work-days): one row per
+    // run of working days, so a 3-week job never lands on a weekend — here,
+    // in Google Calendar, or in reminders. The first run is the entry being
+    // saved; the others are new rows. Online-booking rows are never split.
+    const runs: Run[] = endDate && !editSched?.booking_status
+      ? workRuns(dropTarget, endDate, workDaysFor(org))
+      : [[dropTarget, endDate || dropTarget]];
+    const first = runFields(runs[0]);
+    const lastDay = runs[runs.length - 1][1];
+    const spanEnd = lastDay > first.sched_date ? lastDay : null;
+    // The other runs: same job, same time / crew / notes.
+    const addRuns = async () => {
+      for (const r of runs.slice(1)) {
+        const row: Record<string, unknown> = { job: armedJob, note, ...runFields(r) };
+        if (armedJobId) row.job_id = armedJobId;
+        await db.post("schedule", row);
+      }
+    };
     if (editSched) {
       // Edit / move an existing entry.
-      const patch: Record<string, unknown> = { sched_date: dropTarget, note };
+      const patch: Record<string, unknown> = { sched_date: first.sched_date, note };
       // Moved to another day: the customer was reminded about the OLD day (or
       // not yet at all), so let the reminder go out again for the new one.
-      if (editSched.sched_date !== dropTarget) patch.reminder_sent_at = null;
+      if (editSched.sched_date !== first.sched_date) patch.reminder_sent_at = null;
       // Set end_date for a multi-day range, or clear it when an existing
       // multi-day entry is shortened to a single day. Left untouched for
       // single→single edits so the column isn't referenced pre-migration.
-      if (endDate) patch.end_date = endDate;
+      if (first.end_date) patch.end_date = first.end_date;
       else if (editSched.end_date) patch.end_date = null;
       // Online-booking rows also keep the time in start_time (their per-slot
       // unique index): keep it in step with the note, or clear it with it.
@@ -302,18 +322,20 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
       if (editSched.booking_status) patch.start_time = parseSchedTime(note) || null;
       // Failed write (already toasted) — keep the modal open to retry.
       if (!await db.patch("schedule", editSched.id, patch)) return;
+      await addRuns();
       // Tell the crew: added → booked, moved → changed, dropped → taken off.
-      sendScheduleNotices(noticesFor(editSched, { ...editSched, sched_date: dropTarget, note, end_date: endDate }));
+      sendScheduleNotices(noticesFor(editSched, { ...editSched, sched_date: first.sched_date, note, end_date: spanEnd }));
     } else {
       // Only send end_date for a real range so single-day scheduling still
       // works before the `end_date` column migration runs.
-      const payload: Record<string, unknown> = { sched_date: dropTarget, job: armedJob, note };
+      const payload: Record<string, unknown> = { sched_date: first.sched_date, job: armedJob, note };
       if (armedJobId) payload.job_id = armedJobId;
-      if (endDate) payload.end_date = endDate;
+      if (first.end_date) payload.end_date = first.end_date;
       // Only bump the job to "scheduled" once the calendar entry exists —
       // otherwise it drops out of Unscheduled with nothing on the calendar.
       if (await db.post("schedule", payload) === null) return;
-      sendScheduleNotices(noticesFor(null, { job: armedJob, job_id: armedJobId, sched_date: dropTarget, end_date: endDate, note }));
+      await addRuns();
+      sendScheduleNotices(noticesFor(null, { job: armedJob, job_id: armedJobId, sched_date: first.sched_date, end_date: spanEnd, note }));
       const matched = armedJobId
         ? jobs.find((j) => j.id === armedJobId && (j.status === "quoted" || j.status === "accepted"))
         : jobs.find((j) => j.property === armedJob && (j.status === "quoted" || j.status === "accepted"));
@@ -441,9 +463,15 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
     if (!target) return;
     if (!await useStore.getState().showConfirm(t("sched.removeFromSchedule"), `${t("sched.unscheduleConfirm")} ${target.job}?`)) return;
     // A failed delete (already toasted) keeps the sheet open to retry.
-    if (!await db.del("schedule", target.id)) return;
-    sendScheduleNotices(noticesFor(target, null));
+    if (!await removeVisit(target)) return;
     setEditSched(null); setArmedJob(null); setArmedJobId(null); setDropTarget(null); setQsNote("");
+    useStore.getState().showToast(t("sched.removedFromSchedule"), "info");
+    await loadAll();
+  };
+  // Delete one schedule row. False = the delete failed (already toasted).
+  const removeVisit = async (target: typeof schedule[number]): Promise<boolean> => {
+    if (!await db.del("schedule", target.id)) return false;
+    sendScheduleNotices(noticesFor(target, null));
     // Show it NOW: drop the visit from the store and, if it was the job's
     // last one, put the job back to its pre-scheduled status — so it's in
     // Dispatch's "Needs scheduling" (and Unscheduled) right away, not after
@@ -456,19 +484,62 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
       schedule: r.schedule,
       ...(back && jobId ? { jobs: st.jobs.map((j) => (j.id === jobId ? { ...j, status: back } : j)) } : {}),
     });
-    useStore.getState().showToast(t("sched.removedFromSchedule"), "info");
     // That was the job's last visit: take it back out of "scheduled" on the
-    // server too, then sync. (A load already in flight may briefly hand back
-    // the old list; the fresh load queued behind it settles it.)
+    // server too. (A load already in flight may briefly hand back the old
+    // list; the caller's fresh load settles it.)
     if (back && jobId) await db.patch("jobs", jobId, { status: back });
+    return true;
+  };
+
+  // The calendar's X: cancel ONE day of a visit (lib/work-days cancelDay).
+  // Only that day comes off — the row shrinks or splits around it; the job
+  // and its other days stay. Its only day → the row goes (same as Unschedule).
+  // Google Calendar follows on its own (every db write kicks the sync).
+  const cancelVisitDay = async (s: typeof schedule[number], day: string) => {
+    const runs = cancelDay(s, day);
+    const label = new Date(day + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    const ok = await useStore.getState().showConfirm(
+      t("sched.cancelDayTitle"),
+      `${label} ${t("sched.cancelDayFor")} ${s.job}. ${runs.length ? t("sched.cancelDayKeep") : t("sched.cancelDayLast")}`,
+      { confirmLabel: t("sched.cancelDayYes"), cancelLabel: t("sched.keepDay"), danger: true },
+    );
+    if (!ok) return;
+    setVisitSheet(null);
+    if (!runs.length) {
+      if (!await removeVisit(s)) return;
+    } else {
+      const [head, ...rest] = runs.map(runFields);
+      const patch: Record<string, unknown> = { sched_date: head.sched_date, end_date: head.end_date };
+      // Its first day changed: the reminder (if sent) was for the old one.
+      if (head.sched_date !== s.sched_date) patch.reminder_sent_at = null;
+      if (!await db.patch("schedule", s.id, patch)) return;
+      for (const r of rest) {
+        const row: Record<string, unknown> = { job: s.job, note: s.note || "", ...r };
+        if (s.job_id) row.job_id = s.job_id;
+        await db.post("schedule", row);
+      }
+      const lastDay = runs[runs.length - 1][1];
+      sendScheduleNotices(noticesFor(s, { ...s, sched_date: head.sched_date, end_date: lastDay > head.sched_date ? lastDay : null }));
+    }
+    useStore.getState().showToast(t("sched.dayCancelled"), "info");
     await loadAll();
   };
+  // A small X on a visit for that day (owners / managers).
+  const cancelX = (s: typeof schedule[number], day: string, style?: React.CSSProperties) => isAdmin ? (
+    <button
+      type="button"
+      aria-label={t("sched.cancelDay")}
+      title={t("sched.cancelDay")}
+      onClick={(e) => { e.stopPropagation(); void cancelVisitDay(s, day); }}
+      style={{ width: 26, height: 26, flexShrink: 0, borderRadius: 8, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "1px solid var(--color-border-dark)", color: "var(--color-accent-red)", cursor: "pointer", padding: 0, ...style }}
+    ><Icon name="close" size={13} color="var(--color-accent-red)" /></button>
+  ) : null;
 
   // One visit's card: address (opens Maps), time · crew · note, Edit / Open
   // job / Start, and the On the way buttons. Shown in the selected-day list
   // and in the sheet a tap on a job opens (Week + Day views). onAct runs
   // before Edit so the sheet can close and let the edit sheet take over.
-  const visitCard = (s: typeof schedule[number], onAct?: () => void) => {
+  const visitCard = (s: typeof schedule[number], onAct?: () => void, day?: string) => {
       // Match the schedule entry's free-text property string back
       // to a real Job row so we can wire SMS notifications. Last-
       // updated wins on duplicates so the most recent quote at
@@ -493,7 +564,8 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
             </div>
             {/* marginLeft auto keeps the buttons right-aligned when
                 a long address wraps them onto their own line. */}
-            <div style={{ display: "flex", gap: 6, flexShrink: 0, marginLeft: "auto" }}>
+            <div style={{ display: "flex", gap: 6, flexShrink: 0, marginLeft: "auto", alignItems: "center" }}>
+              {day && cancelX(s, day, { width: 30, height: 30 })}
               <button
                 className="bo"
                 onClick={() => { onAct?.(); openEdit(s); }}
@@ -641,6 +713,9 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
                     <input type="date" value={endTarget || ""} min={dropTarget || undefined} onChange={(e) => setEndTarget(e.target.value || null)} style={field} />
                   </div>
                 </div>
+                {endTarget && dropTarget && endTarget > dropTarget && !editSched?.booking_status && (
+                  <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>{t("sched.workDaysOnly")}</div>
+                )}
                 {suggestion && suggestion.date !== dropTarget && (
                   <button
                     type="button"
@@ -701,7 +776,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
               </h4>
               <button className="bo" onClick={() => setVisitSheet(null)} aria-label={t("common.close")} style={{ padding: "4px 10px" }}><Icon name="close" size={14} /></button>
             </div>
-            {visitCard(sheetEntry, () => setVisitSheet(null))}
+            {visitCard(sheetEntry, () => setVisitSheet(null), visitSheet.day)}
           </div>
         </div>
       )}
@@ -767,7 +842,8 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
                   {/* Tap → the job sheet for the VIEWED day (edit / open / start). */}
                   <div onClick={() => setVisitSheet({ id: s.id, day: ds })} style={{ flex: 1, position: "relative", overflow: "hidden", background: darkMode ? "#16161f" : "#fff", border: "1px solid var(--color-border-dark)", borderRadius: 13, padding: "10px 11px 10px 15px", cursor: "pointer" }}>
                     <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: color, boxShadow: darkMode ? `0 0 10px ${color}, 0 0 20px -2px ${color}` : "none" }} />
-                    <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 15, letterSpacing: ".3px" }}>{s.job}</div>
+                    {cancelX(s, ds, { position: "absolute", top: 8, right: 8 })}
+                    <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 15, letterSpacing: ".3px", paddingRight: isAdmin ? 30 : 0 }}>{s.job}</div>
                     <div style={{ fontSize: 12, color: "var(--color-dim)", marginTop: 2 }}>{meta}{(() => { const sp = dayOfSpan(s, ds); return sp ? ` · ${t("sched.day")} ${sp.idx} ${t("sched.ofDay")} ${sp.total}` : ""; })()}</div>
                     {crew.length > 0 && (
                       <div style={{ display: "flex", marginTop: 7 }}>
@@ -835,6 +911,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
                       <span style={{ width: 7, height: 7, borderRadius: "50%", background: color, boxShadow: `0 0 6px ${color}`, flexShrink: 0 }} />
                       <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.job}{time ? ` · ${fmt12(time)}` : ""}{(() => { const sp = dayOfSpan(s, ds); return sp ? ` · ${t("sched.dayShort")}${sp.idx}/${sp.total}` : ""; })()}</span>
                       {wlabel && <span style={{ fontSize: 11, color: "var(--color-dim)", whiteSpace: "nowrap", flexShrink: 0 }}>{wlabel}</span>}
+                      {cancelX(s, ds, { width: 24, height: 24 })}
                     </div>
                   );
                 })}
@@ -967,7 +1044,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
               {dayItems.length === 0 ? (
                 <p className="dim" style={{ fontSize: 13 }}>{t("sched.noJobs")}</p>
               ) : (
-                dayItems.map((s) => visitCard(s))
+                dayItems.map((s) => visitCard(s, undefined, selectedDay))
               )}
             </div>
           );

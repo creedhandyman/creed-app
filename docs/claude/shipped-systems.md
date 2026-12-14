@@ -2,6 +2,24 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Cancel one day + multi-day jobs skip weekends (2026-12-14)** - owner ask.
+  Rules live in `lib/work-days.ts` (tested, `work-days.test.ts`). (1) Saving a
+  multi-day range in Schedule's sheet writes one row per RUN of working days
+  (`workRuns`): Dec 7-23 becomes Dec 7-11, 14-18, 21-23. Runs, not one row per
+  day, so the customer gets one reminder per run, not one every evening. The
+  first run is the row being saved / edited; the others are new rows with the
+  same note. One-day visits are never moved (a Saturday visit stays); a range
+  with no working day in it is kept whole; online-booking rows never split.
+  (2) The red X on a visit (Week rows, Day blocks, the job sheet, Month's day
+  list; owner/manager only) cancels ONE day after a confirm: `cancelDay` →
+  the row shrinks or splits around the day (first run patches the row, the
+  rest are inserts); its only day → `removeVisit` (same as Unschedule: job
+  back to its pre-scheduled status when it was the last visit). Google
+  Calendar follows through the normal db-write kick (patched event + new
+  events / deleted event). Working days: NO per-business setting exists yet,
+  so `workDaysFor()` returns Mon-Fri for everyone; add a setting there only.
+  Range rows saved BEFORE this still cover weekends until edited + saved
+  (re-splits) or their weekend days are X'd.
 - **Several bank transfers at once (2026-12-11)**: the clearing marker is now
   one entry PER CHECKOUT SESSION, `blob.bankPaymentsPending {[cs_id]: {at,
   amount}}` (`invoice-reminder.ts applyBankPending` / `bankPendingEntries`;

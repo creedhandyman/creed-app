@@ -305,6 +305,9 @@ Excluded from the app's tsconfig; has its own package.json/node_modules.
   - `lib/trade-classify.ts pickTrade` — the trade bucket of every quote line
     (owner's pick → overrides → keep bucket unless clearly wrong → scorer);
     damage words like "water damage" never mean Plumbing alone (2026-11-17).
+  - `lib/work-days.ts` — multi-day bookings cover working days only (`workRuns`,
+    Mon-Fri until a setting exists: `workDaysFor`) and the calendar X cancels
+    one day (`cancelDay`). See shipped-systems.md.
   - `lib/nav-intent.ts` for every deep link; day-plan / dispatch-week
     `parseSchedTime` / `parseSchedCrew` / `stripNoteParts` for 🕐/👷 notes.
   - Server: `lib/cron-auth.ts` `cronAuth`; `lib/payment-fulfillment.ts`
