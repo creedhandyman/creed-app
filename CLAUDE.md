@@ -305,6 +305,13 @@ Excluded from the app's tsconfig; has its own package.json/node_modules.
   - `lib/trade-classify.ts pickTrade` — the trade bucket of every quote line
     (owner's pick → overrides → keep bucket unless clearly wrong → scorer);
     damage words like "water damage" never mean Plumbing alone (2026-11-17).
+  - `lib/quote-review.ts` — the deterministic nets under the AI quote prompt
+    (2026-12-15, Emporia review): one supplies line per kind, Compliance-type
+    pseudo-rooms covered by Whole Property lines, travel 0.5h per day on
+    site, a $0 asbestos/lead testing note, and owner notes for double dump
+    fees, paint/primer quantities, repaint lines with no paint, water damage
+    quoted as caulk and P/D findings no line names. Log each reviewed quote's
+    misses in /mnt/project-files/creed-quotes/quote-review-log.md.
   - `lib/work-days.ts` — multi-day bookings cover working days only (`workRuns`,
     Mon-Fri until a setting exists: `workDaysFor`) and the calendar X cancels
     one day (`cancelDay`). See shipped-systems.md.
