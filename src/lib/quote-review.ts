@@ -113,13 +113,14 @@ export function findingWords(name: string): string[] {
     .map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
 }
 
-/** True when some quote line mentions the finding (any content word). */
+/** True when some quote line names the finding (any content word, as a
+ *  whole word: "fire" must not match "fireplace"). */
 export function findingCovered(findingName: string, lines: RoomItem[]): boolean {
   const words = findingWords(findingName);
   if (!words.length) return true; // nothing to match on — don't flag
   return lines.some((it) => {
-    const t = lineText(it);
-    return words.some((w) => t.includes(w));
+    const lw = new Set(findingWords(lineText(it)));
+    return words.some((w) => lw.has(w));
   });
 }
 
@@ -140,7 +141,9 @@ export function pseudoRoomCovered(room: ReviewInspectionRoom, rooms: Room[]): bo
 /* 3. Multi-day travel and setup                                        */
 /* ------------------------------------------------------------------ */
 
-const TRAVEL_LINE = /—\s*travel\b|^travel\b|travel,\s*prep/i;
+/** "Whole Property — Travel…", "Whole Property - Travel…" (either dash), a
+ *  line that starts "Travel", or "…travel, prep…". */
+const TRAVEL_LINE = /(?:^|[—–-]\s*)travel\b|travel,\s*prep/i;
 const SETUP_LINE = /setup|set-up|daily clean.?up|final walk/i;
 
 /** Days on site: the larger of the AI's estimate and labor ÷ (crew × 8h). */

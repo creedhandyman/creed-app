@@ -78,6 +78,10 @@ describe("damaged-room safety net and checklist pseudo-rooms", () => {
   it("real rooms never use this shortcut", () => {
     expect(pseudoRoomCovered(insp("Kitchen", [["Fire Extinguisher", "P"]]), quote)).toBe(false);
   });
+  it("matches whole words: fireplace work does not cover a missing fire extinguisher", () => {
+    const fireplace: Room[] = [{ name: "Carpentry", items: [item("Living Room — Repair fireplace surround", 2, [{ n: "Fireplace trim", c: 40 }])] }];
+    expect(pseudoRoomCovered(insp("Compliance", [["Fire Extinguisher", "P"]]), fireplace)).toBe(false);
+  });
   it("finding names split into stemmed content words", () => {
     expect(findingWords("Range Hood/Microwave")).toEqual(["range", "hood", "microwave"]);
     expect(findingWords("GFCI Outlets")).toEqual(["gfci", "outlet"]);
@@ -100,6 +104,14 @@ describe("multi-day travel", () => {
     expect(travel.detail).toBe("Whole Property — Travel: about 13 days on site at 0.5 hr a day");
     expect(out.notes.join(" ")).toMatch(/Setup, daily cleanup and final walk/);
     expect(out.rooms.flatMap((r) => r.items)).toHaveLength(2); // nothing added
+  });
+  it("knows a travel line written with a plain hyphen", () => {
+    const rooms: Room[] = [
+      { name: "Painting", items: [item("Living Room — Repaint walls", 205, [{ n: "Wall paint (gal)", c: 56, qty: 2 }])] },
+      { name: "General", items: [item("Whole Property - Travel to site", 0.5, [{ n: "Materials", c: 0 }])] },
+    ];
+    expect(daysOnSite(rooms, 4, 2)).toBe(13);
+    expect(applyMultiDayTravel(rooms, 4, 2).rooms[1].items[0].laborHrs).toBe(6.5);
   });
   it("never lowers travel and leaves one-day jobs alone", () => {
     expect(applyMultiDayTravel(job(9, 205), 4, 2).rooms[1].items[0].laborHrs).toBe(9);

@@ -12,7 +12,8 @@ jest.mock("@/lib/api-auth", () => ({ serviceClient: () => { throw new Error("no 
 jest.mock("@/lib/notify-server", () => ({ dispatchNotifications: jest.fn(), resolveRecipients: jest.fn(async () => []) }));
 jest.mock("@/lib/anthropic-server", () => ({ callClaude: jest.fn() }));
 
-const ID = "a034eebb-9d2f-415d-9e17-7a656254840d";
+const ID = "a034eebb-0000-4000-8000-000000000001";
+const OTHER = "e923a18d-0000-4000-8000-000000000002";
 
 beforeAll(() => {
   process.env.PORTAL_SESSION_SECRET = "test-secret";
@@ -46,7 +47,7 @@ describe("approvalLink", () => {
     expect(url.origin + url.pathname).toBe("https://www.creedhm.com/status");
     expect(url.searchParams.get("job")).toBe(ID);
     expect(verifyJobToken(ID, url.searchParams.get("t"))).toBe(true);
-    expect(verifyJobToken("e923a18d-1d9c-495c-8c4b-136694ba1c4f", url.searchParams.get("t"))).toBe(false);
+    expect(verifyJobToken(OTHER, url.searchParams.get("t"))).toBe(false);
   });
   it("prints the quote number like the quote does", () => {
     expect(quoteNumber(ID)).toBe("QT-A034EE");
