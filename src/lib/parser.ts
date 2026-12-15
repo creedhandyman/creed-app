@@ -10,6 +10,13 @@ import { applySpec, specNotes, specPromptBlock, type SpecItem } from "./material
 import { salvageJson } from "./json-salvage";
 import { completionJobIds, dropUnfinishedJobRows } from "./learning-rows";
 import { applyAiLevels } from "./tiers";
+import {
+  applyMultiDayTravel,
+  consolidateSuppliesLines,
+  ensureHazardTestingNote,
+  pseudoRoomCovered,
+  quoteReviewNotes,
+} from "./quote-review";
 
 /* ====== PDF LOADING ====== */
 
@@ -510,6 +517,7 @@ Medium tasks: vanity light=0.75h, screen door=1.25h, re-secure door=0.75h, drywa
 OWNER-CALIBRATED BENCHMARKS — from the quotes this business actually SENT (Nov 2026: the AI's draft vs what the owner sent). Where one of these fits, use it over the general rules above and over "take the HIGHER":
 - TRAVEL / SETUP / CLEANUP: on a job under one day, ONE combined "Travel, prep and cleanup" line of 0.5h (the AI wrote 1.25h; the owner cut it to 0.5h every time; the minimum charge already covers a short trip). On multi-day jobs: travel 0.5h PER DAY ON SITE ("Travel: about 10 days on site at 0.5 hr a day" = 5h), plus one "Setup, daily cleanup and final walk" line of about 3-4h. Never both a per-line travel allowance and a travel line.
 - DUMP RUNS: 1.5h for one truckload to the landfill, about +0.5-1h per extra load, plus the landfill fee as a material. A few bags of debris that leave with the truck = 0.5h, not a dump run.
+- ONE LANDFILL FEE PER TRUCKLOAD, NOT PER ROOM: interior trash-out from several rooms (leftover furniture, belongings, removed carpet and pad) usually rides ONE truckload — put the landfill fee once, on the biggest trash-out line, and say in the comment which rooms' debris it carries. Never add a separate "Dump run" line when the trash-out lines already charge landfill fees, and never a dump fee on the cleaning line.
 - SMALL PAINT / DRYWALL REPAIRS run LONGER than the touch-up table (dry time between coats means a second trip): patch + touch-up of a few spots in one room 2-3h; patch + paint of several walls 4-4.5h; drywall tape-and-mud repair of a seam or crack (2-3 coats) 4.5h; rotted trim / window sill replace + paint 6-7h.
 - ASSESSMENT / T&M visit to diagnose an unknown leak or electrical fault: 1.5-2h (the owner raised 1h lines), still tnm per rule 7b.
 - LARGER INSTALLS run SHORTER than the AI tends to write: pre-hung exterior / patio door into an existing opening 3.5-4.5h; vinyl replacement window in an existing opening 2.5-4.5h each (first window highest, each extra window less); door frame / jamb repair 3.5h; prefab shed kit assembly 5h; full 2-coat repaint of a medium room 5.5h; re-lay a small area of loose vinyl plank 1h.
@@ -579,14 +587,23 @@ Smoke alarm=$18, outlet cover=$1, door knob=$15, pre-hung interior door=$90, pre
 PAINT MATERIALS — wall paint averages $28/gal, primer $22/gal, trim semigloss $32/gal, ceiling flat $22/gal.
 GALLONS ONLY: every wall/ceiling/trim/baseboard/exterior paint and primer line is sized in GALLONS — NEVER emit a quart line ("1 qt", "(qt)") for these. One gallon is the minimum unit even for a single-room touch-up or a baseboard-only line; touch-up rooms doing the same color SHARE the gallon — list it ONCE on the Whole Property Painting Supplies line (name the rooms in its note) and give those rooms' touch-up lines $0 paint. Only specialty coatings that genuinely come small (wood stain, polyurethane, cabinet enamel) may stay quart-sized.
 FULL-ROOM REPAINT only — calculate per room (touch-ups use the shared per-job gallon above, NOT this table):
-- Small room (bathroom, closet): 1 gal paint ($28) + 1 gal primer ($22) = $50
-- Medium room (bedroom, kitchen): 2 gal paint ($56) + 1 gal primer ($22) = $78
-- Large room (living room, open concept): 3 gal paint ($84) + 1 gal primer ($22) = $106
-- Hallway/stairs: 2 gal paint ($56) + 1 gal primer ($22) = $78
+- Small room (bathroom, closet, small dining or laundry room under ~120 sqft): 1 gal paint ($28)
+- Medium room (bedroom, kitchen): 2 gal paint ($56)
+- Large room (living room, open concept): 2 gal paint ($56); 3 gal only over ~300 sqft of floor or with tall ceilings
+- Hallway/stairs: 2 gal paint ($56)
+- A closet or the baseboards inside a room being repainted use THAT room's paint — $0 paint on their own lines.
+- PRIMER IS NOT PER ROOM. Prime only patched, stained or bare areas (spot priming), plus a full coat only for a dark-to-light color change or bare drywall. One gallon of primer covers the spot priming of about 3 rooms: put it on the first of those room lines and name the rooms it covers in the comment; the other rooms get $0 primer. A full make-ready is usually 3-5 gal of primer in total, never one per room (one Dec 2026 draft had 14).
+- Every full-repaint line carries its wall paint (or says in the comment which line's paint it shares). A repaint line with only mud and primer is missing its paint.
 - Trim/baseboard semi-gloss: 1 gal ($32) covers the whole house's trim touch-ups — ONE shared line, not a quart per room.
 - Full unit supplies (tape, spackle, rollers, cloths, drop cloths): $30-50 total — list ONCE under "Paint Supplies"
-For a full 3-bed house paint: ~12-15 gallons paint ($336-420) + primer ($60-90) + supplies ($45) = $440-555 materials total.
+For a full 3-bed house paint: ~12-15 gallons paint ($336-420) + primer 3-4 gal ($66-88) + supplies ($45) = $440-555 materials total. A 4-bed, 3-bath two-story make-ready is about 16 gal of wall paint, 4 gal ceiling, 3 gal trim and 5 gal primer.
 IMPORTANT: For full repaints, do NOT list just "1 gal" for every room — size it by room. For touch-ups, never a gallon per room (see GALLONS ONLY).
+
+## FINDINGS THAT KEEP GETTING UNDER-QUOTED (Dec 2026 quote review)
+- A MISSING fixture rated P or D ("no range hood or microwave installed", "no towel bar", "missing smoke alarm") is an INSTALL line with the fixture as a material. A 30-inch under-cabinet range hood is about $95 and 1.5h; say in the comment that it assumes power is already there.
+- WATER DAMAGE to a cabinet, vanity, subfloor or trim is a REPAIR line (cut out and replace the damaged panel or section, seal, re-caulk), not caulk alone. Caulk or an aerator never fixes water damage — and say what was checked for the leak's source.
+- TESTING RECOMMENDED (asbestos, lead paint, mold) or a suspected hazardous material: add a $0 line "Whole Property — Note: asbestos and lead paint testing not included" (adjust the wording to what was recommended). Never price the testing and never skip the note.
+- A missing item that the property never had and that is not required (no exhaust fan where a window vents the bathroom) gets a $0 note line saying it is not included, not silence.
 
 ## SPECIFIC DETAILS
 Capture from report: paint colors, hardware finishes (brushed nickel, oil-rubbed bronze), brands, sizes/dimensions, model numbers. Put in "comment" field AND material names.
@@ -839,7 +856,7 @@ export function calibratedHours(
 }
 
 /* ====== POST-PARSE VALIDATION ====== */
-export function validateQuote(rooms: Room[], opts?: { skipCaps?: boolean; phantomCheck?: boolean; keepDuplicates?: boolean }): Room[] {
+export function validateQuote(rooms: Room[], opts?: { skipCaps?: boolean; phantomCheck?: boolean; keepDuplicates?: boolean; mergeSupplies?: boolean }): Room[] {
   // keepDuplicates skips the duplicate-line removal (step 3) for lines the
   // person already reviewed: two identical "Replace GFCI outlet" lines they
   // added on purpose were deleted every time a saved quote reopened, or the
@@ -991,6 +1008,18 @@ export function validateQuote(rooms: Room[], opts?: { skipCaps?: boolean; phanto
       return true;
     }),
   }));
+
+  // 3b. One supplies line per kind per job. The dedup key above includes
+  // material names, so two AI batches that each wrote "Whole Property —
+  // Painting Supplies" with slightly different materials both survived and
+  // the customer paid for supplies twice (Emporia, QT-E923A1). Fresh AI
+  // output only (and the cross-batch merge, via mergeSupplies) — a reviewed
+  // or edited quote keeps whatever supplies lines the owner left on it.
+  if (!opts?.keepDuplicates && (opts?.mergeSupplies ?? !skipCaps)) {
+    const merged = consolidateSuppliesLines(rooms);
+    merged.removed.forEach((d) => console.warn(`VALIDATION: Duplicate supplies line merged — "${d}"`));
+    rooms = merged.rooms;
+  }
 
   // 4. Cap unreasonable material costs per item. Inspection-style items
   // (condition S/F/P/D) get tight caps because they represent a single repair
@@ -1277,7 +1306,7 @@ function mergeParseResults(partials: AiParseResult[]): AiParseResult {
     // below a 6.7h line's 10h). skipCaps keeps the cross-batch dedup + trade
     // re-bucketing this merge actually needs; phantomCheck keeps the
     // cross-batch phantom-material strip (materials only, hours untouched).
-    rooms: validateQuote(Object.values(tradeByKey), { skipCaps: true, phantomCheck: true }),
+    rooms: validateQuote(Object.values(tradeByKey), { skipCaps: true, phantomCheck: true, mergeSupplies: true }),
     notes: [...noteSet],
     crewSize: Math.max(...partials.map((p) => p.crewSize || 2)),
     estDays: Math.max(...partials.map((p) => p.estDays || 0)),
@@ -2406,7 +2435,13 @@ export async function aiParseInspection(
   }));
   const missingRooms = damagedRoomNames.filter((name) => {
     const token = name.toLowerCase().replace(/\s+/g, " ").trim();
-    return !quotedRoomTokens.has(token);
+    if (quotedRoomTokens.has(token)) return false;
+    // A checklist pseudo-room ("Compliance") is quoted as "Whole Property —
+    // …" lines; it is covered when every D/P finding is named on some line.
+    // Without this, the net added a "Compliance — Review damaged findings"
+    // $105 placeholder that duplicated the fire extinguisher line (Emporia).
+    const room = inspection.rooms.find((r) => r.name === name);
+    return !(room && pseudoRoomCovered(room, merged.rooms));
   });
   if (missingRooms.length > 0) {
     console.warn(`aiParseInspection: AI dropped ${missingRooms.length} damaged room(s); synthesizing fallback items: ${missingRooms.join(", ")}`);
@@ -2705,6 +2740,19 @@ export async function aiParseInspection(
       `${missingCounterRooms.length} room${missingCounterRooms.length === 1 ? "" : "s"} had Counters flagged D/P but the AI didn't include a countertop line — auto-added a conservative replacement (default laminate). Adjust tier/sqft before sending: ${missingCounterRooms.map((r) => r.name).join(", ")}.`,
     );
   }
+
+  // Deterministic review (lib/quote-review.ts), from the Emporia make-ready
+  // review: travel scaled to the days on site, a $0 testing note when the
+  // inspection mentions asbestos / lead paint, and owner notes for the
+  // judgment calls (double dump fees, primer and paint quantities, repaint
+  // lines with no paint, water damage quoted as caulk, findings no line names).
+  const travel = applyMultiDayTravel(merged.rooms, merged.estDays, merged.crewSize);
+  merged.rooms = travel.rooms;
+  merged.notes.push(...travel.notes);
+  const hazard = ensureHazardTestingNote(merged.rooms, inspection.rooms);
+  merged.rooms = hazard.rooms;
+  if (hazard.added) merged.notes.push("Added a $0 note that asbestos and lead paint testing is not included (the inspection mentions it).");
+  merged.notes.push(...quoteReviewNotes(merged.rooms, inspection.rooms));
 
   // Same cross-trade echo net as the PDF path (see crossTradeEchoWarnings).
   merged.notes.push(...crossTradeEchoWarnings(merged.rooms));

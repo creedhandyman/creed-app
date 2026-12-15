@@ -5,7 +5,8 @@
  * key's org_id; nothing in a request can name another business.
  *
  * Left out on purpose: sending anything to customers, payments, deleting,
- * bulk imports. draft_quote only drafts (the owner reviews and sends).
+ * bulk imports. draft_quote only drafts (the owner reviews and sends);
+ * get_quote_link only hands back a quote's approval link (it sends nothing).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "../api-auth";
@@ -221,6 +222,18 @@ export const TOOLS: ToolDef[] = [
     scope: "billing:read",
     description: "One saved quote: its lines (area, work, hours, materials; option tags on Good/Better/Best quotes), the saved totals and the approval state. Read-only. For a lead with no quote yet use draft_quote.",
     inputSchema: { type: "object", required: ["job_id"], properties: { job_id: prop("string", "The job id") } },
+  },
+  {
+    name: "get_quote_link",
+    scope: "quotes:draft",
+    description: "The customer's approve-and-sign link for one saved quote (the same link Creed's own Send puts in its email or text), so you can send the quote your own way. Give job_id or quote_number (like QT-A034EE). Only live quotes of this business; archived quotes and leads with no quote have none. Getting the link sends nothing and does not mark the quote sent in Creed. Whoever has the link can approve and sign the quote, so it goes only to the customer.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        job_id: prop("string", "The job id"),
+        quote_number: prop("string", "The quote number printed on the quote, like QT-A034EE"),
+      },
+    },
   },
   {
     name: "list_invoices",

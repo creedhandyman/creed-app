@@ -15,6 +15,7 @@ import { addDays } from "../booking";
 import { isUuid } from "./plan";
 import { residentOnJob } from "../resident";
 import { readChangeOrders } from "../change-orders";
+import { approvalLink, parseQuoteRef, quoteNumber } from "./quote-link";
 import {
   appendNote, checkStatusChange, checklistOf, cleanNote, cleanStatuses, customerHit, fillClients, invoiceState, jobTitle,
   quoteState, resolveRange, sortVisits, visitInRange, visitOut, type JobLite, type SchedRowLike, type VisitOut,
@@ -338,6 +339,37 @@ const getQuote: Handler = async (ctx, a) => {
   }, `quote ${quoteState(j)}`, j.id);
 };
 
+// ── get_quote_link ─────────────────────────────────────────────────────────
+// The customer's approve-and-sign link for one saved quote, so an assistant or
+// another app can send the quote its own way. Only this business's own, live
+// (not archived) quotes. Getting the link sends nothing and does not mark the
+// quote sent in Creed. The link is never put in the activity log.
+const getQuoteLink: Handler = async (ctx, a) => {
+  const ref = parseQuoteRef(a.job_id ?? a.quote_number);
+  if (!ref) return fail(400, "give job_id (a job id) or quote_number (like QT-A034EE)");
+  let q = ctx.supabase.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).not("archived", "is", true);
+  q = ref.kind === "id" ? q.eq("id", ref.id) : q.gte("id", ref.lo).lte("id", ref.hi);
+  const { data, error } = await q.limit(5);
+  if (error) return fail(500, error.message);
+  const rows = await withNames(ctx, (data || []) as unknown as JobRow[]);
+  if (!rows.length) return fail(404, "no live quote with that number in this business (archived quotes have no link)");
+  if (rows.length > 1) {
+    return okOut({
+      matches: rows.map((j) => ({ job_id: j.id, customer: j.client || "", address: j.property || "", total: Math.round((Number(j.total) || 0) * 100) / 100, state: quoteState(j) })),
+      note: "More than one quote has that number. Call again with the job_id.",
+    }, `${rows.length} quotes match`);
+  }
+  const j = rows[0];
+  const state = quoteState(j);
+  if (state === "no_quote") return fail(409, "this job has no quote yet (a lead can be drafted with draft_quote)");
+  return okOut({
+    job_id: j.id, quote_number: quoteNumber(j.id), customer: j.client || "", address: j.property || "",
+    total: Math.round((Number(j.total) || 0) * 100) / 100, state, sent_at: j.quote_sent_at || null, approved_at: j.approved_at || null,
+    link: approvalLink(j.id),
+    note: "Whoever has this link can approve and sign this quote, so send it only to the customer. Getting it sends nothing and does not mark the quote sent in Creed.",
+  }, `link for ${quoteNumber(j.id)} (${state})`, j.id);
+};
+
 const listInvoices: Handler = async (ctx, a) => {
   const state = typeof a.state === "string" ? a.state : "unpaid";
   if (!["unpaid", "paid", "all"].includes(state)) return fail(400, "state must be unpaid, paid or all");
@@ -447,6 +479,7 @@ export const READ_HANDLERS: Record<string, Handler> = {
   get_customer: getCustomer,
   list_quotes: listQuotes,
   get_quote: getQuote,
+  get_quote_link: getQuoteLink,
   list_invoices: listInvoices,
   update_job: updateJob,
   business_summary: businessSummary,
