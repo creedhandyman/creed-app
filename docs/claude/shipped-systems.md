@@ -586,6 +586,14 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
     minimum notice / all-day or untimed visit / fully booked) + the settings it
     used + a one-line `summary`; accepts from / to. Note: a visit with NO start
     time blocks its whole day for booking (the usual cause of "no slots").
+  - **get_quote_link (2026-12-15)**, `lib/agent/quote-link.ts` (tested in
+    `quote-link.test.ts`): a live quote's customer approve-and-sign link, the
+    same `/status?job=…&t=signJobToken(id)` that Creed's Send uses, by job_id
+    or quote number (QT-xxxxxx = first 6 of the job id; matched as a uuid range
+    inside the key's org only). Scope `quotes:draft` (so existing connections
+    get it with no reconnect). Archived jobs and leads get none. Sends nothing,
+    does not set quote_sent_at, and the link is never written to api_activity.
+    REST and MCP alike, so any business can send quotes its own way.
   - **Keys**: Ops → Settings → AI assistant connection
     (`components/AgentConnectionSettings.tsx`, server `/api/agent/keys`,
     owner/manager via `requireOwner`, org from the profile). Name + scopes
