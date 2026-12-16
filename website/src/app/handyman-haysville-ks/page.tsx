@@ -6,7 +6,7 @@ const data = CITY_PAGES.find((c) => c.slug === "handyman-haysville-ks")!;
 
 export const metadata: Metadata = {
   title: "Handyman in Haysville, KS",
-  description: `Creed Handyman serves Haysville with plumbing, drywall, flooring, deck, and door work. ${SITE.rate}/hr, two-hour minimum, quoted before the work starts. Call ${SITE.phone}.`,
+  description: `Creed Handyman serves Haysville with plumbing, drywall, flooring, deck, and door work. Free estimates, quoted before the work starts. Call ${SITE.phone}.`,
   alternates: { canonical: "/handyman-haysville-ks" },
 };
 

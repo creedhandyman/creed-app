@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     type: "website",
     siteName: SITE.name,
     title: `${SITE.name} — ${CREED.sentence}`,
-    description: `Wichita handyman. ${SITE.rate}/hr, two-hour minimum, quoted before work starts.`,
+    description: `Wichita handyman. Free estimates, quoted before work starts.`,
     images: ["/assets/bernard-truck.jpg"],
   },
 };
@@ -44,7 +44,6 @@ const jsonLd = {
   telephone: "+13164007414",
   image: `${SITE.domain}/assets/bernard-truck.jpg`,
   logo: `${SITE.domain}/assets/logo.png`,
-  priceRange: `${SITE.rate}/hr`,
   address: {
     "@type": "PostalAddress",
     addressLocality: SITE.city,

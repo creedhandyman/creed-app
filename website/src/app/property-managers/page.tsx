@@ -5,7 +5,7 @@ import EmailLink from "@/components/EmailLink";
 
 export const metadata: Metadata = {
   title: "For property managers — make-ready & punch lists",
-  description: `Make-ready turnovers, move-out inspections, and occupied-unit repairs. Scheduled around vacancy dates, one invoice per property, photo-documented completion, same ${SITE.rate}/hr rate. Wichita, Sedgwick County, Andover, and Newton.`,
+  description: `Make-ready turnovers, move-out inspections, and occupied-unit repairs. Scheduled around vacancy dates, one invoice per property, photo-documented completion, quoted up front. Wichita, Sedgwick County, Andover, and Newton.`,
   alternates: { canonical: "/property-managers" },
 };
 
@@ -13,7 +13,7 @@ const POINTS = [
   { h: "Scheduled around vacancy dates", p: "Tell us the move-out and the show date. The unit is ready in between." },
   { h: "One invoice per property", p: "Clean paperwork your bookkeeping can file without a phone call." },
   { h: "Photo-documented completion", p: "Every turnover closes with a photo report of the finished work — proof for the owner file." },
-  { h: "Same rate as everyone", p: `${SITE.rate}/hr, materials at cost. No PM premium, no volume games.` },
+  { h: "Same pricing as everyone", p: "Quoted up front, materials at cost. No PM premium, no volume games." },
   { h: "Punch lists as written", p: "Send the list from your walkthrough — AppFolio work orders included — and it comes back checked off." },
   { h: "Insured, with COI on request", p: "General liability on every job. Certificate of insurance sent same day you ask." },
 ];

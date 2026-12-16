@@ -3,8 +3,8 @@ import { SITE, PRICE_POINTS, SPECIAL } from "@/lib/site";
 import { PageHero, CtaBand } from "@/components/blocks";
 
 export const metadata: Metadata = {
-  title: `Pricing — ${SITE.rate}/hr, one rate for everything`,
-  description: `${SITE.rate} an hour with a two-hour minimum. No trip charges inside Wichita, materials at cost, cleanup included. The quote is the invoice.`,
+  title: "Pricing — free estimates, the quote is the invoice",
+  description: `Free estimates, and the price before any work starts. No trip charges inside Wichita, materials at cost, cleanup included. The quote is the invoice.`,
   alternates: { canonical: "/pricing" },
 };
 
@@ -13,7 +13,7 @@ export default function PricingPage() {
     <main>
       <PageHero
         kicker="Pricing"
-        title="One rate for everything."
+        title="The price comes first."
         lead="You get an estimate before work starts, and the price on the invoice is the price we agreed on. That is the whole pricing page — the rest is detail."
       />
 
@@ -22,10 +22,10 @@ export default function PricingPage() {
           <div>
             <div className="rate-slab">
               <div className="num">
-                <b>{SITE.rate}</b>
-                <span>/ hour</span>
+                <b>Free</b>
+                <span>estimates</span>
               </div>
-              <div className="min">{SITE.minimum}</div>
+              <div className="min">Price agreed before work starts</div>
             </div>
             <div className="special">
               <span className="k">Special</span>
@@ -33,9 +33,8 @@ export default function PricingPage() {
               <p>{SPECIAL.note}</p>
             </div>
             <p style={{ marginTop: 20, fontSize: 15.5, lineHeight: 1.55, color: "var(--dim)" }}>
-              The two-hour minimum covers the truck, the tools, and getting to
-              you — most call-out lists fill two hours easily, so bundle the
-              small stuff into one visit and get more done for the same money.
+              Got a list of small fixes? Bundle them into one visit and get
+              more done in a single trip.
             </p>
           </div>
           <div className="pointlist">

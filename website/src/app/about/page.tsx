@@ -36,7 +36,7 @@ export default function AboutPage() {
               and general liability insurance on every job.
             </p>
             <p style={{ fontSize: 17, lineHeight: 1.6, color: "var(--muted)", margin: "0 0 18px" }}>
-              The rate is {SITE.rate} an hour, the quote comes before the work,
+              The quote comes before the work,
               and materials are billed at cost with receipts on request. That
               is not a promotion — it is just how the shop runs.
             </p>

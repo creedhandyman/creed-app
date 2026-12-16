@@ -6,7 +6,7 @@ const data = CITY_PAGES.find((c) => c.slug === "handyman-andover-ks")!;
 
 export const metadata: Metadata = {
   title: "Handyman in Andover, KS",
-  description: `Creed Handyman serves Andover with deck repairs and restaining, storm-damage fixes for garage doors, gates, and sheds, plumbing, and general repairs. ${SITE.rate}/hr, two-hour minimum, quoted before the work starts. Call ${SITE.phone}.`,
+  description: `Creed Handyman serves Andover with deck repairs and restaining, storm-damage fixes for garage doors, gates, and sheds, plumbing, and general repairs. Free estimates, quoted before the work starts. Call ${SITE.phone}.`,
   alternates: { canonical: "/handyman-andover-ks" },
 };
 

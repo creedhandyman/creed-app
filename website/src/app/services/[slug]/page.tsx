@@ -18,7 +18,7 @@ export async function generateMetadata({
   if (!svc) return {};
   return {
     title: `${svc.name} services in Wichita, KS`,
-    description: `${svc.blurb} ${SITE.rate}/hr with a two-hour minimum across ${SITE.areaLine}, quoted before the work starts.`,
+    description: `${svc.blurb} Free estimates across ${SITE.areaLine}, quoted before the work starts.`,
     alternates: { canonical: `/services/${svc.slug}` },
   };
 }
@@ -83,10 +83,10 @@ export default async function ServicePage({
           <div>
             <div className="rate-slab" style={{ marginBottom: 24 }}>
               <div className="num">
-                <b>{SITE.rate}</b>
-                <span>/ hour</span>
+                <b>Free</b>
+                <span>estimates</span>
               </div>
-              <div className="min">{SITE.minimum} · quoted before work starts</div>
+              <div className="min">Quoted before work starts</div>
             </div>
             <div className="card">
               <h3 className="h3" style={{ fontSize: 18 }}>How it works</h3>
