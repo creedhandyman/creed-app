@@ -6,8 +6,6 @@ export const SITE = {
   phoneHref: "tel:+13164007414",
   email: "bernard@creedhm.com",
   domain: "https://www.creedhandyman.com",
-  rate: "$55",
-  minimum: "Two-hour minimum",
   city: "Wichita",
   region: "KS",
   county: "Sedgwick County",
@@ -280,14 +278,15 @@ export const GALLERY: {
 
 // Intro offer shown in the pricing sections (home + /pricing).
 export const SPECIAL = {
-  price: "$80",
+  price: "$99",
   title: "Wichita house call special",
-  note: "One small repair inside Wichita city limits — the visit and up to an hour of work for a flat $80.",
+  note: "One small repair inside Wichita city limits — the visit and up to an hour of work for a flat $99.",
 };
 
 export const PRICE_POINTS = [
   { h: "Free estimates", p: "Send photos or have us look — the quote costs you nothing." },
   { h: "No mystery fees", p: "The quote is the number on the invoice." },
+  { h: "Next-day service for small jobs", p: "Small repairs can often be fit in the next day." },
   { h: "No trip charges inside Wichita", p: "Driving to you is on us." },
   { h: "Materials billed at cost", p: "Receipts on request, no markup." },
   { h: "Cleanup and haul-away included", p: "The old material leaves with the truck." },
@@ -459,7 +458,7 @@ export const REVIEWS = {
 // Homepage FAQ (also emitted as FAQPage structured data).
 export const FAQ = [
   { q: "Are estimates really free?", a: "Yes. Send photos through the quote form or have us take a look — you get the price before any work starts, and it costs you nothing." },
-  { q: "How much do you charge?", a: "$55 an hour with a two-hour minimum, materials at cost. Inside Wichita there is also an $80 house-call special for one small repair — the visit and up to an hour of work." },
+  { q: "How much do you charge?", a: "Every job is quoted up front, and the estimate is free. Materials are billed at cost. Inside Wichita there is also a $99 house-call special for one small repair — the visit and up to an hour of work." },
   { q: "Are you licensed and insured?", a: "Yes — license #8145054, with general liability insurance through Hiscox on every job." },
   { q: "Do you charge a trip fee?", a: "No trip charges inside Wichita. For the rest of Sedgwick County, Andover, and Newton we will tell you up front if anything applies." },
   { q: "Do you work with landlords and property managers?", a: "Yes — vacant-unit turnovers, trash-outs, punch lists, and work orders are a big part of what we do, with one invoice per property and photo reports when the unit is ready." },

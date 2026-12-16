@@ -6,7 +6,7 @@ const data = CITY_PAGES.find((c) => c.slug === "handyman-goddard-ks")!;
 
 export const metadata: Metadata = {
   title: "Handyman in Goddard, KS",
-  description: `Creed Handyman serves Goddard with mounting, assembly, fixture upgrades, drywall, and full handyman work. ${SITE.rate}/hr, two-hour minimum, quoted before the work starts. Call ${SITE.phone}.`,
+  description: `Creed Handyman serves Goddard with mounting, assembly, fixture upgrades, drywall, and full handyman work. Free estimates, quoted before the work starts. Call ${SITE.phone}.`,
   alternates: { canonical: "/handyman-goddard-ks" },
 };
 

@@ -43,10 +43,10 @@ export default function CityPage({ data }: { data: City }) {
           <div>
             <div className="rate-slab" style={{ marginBottom: 24 }}>
               <div className="num">
-                <b>{SITE.rate}</b>
-                <span>/ hour</span>
+                <b>Free</b>
+                <span>estimates</span>
               </div>
-              <div className="min">{SITE.minimum} · quoted before work starts</div>
+              <div className="min">Quoted before work starts</div>
             </div>
             <div className="card">
               <h3 className="h3" style={{ fontSize: 18 }}>Hours</h3>
@@ -57,6 +57,9 @@ export default function CityPage({ data }: { data: City }) {
               </p>
               <p style={{ fontSize: 15, color: "var(--dim)", margin: "14px 0 0" }}>
                 Based in Wichita · serving {SITE.areaLine}.
+              </p>
+              <p style={{ fontSize: 15, color: "var(--dim)", margin: "8px 0 0" }}>
+                Next-day service available for small jobs.
               </p>
             </div>
           </div>

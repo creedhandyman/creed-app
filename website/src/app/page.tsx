@@ -193,7 +193,7 @@ export default function HomePage() {
       <section className="band" id="pricing">
         <div className="container section">
           <SecLabel>Pricing</SecLabel>
-          <h2 className="h2" style={{ marginBottom: 16 }}>One rate for everything.</h2>
+          <h2 className="h2" style={{ marginBottom: 16 }}>The price comes first.</h2>
           <p className="lead" style={{ fontSize: 17.5, marginBottom: 32, maxWidth: "60ch" }}>
             You get an estimate before work starts, and the price on the
             invoice is the price we agreed on.
@@ -202,10 +202,10 @@ export default function HomePage() {
             <div className="price-cards">
               <div className="rate-slab">
                 <div className="num">
-                  <b>{SITE.rate}</b>
-                  <span>/ hour</span>
+                  <b>Free</b>
+                  <span>estimates</span>
                 </div>
-                <div className="min">{SITE.minimum}</div>
+                <div className="min">Price agreed before work starts</div>
               </div>
               <div className="special">
                 <span className="k">Special</span>
@@ -237,7 +237,7 @@ export default function HomePage() {
           <div>
             <h2>Managing units in Wichita?</h2>
             <p>
-              Make-ready turnovers and punch lists on the same rate, scheduled
+              Make-ready turnovers and punch lists, quoted up front, scheduled
               around your vacancy dates, one invoice per property.
             </p>
           </div>

@@ -53,7 +53,7 @@ export default function GuaranteePage() {
             <div className="card">
               <h3 className="h3" style={{ fontSize: 18 }}>A trusted company since 2022</h3>
               <p style={{ fontSize: 15.5, lineHeight: 1.6, color: "var(--muted)", margin: 0 }}>
-                Licensed &amp; insured, {SITE.rate}/hr quoted before the work
+                Licensed &amp; insured, every job quoted before the work
                 starts, serving {SITE.areaLine}. Questions about the guarantee?{" "}
                 <a href={SITE.phoneHref}>{SITE.phone}</a> or{" "}
                 <Link href="/contact">send us a note</Link>.
