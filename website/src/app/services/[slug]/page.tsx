@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SERVICES, SITE, WORK_ORDER, GALLERY } from "@/lib/site";
@@ -16,11 +17,11 @@ export async function generateMetadata({
   const { slug } = await params;
   const svc = SERVICES.find((s) => s.slug === slug);
   if (!svc) return {};
-  return {
+  return withOg({
     title: `${svc.name} services in Wichita, KS`,
     description: `${svc.blurb} Free estimates across ${SITE.areaLine}, quoted before the work starts.`,
     alternates: { canonical: `/services/${svc.slug}` },
-  };
+  });
 }
 
 export default async function ServicePage({

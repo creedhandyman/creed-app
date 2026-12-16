@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import { SITE } from "@/lib/site";
 import { PageHero, CtaBand } from "@/components/blocks";
 
-export const metadata: Metadata = {
-  title: "Serving our churches & nonprofits — free labor",
+export const metadata: Metadata = withOg({
+  title: "Free labor for churches & nonprofits in Wichita",
   description: `Free handyman labor for local churches and nonprofits in ${SITE.areaLine} that reach out. Depending on the job, we may cover the materials too. First come, first served.`,
   alternates: { canonical: "/churches" },
-};
+});
 
 const HELP = [
   "Leaking faucets, running toilets, and clogged drains",

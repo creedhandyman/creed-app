@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import Link from "next/link";
 import { SITE } from "@/lib/site";
 import { PageHero } from "@/components/blocks";
 import EmailLink from "@/components/EmailLink";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = withOg({
   title: "SMS terms of service",
   description: `Terms for text messages from ${SITE.legalName}: what we send, how often, and how to stop them.`,
   alternates: { canonical: "/sms-terms" },
-};
+});
 
 const EFFECTIVE = "September 29, 2026";
 

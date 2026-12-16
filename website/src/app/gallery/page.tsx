@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import { GALLERY, SITE } from "@/lib/site";
 import { PageHero, BeforeAfter, CtaBand } from "@/components/blocks";
 import RecentWork from "@/components/RecentWork";
 
-export const metadata: Metadata = {
-  title: "Before & after gallery",
+export const metadata: Metadata = withOg({
+  title: "Before & after gallery of Wichita jobs",
   description: `Real repair and turnover work around ${SITE.city} — photo-documented before and after, the way every Creed job is run.`,
   alternates: { canonical: "/gallery" },
-};
+});
 
 export default function GalleryPage() {
   return (

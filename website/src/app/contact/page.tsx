@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import { SITE, WORK_ORDER } from "@/lib/site";
 import { PageHero } from "@/components/blocks";
 import QuoteForm from "@/components/QuoteForm";
 import EmailLink from "@/components/EmailLink";
 
-export const metadata: Metadata = {
-  title: "Request a quote",
+export const metadata: Metadata = withOg({
+  title: "Request a free estimate in Wichita",
   description: `Tell us what needs fixing — you get a quote before anyone picks up a tool. Or call ${SITE.phone}. Serving ${SITE.areaLine}.`,
   alternates: { canonical: "/contact" },
-};
+});
 
 export default function ContactPage() {
   return (

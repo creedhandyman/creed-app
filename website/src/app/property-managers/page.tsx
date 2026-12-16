@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import { SITE, WORK_ORDER, GALLERY } from "@/lib/site";
 import { PageHero, CtaBand, BeforeAfter } from "@/components/blocks";
 import EmailLink from "@/components/EmailLink";
 
-export const metadata: Metadata = {
-  title: "For property managers — make-ready & punch lists",
+export const metadata: Metadata = withOg({
+  title: "Make-ready & work orders for Wichita property managers",
   description: `Make-ready turnovers, move-out inspections, and occupied-unit repairs. Scheduled around vacancy dates, one invoice per property, photo-documented completion, quoted up front. Wichita, Sedgwick County, Andover, and Newton.`,
   alternates: { canonical: "/property-managers" },
-};
+});
 
 const POINTS = [
   { h: "Scheduled around vacancy dates", p: "Tell us the move-out and the show date. The unit is ready in between." },

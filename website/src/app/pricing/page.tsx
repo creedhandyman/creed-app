@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import { SITE, PRICE_POINTS, SPECIAL } from "@/lib/site";
 import { PageHero, CtaBand } from "@/components/blocks";
 
-export const metadata: Metadata = {
-  title: "Pricing — free estimates, the quote is the invoice",
+export const metadata: Metadata = withOg({
+  title: "Handyman pricing in Wichita — free estimates",
   description: `Free estimates, and the price before any work starts. No trip charges inside Wichita, materials at cost, cleanup included. The quote is the invoice.`,
   alternates: { canonical: "/pricing" },
-};
+});
 
 export default function PricingPage() {
   return (
