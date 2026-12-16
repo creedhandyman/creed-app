@@ -292,6 +292,47 @@ export const PRICE_POINTS = [
   { h: "Cleanup and haul-away included", p: "The old material leaves with the truck." },
 ];
 
+// Seasonal content — the ONE place to change each season (see
+// website/SEASONAL.md for the calendar). Feeds the homepage band, the
+// "This season" card on every city page, the footer link, and the
+// /seasonal-home-maintenance page. The URL never changes; only the words
+// do, so links and search ranking carry over from season to season.
+// Keep every line true: services we actually do, no prices, no rates.
+export const SEASON = {
+  key: "winter",
+  path: "/seasonal-home-maintenance",
+  linkLabel: "Winter checklist",
+  title: "Winter home repairs in Wichita, KS",
+  description:
+    "Get your Wichita home ready for the cold: weatherstripping and door sweeps, outdoor spigots and exposed pipes, furnace filters and thermostats, and smoke and CO detectors. Free estimates.",
+  kicker: "Winter in Wichita",
+  headline: "Get the house ready for the cold",
+  intro:
+    "Wichita winters swing from mild afternoons to hard freezes, ice, and north wind. These are the small jobs that keep the heat in, protect the pipes, and keep the house running until spring.",
+  items: [
+    { h: "Drafty doors and windows", p: "New weatherstripping, door sweeps, and thresholds, plus fresh caulk around windows and trim, so the heat stays inside.", slug: "doors-locks" },
+    { h: "Spigots and exposed pipes", p: "Leaky outdoor spigots and hose bibs repaired or replaced, and exposed pipes insulated before the next hard freeze.", slug: "plumbing" },
+    { h: "Furnace filters and thermostats", p: "Filters swapped and old thermostats replaced, including smart thermostats.", slug: "electrical" },
+    { h: "Smoke and CO detectors", p: "Detectors tested and replaced. Heating season is when a working carbon monoxide detector matters most.", slug: "electrical" },
+    { h: "Garage door seals", p: "Worn bottom seals and weatherstripping replaced to keep out cold air and blown snow.", slug: "doors-locks" },
+    { h: "Inside projects", p: "Winter is a good time for indoor work: drywall repair, interior painting, flooring, and TV and shelf mounting.", slug: "drywall-paint" },
+  ],
+  tips: [
+    "Unhook garden hoses before the first hard freeze, and cover outdoor spigots.",
+    "On the coldest nights, open the cabinet doors under sinks on outside walls and let a faucet drip.",
+    "Know where your main water shut-off is before you need it.",
+    "Check the furnace filter monthly in winter and change it when it looks dirty.",
+    "Test smoke and carbon monoxide alarms once a month.",
+    "Keep the heat on, even at a lower setting, if you leave town.",
+  ],
+  faq: [
+    { q: "Do you work through the winter?", a: "Yes. Inside jobs run as usual all winter, and outdoor work is scheduled around the weather." },
+    { q: "How soon can you come?", a: "Next-day service is available for small jobs. Bigger jobs are quoted first and then scheduled." },
+    { q: "A pipe froze and leaked. Can you fix the wall?", a: "Yes. Once the leak is fixed, we repair the water-damaged drywall, match the texture, and repaint." },
+    { q: "Is the estimate free?", a: "Yes. Send photos or have us take a look, and you get the price before any work starts." },
+  ],
+};
+
 // Per-city service-area pages (local SEO). Each renders via
 // components/CityPage.tsx at /<slug>; linked from the footer and sitemap.
 export const CITY_PAGES = [

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import Link from "next/link";
 import { SITE, CREED } from "@/lib/site";
 import { PageHero, CredStrip, CtaBand } from "@/components/blocks";
 
-export const metadata: Metadata = {
-  title: "About — the name is the promise",
+export const metadata: Metadata = withOg({
+  title: "About Bernard Reed, Wichita handyman",
   description: `Creed Handyman is a certified, insured, one-crew shop serving ${SITE.areaLine}. NATE HVAC certified, EPA 608, 17,000+ hours of hands-on experience.`,
   alternates: { canonical: "/about" },
-};
+});
 
 export default function AboutPage() {
   return (

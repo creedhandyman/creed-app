@@ -1,9 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SITE, SERVICES, HERO, GALLERY, PRICE_POINTS, CREED, WORK_ORDER, SPECIAL, REVIEWS, FAQ } from "@/lib/site";
+import { SITE, SERVICES, HERO, GALLERY, PRICE_POINTS, CREED, WORK_ORDER, SPECIAL, REVIEWS, FAQ, SEASON } from "@/lib/site";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: SITE.name,
+    locale: "en_US",
+    title: `${SITE.name} — Wichita, KS handyman | Free estimates`,
+    description: `Licensed, insured Wichita handyman. Free estimates, the price agreed before work starts, and 5-star reviews on Google and Angi.`,
+    url: "/",
+    images: ["/assets/bernard-truck.jpg"],
+  },
 };
 import { Kicker, SecLabel, BeforeAfter, CtaBand, CredStrip } from "@/components/blocks";
 import Img from "@/components/Img";
@@ -11,6 +20,7 @@ import RecentWork from "@/components/RecentWork";
 import ServiceIndex from "@/components/ServiceIndex";
 import { MeetOwner, HowItWorks, GuaranteeBand, ServiceArea, ContactStrip } from "@/components/Funnel";
 import FunnelRail from "@/components/FunnelRail";
+import SeasonBand from "@/components/SeasonBand";
 
 export default function HomePage() {
   return (
@@ -49,6 +59,9 @@ export default function HomePage() {
               <span className="tick"><i />Free estimates</span>
               <span className="tick"><i />Cleanup included</span>
             </div>
+            <Link href={SEASON.path} className="golink" style={{ display: "inline-block", marginTop: 22 }}>
+              {SEASON.linkLabel} →
+            </Link>
           </div>
           <div className="hero-photo">
             <div className="imgwrap">
@@ -158,6 +171,9 @@ export default function HomePage() {
           <ServiceIndex />
         </div>
       </section>
+
+      {/* ---------- This season (words in SEASON, lib/site.ts) ---------- */}
+      <SeasonBand />
 
       {/* ---------- Gallery ---------- */}
       <section className="band band-alt" id="gallery">

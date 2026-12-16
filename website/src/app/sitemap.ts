@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { SITE, SERVICES, CITY_PAGES } from "@/lib/site";
+import { SITE, SERVICES, CITY_PAGES, SEASON } from "@/lib/site";
 
 export const dynamic = "force-static";
 
@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "",
     "/services",
     ...SERVICES.map((s) => `/services/${s.slug}`),
+    SEASON.path,
     "/gallery",
     "/pricing",
     "/property-managers",

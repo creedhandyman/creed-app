@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import Link from "next/link";
 import { SERVICES, SITE } from "@/lib/site";
 import { Kicker, CtaBand } from "@/components/blocks";
 
-export const metadata: Metadata = {
-  title: "Handyman services",
+export const metadata: Metadata = withOg({
+  title: "Handyman services in Wichita, KS",
   description: `Plumbing, electrical, drywall and paint, doors and locks, mounting, and make-ready turnovers across ${SITE.areaLine}. Free estimates, quoted first.`,
   alternates: { canonical: "/services" },
-};
+});
 
 export default function ServicesPage() {
   return (

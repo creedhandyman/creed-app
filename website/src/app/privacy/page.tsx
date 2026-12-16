@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import Link from "next/link";
 import { SITE } from "@/lib/site";
 import { PageHero } from "@/components/blocks";
 import EmailLink from "@/components/EmailLink";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = withOg({
   title: "Privacy policy",
   description: `How ${SITE.legalName} collects, uses and protects your information — including your mobile number and text-message consent.`,
   alternates: { canonical: "/privacy" },
-};
+});
 
 const EFFECTIVE = "September 29, 2026";
 

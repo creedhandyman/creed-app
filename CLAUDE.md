@@ -71,6 +71,9 @@ Excluded from the app's tsconfig; has its own package.json/node_modules.
   business facts (phone, rate, hours, cities, services + per-service
   task lists, gallery, hero, lead endpoint). Edit there, updates
   everywhere.
+- **Seasonal content** lives in `SEASON` in `website/src/lib/site.ts`
+  (homepage band, city-page card, footer link, `/seasonal-home-maintenance`).
+  Swap it each season per `website/SEASONAL.md`; the URL stays the same.
 - **Quote form** (`/contact`) POSTs cross-origin to the app's public
   `/api/leads` (slug `creedhandyman`) — leads land in the app's Jobs as
   status "lead" + notify owners. CORS allowlist lives in

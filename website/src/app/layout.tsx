@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { Oswald, Source_Sans_3 } from "next/font/google";
-import { SITE, CREED, WORK_ORDER } from "@/lib/site";
+import { SITE, CREED, WORK_ORDER, SERVICES } from "@/lib/site";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import Motion from "@/components/Motion";
@@ -22,16 +22,18 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE.domain),
   title: {
     default: `${SITE.name} — Wichita, KS handyman | Free estimates`,
-    template: `%s — ${SITE.name} | Wichita, KS`,
+    template: `%s | ${SITE.name}`,
   },
   description: `Licensed, insured Wichita handyman: painting, flooring, repairs, and rental turnovers. Free estimates, 5-star reviews, $99 house-call special. Call ${SITE.phone}.`,
   openGraph: {
     type: "website",
     siteName: SITE.name,
+    locale: "en_US",
     title: `${SITE.name} — ${CREED.sentence}`,
     description: `Wichita handyman. Free estimates, quoted before work starts.`,
     images: ["/assets/bernard-truck.jpg"],
   },
+  twitter: { card: "summary_large_image" },
 };
 
 // Service-area business: no street address on purpose (mobile service).
@@ -42,6 +44,8 @@ const jsonLd = {
   legalName: SITE.legalName,
   url: SITE.domain,
   telephone: "+13164007414",
+  email: SITE.email,
+  founder: { "@type": "Person", name: "Bernard Reed" },
   image: `${SITE.domain}/assets/bernard-truck.jpg`,
   logo: `${SITE.domain}/assets/logo.png`,
   address: {
@@ -60,6 +64,14 @@ const jsonLd = {
     },
     { "@type": "OpeningHoursSpecification", dayOfWeek: "Saturday", opens: "09:00", closes: "12:00" },
   ],
+  hasOfferCatalog: {
+    "@type": "OfferCatalog",
+    name: "Handyman services",
+    itemListElement: SERVICES.map((s) => ({
+      "@type": "Offer",
+      itemOffered: { "@type": "Service", name: s.name, url: `${SITE.domain}/services/${s.slug}` },
+    })),
+  },
   sameAs: [SITE.social.facebook, SITE.social.instagram, SITE.social.homeadvisor, SITE.googleProfile],
 };
 

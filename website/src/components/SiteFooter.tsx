@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SITE, CITY_PAGES } from "@/lib/site";
+import { SITE, CITY_PAGES, SEASON } from "@/lib/site";
 import EmailLink from "@/components/EmailLink";
 
 export default function SiteFooter() {
@@ -53,6 +53,7 @@ export default function SiteFooter() {
             <Link href="/pricing">Pricing</Link>
             <Link href="/about">About</Link>
             <Link href="/guarantee">Guarantee</Link>
+            <Link href={SEASON.path}>{SEASON.linkLabel}</Link>
             <Link href="/churches">Churches</Link>
             <Link href="/contact">Contact</Link>
             <Link href="/privacy">Privacy</Link>

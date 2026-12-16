@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { withOg } from "@/lib/meta";
 import Link from "next/link";
 import { SITE } from "@/lib/site";
 import { PageHero, CtaBand } from "@/components/blocks";
 
-export const metadata: Metadata = {
-  title: "Warranty & satisfaction guarantee",
+export const metadata: Metadata = withOg({
+  title: "One-year workmanship guarantee",
   description: `${SITE.name}'s workmanship guarantee in plain terms: defects in workmanship repaired free for one year from the contract date. A trusted company since 2022.`,
   alternates: { canonical: "/guarantee" },
-};
+});
 
 const TERMS = [
   "This guarantee is valid for one year from the date of the contract.",
