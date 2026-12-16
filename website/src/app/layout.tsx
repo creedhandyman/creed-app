@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     default: `${SITE.name} — Wichita, KS handyman | Free estimates`,
     template: `%s — ${SITE.name} | Wichita, KS`,
   },
-  description: `Licensed, insured Wichita handyman: painting, flooring, repairs, and rental turnovers. Free estimates, 5-star reviews, $80 house-call special. Call ${SITE.phone}.`,
+  description: `Licensed, insured Wichita handyman: painting, flooring, repairs, and rental turnovers. Free estimates, 5-star reviews, $99 house-call special. Call ${SITE.phone}.`,
   openGraph: {
     type: "website",
     siteName: SITE.name,
