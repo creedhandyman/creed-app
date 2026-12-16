@@ -458,7 +458,7 @@ export const REVIEWS = {
 // Homepage FAQ (also emitted as FAQPage structured data).
 export const FAQ = [
   { q: "Are estimates really free?", a: "Yes. Send photos through the quote form or have us take a look — you get the price before any work starts, and it costs you nothing." },
-  { q: "How much do you charge?", a: "Every job is quoted up front, and the estimate is free. Materials are billed at cost. Inside Wichita there is also an $99 house-call special for one small repair — the visit and up to an hour of work." },
+  { q: "How much do you charge?", a: "Every job is quoted up front, and the estimate is free. Materials are billed at cost. Inside Wichita there is also a $99 house-call special for one small repair — the visit and up to an hour of work." },
   { q: "Are you licensed and insured?", a: "Yes — license #8145054, with general liability insurance through Hiscox on every job." },
   { q: "Do you charge a trip fee?", a: "No trip charges inside Wichita. For the rest of Sedgwick County, Andover, and Newton we will tell you up front if anything applies." },
   { q: "Do you work with landlords and property managers?", a: "Yes — vacant-unit turnovers, trash-outs, punch lists, and work orders are a big part of what we do, with one invoice per property and photo reports when the unit is ready." },
