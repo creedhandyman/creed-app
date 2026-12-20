@@ -12,6 +12,7 @@ import { recordCustomerSmsConsent } from "@/lib/sms-consent-server";
 import { notifyQuoteApproved } from "@/lib/notify-server";
 import { tryReadBlob } from "@/lib/job-blob";
 import { orgToday } from "@/lib/booking-server";
+import { whereBlobIs } from "@/lib/blob-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -199,11 +200,14 @@ export async function POST(req: NextRequest) {
     // saves new jobs with ""; every unsigned job in prod has it). Matching
     // only NULL refused every such approval as "already approved" (Deborah,
     // job b7c9cccc, 2026-12-11).
+    // The blob filter is only sent while it fits in a request URL
+    // (lib/blob-guard.ts): a big quote sent it whole and Supabase refused the
+    // write, so the customer could never sign it (2026-12-20).
     const write = (row: typeof job, patch: Record<string, unknown>) => {
       const sig = row.client_signature as string | null | undefined;
       const base = supabase.from("jobs").update(patch).eq("id", jobId);
       const q = sig == null ? base.is("client_signature", null) : base.eq("client_signature", sig);
-      return (row.rooms == null ? q.is("rooms", null) : q.eq("rooms", row.rooms as string)).select("id");
+      return whereBlobIs(q, row.rooms).select("id");
     };
     let built = build(job);
     let { data: updated, error: updErr } = await write(job, built.patch);

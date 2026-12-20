@@ -20,6 +20,17 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   so `workDaysFor()` returns Mon-Fri for everyone; add a setting there only.
   Range rows saved BEFORE this still cover weekends until edited + saved
   (re-splits) or their weekend days are X'd.
+- **Big blobs and "only if unchanged" writes (2026-12-20)**: PostgREST puts
+  every filter in the URL and Supabase refuses a URL over ~25 KB (bare 400
+  "Bad Request"; measured 25,125 ok / 25,250 refused). The approve route and
+  `setBankPending` sent the whole `rooms` text back as the "unchanged since I
+  read it" filter, so on ~60 prod jobs (11 open quotes) online approval
+  answered 500 and the bank "on its way" marker was never set or cleared.
+  `lib/blob-guard.ts blobGuard / whereBlobIs` sends the blob filter only while
+  it encodes under 16 KB; bigger blobs write without it (the approval still
+  needs the blank signature it read). Never filter on `rooms` directly. A full
+  fix for big blobs needs a version column or an RPC (migration).
+  Tests: `blob-guard`, `approve-big-quote`, `bank-transfers-webhook`.
 - **Several bank transfers at once (2026-12-11)**: the clearing marker is now
   one entry PER CHECKOUT SESSION, `blob.bankPaymentsPending {[cs_id]: {at,
   amount}}` (`invoice-reminder.ts applyBankPending` / `bankPendingEntries`;

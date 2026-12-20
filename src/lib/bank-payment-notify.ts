@@ -2,6 +2,7 @@ import { type SupabaseClient } from "@supabase/supabase-js";
 import { dispatchNotifications, resolveRecipients } from "@/lib/notify-server";
 import { readBlob } from "@/lib/job-blob";
 import { applyBankPending } from "@/lib/invoice-reminder";
+import { whereBlobIs } from "@/lib/blob-guard";
 
 /**
  * Owner/manager alerts for bank transfer (ACH) payments, which settle days
@@ -81,9 +82,13 @@ export async function setBankPending(
       const rooms = (data as { rooms?: unknown }).rooms;
       const blob = readBlob(rooms) as Record<string, unknown>;
       if (!applyBankPending(blob, p.sessionId, p.at, p.amount)) return;
+      // Over-long blobs go without the "unchanged" filter (lib/blob-guard.ts):
+      // sent whole, Supabase refused the write and big jobs never got their
+      // marker set or cleared (2026-12-20).
       const q = supabase.from("jobs").update({ rooms: JSON.stringify(blob) }).eq("id", p.jobId).eq("org_id", p.orgId);
-      const { data: hit } = await (rooms == null ? q.is("rooms", null) : q.eq("rooms", rooms as string)).select("id");
+      const { data: hit, error } = await whereBlobIs(q, rooms).select("id");
       if (hit?.length) return;
+      if (error) console.error("[bank-payment] marker write failed, retrying:", error.message);
     }
     console.error("[bank-payment] marker not saved: the job kept changing");
   } catch (e) {
