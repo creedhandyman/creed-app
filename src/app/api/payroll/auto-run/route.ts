@@ -74,7 +74,8 @@ interface FiredOrg {
   name?: string;
   paid: UserResult[];
   skipped: UserSkip[];
-  errors: { userId: string; userName: string; error: string }[];
+  /** stuckEntryIds: hours still marked paid with no pay record (payroll-runner). */
+  errors: { userId: string; userName: string; error: string; stuckEntryIds?: string[] }[];
   stamped: boolean;
 }
 
@@ -303,6 +304,7 @@ export async function GET(req: NextRequest) {
           userId: p.id,
           userName: p.name,
           error: result.error || "unknown error",
+          ...(result.stuckEntryIds?.length ? { stuckEntryIds: result.stuckEntryIds } : {}),
         });
       } else if (result.skipped) {
         userSkipped.push({
@@ -367,6 +369,11 @@ export async function GET(req: NextRequest) {
         body = `All ${userSkipped.length} crew skipped (${userSkipped[0]?.reason || "no unpaid entries"}). Expected if payroll was already run manually this week.`;
       }
       await notifyPayrollAlert(supabase, { orgId: org.id, title, body });
+      // Its own alert, naming who and how many hours: nothing in the app shows
+      // these hours as owed any more, so a count in the summary isn't enough.
+      for (const e of userErrors.filter((x) => x.stuckEntryIds?.length)) {
+        await notifyPayrollAlert(supabase, { orgId: org.id, title: "Payroll: hours marked paid by mistake", body: e.error.slice(0, 300) });
+      }
     }
   }
 

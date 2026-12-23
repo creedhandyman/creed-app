@@ -19,6 +19,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { wrapPrint } from "./print-template";
 import { isHex } from "./brand";
+import { chunks } from "./big-reads";
 
 export type StubJob = { job: string; hrs: number; amount: number };
 export type StubBonus = { name: string; amount: number };
@@ -175,6 +176,49 @@ export interface RunPayrollResult {
   totalBonus: number;
   totalPay: number;
   error?: string;
+  /** The pay record didn't save AND putting the hours back failed too: these
+   *  time entries still read as paid with no pay record behind them, so no
+   *  later run will ever pay them. Callers must say so (never just "failed")
+   *  and can retry with releaseClaimedEntries. */
+  stuckEntryIds?: string[];
+}
+
+/** Pauses before each try at putting claimed hours back. */
+const RELEASE_WAITS_MS = [0, 400, 1500];
+
+/**
+ * Put claimed hours back to unpaid. Tries a few times (the failure that lost
+ * the pay record is usually a short outage that also hits this write), checks
+ * what the server really holds, and returns the ids still marked paid ([] =
+ * all back). Never throws.
+ */
+export async function releaseClaimedEntries(
+  supabase: SupabaseClient,
+  ids: string[],
+  waits: readonly number[] = RELEASE_WAITS_MS,
+): Promise<string[]> {
+  let left = [...ids];
+  for (const ms of waits) {
+    if (!left.length) break;
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    const still: string[] = [];
+    for (const part of chunks(left)) {
+      try {
+        const { error } = await supabase.from("time_entries").update({ paid_at: null }).in("id", part);
+        if (error) throw error;
+        // No error isn't proof (a write the database's rules filter out changes
+        // nothing and says nothing), so look.
+        const { data, error: readErr } = await supabase
+          .from("time_entries").select("id").in("id", part).not("paid_at", "is", null);
+        if (readErr) throw readErr;
+        still.push(...((data as { id: string }[] | null) || []).map((r) => r.id));
+      } catch {
+        still.push(...part);
+      }
+    }
+    left = still;
+  }
+  return left;
 }
 
 interface TimeEntryRow {
@@ -320,9 +364,8 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
   const stubHtml = buildStubHtml(stubInput);
 
   // 2. Insert the pay_history row. If this fails, the claim above
-  // has already stamped paid_at — try to roll it back so the entries
-  // re-appear in the next pay cycle (better than silently swallowing
-  // the loss).
+  // has already stamped paid_at — put the hours back to unpaid so they
+  // re-appear in the next pay cycle, and report any that wouldn't go back.
   const { data: phInserted, error: phErr } = await supabase
     .from("pay_history")
     .insert({
@@ -345,10 +388,13 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
     .single();
 
   if (phErr) {
-    await supabase
-      .from("time_entries")
-      .update({ paid_at: null })
-      .in("id", entries.map((e) => e.id));
+    const stuck = await releaseClaimedEntries(supabase, entries.map((e) => e.id));
+    const stuckSet = new Set(stuck);
+    const stuckHrs = entries.filter((e) => stuckSet.has(e.id)).reduce((h, e) => h + (Number(e.hours) || 0), 0);
+    if (stuck.length) {
+      // eslint-disable-next-line no-console
+      console.error("[payroll] hours left marked paid with no pay record:", { orgId, userId, paidAt, stuck });
+    }
     return {
       ok: false,
       entriesPaid: 0,
@@ -356,7 +402,10 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
       laborPay,
       totalBonus,
       totalPay,
-      error: `pay_history insert failed: ${phErr.message}`,
+      ...(stuck.length ? { stuckEntryIds: stuck } : {}),
+      error: stuck.length
+        ? `${userName} was NOT paid, but ${stuckHrs.toFixed(2)} hrs are still marked paid, so the next payroll will skip them. The pay record didn't save (${phErr.message}).`
+        : `The pay record didn't save (${phErr.message}). ${userName}'s hours are back to unpaid.`,
     };
   }
 
