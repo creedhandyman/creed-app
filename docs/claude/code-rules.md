@@ -73,6 +73,10 @@ These were bullets under "Conventions in the codebase"; the last one came from t
     shows "No rate"; Payroll's per-person Process Pay refuses like Process
     All. (`org.default_rate || 55` for the CUSTOMER labor rate in quotes is a
     different thing and stays.)
+  - `lib/payroll-runner.ts` `settleStuckPay`: a pay run whose record "didn't
+    save" is settled here only. Look for the record first (the answer may just
+    have been lost), un-pay only this run's hours (its own `paid_at`), and say
+    so on screen when neither works (`RunPayrollResult.stuck`).
   - `lib/job-entries.ts` `entriesForJob` / `receiptsForJob` — job_id, else
     address match credited only to the OLDEST job there (learning uses it too).
   - `lib/job-transition.ts` `transitionJob` (status patch + learning +

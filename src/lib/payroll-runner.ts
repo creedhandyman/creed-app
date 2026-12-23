@@ -19,7 +19,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { wrapPrint } from "./print-template";
 import { isHex } from "./brand";
-import { chunks } from "./big-reads";
 
 export type StubJob = { job: string; hrs: number; amount: number };
 export type StubBonus = { name: string; amount: number };
@@ -176,49 +175,98 @@ export interface RunPayrollResult {
   totalBonus: number;
   totalPay: number;
   error?: string;
-  /** The pay record didn't save AND putting the hours back failed too: these
-   *  time entries still read as paid with no pay record behind them, so no
-   *  later run will ever pay them. Callers must say so (never just "failed")
-   *  and can retry with releaseClaimedEntries. */
-  stuckEntryIds?: string[];
+  /** The run didn't finish and these hours still read as paid (or nobody could
+   *  tell), so no later run will ever pay them. Callers must say so (never just
+   *  "failed") and can retry with settleStuckPay. */
+  stuck?: StuckPay;
 }
 
-/** Pauses before each try at putting claimed hours back. */
-const RELEASE_WAITS_MS = [0, 400, 1500];
+/** One person's unfinished pay run: all it takes to look again later. Plain
+ *  data, so the scheduled run can hand it to the screen. */
+export interface StuckPay {
+  orgId: string;
+  userId: string;
+  userName: string;
+  /** Stamped on the hours by this run only: how its hours are told apart from
+   *  hours another run has paid since. */
+  paidAt: string;
+  /** Also claimed old hours that carry only the person's name. */
+  byName: boolean;
+  /** On the pay record, to recognise it. "" = the run never got that far. */
+  stubNum: string;
+  payDate: string;
+  bonuses: { key: string; bonus: number }[];
+}
+
+/** Pauses before each try (what went wrong is usually a short outage). */
+const SETTLE_WAITS_MS = [400, 1000, 2000];
+const pause = (ms: number) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+
+/** Which time entries are this person's. */
+function whoseHours(run: Pick<StuckPay, "userId" | "userName" | "byName">): string {
+  // Commas / parens / quotes inside the name must not break the filter.
+  const name = String(run.userName).replace(/"/g, '\\"');
+  return run.byName ? `user_id.eq.${run.userId},and(user_id.is.null,user_name.eq."${name}")` : `user_id.eq.${run.userId}`;
+}
+
+/** The hours this run marked paid. Throws when it can't look. */
+async function hoursOf(supabase: SupabaseClient, run: StuckPay): Promise<TimeEntryRow[]> {
+  const { data, error } = await supabase.from("time_entries").select().eq("paid_at", run.paidAt).or(whoseHours(run));
+  if (error) throw error;
+  return (data as TimeEntryRow[] | null) || [];
+}
+
+/** Did the pay record get saved after all? A dropped connection loses the
+ *  ANSWER as often as the request, and putting hours back that were paid would
+ *  pay them twice. Throws when it can't look. */
+async function savedRecord(supabase: SupabaseClient, run: StuckPay): Promise<string | null> {
+  if (!run.stubNum) return null;
+  const { data, error } = await supabase.from("pay_history").select("id, details")
+    .eq("org_id", run.orgId).eq("user_id", run.userId).eq("pay_date", run.payDate);
+  if (error) throw error;
+  const hit = ((data as { id: string; details: unknown }[] | null) || [])
+    .find((r) => (typeof r.details === "string" ? r.details : JSON.stringify(r.details ?? "")).includes(run.stubNum));
+  return hit?.id ?? null;
+}
+
+async function recordBonuses(supabase: SupabaseClient, run: StuckPay): Promise<void> {
+  for (const q of run.bonuses) {
+    await supabase.from("quest_payouts").insert({
+      org_id: run.orgId, user_id: run.userId, quest_key: q.key, bonus_amount: q.bonus, paid_date: run.payDate,
+    });
+  }
+}
+
+export type Settled =
+  /** The pay record is there: the person WAS paid, the hours stay paid. */
+  | { state: "paid"; payHistoryId: string }
+  /** No record, and the hours are back to unpaid. */
+  | { state: "released" }
+  /** Couldn't finish; `hrs` still marked paid (null = couldn't look). */
+  | { state: "stuck"; hrs: number | null };
 
 /**
- * Put claimed hours back to unpaid. Tries a few times (the failure that lost
- * the pay record is usually a short outage that also hits this write), checks
- * what the server really holds, and returns the ids still marked paid ([] =
- * all back). Never throws.
+ * Finish a pay run whose pay record "didn't save": if it did save after all,
+ * keep the hours paid; otherwise put them back to unpaid. Hours are only put
+ * back once the server has said there is no record. Tries a few times and
+ * checks what the server really holds. Never throws.
  */
-export async function releaseClaimedEntries(
-  supabase: SupabaseClient,
-  ids: string[],
-  waits: readonly number[] = RELEASE_WAITS_MS,
-): Promise<string[]> {
-  let left = [...ids];
+export async function settleStuckPay(supabase: SupabaseClient, run: StuckPay, waits: readonly number[] = SETTLE_WAITS_MS): Promise<Settled> {
+  let hrs: number | null = null;
   for (const ms of waits) {
-    if (!left.length) break;
-    if (ms) await new Promise((r) => setTimeout(r, ms));
-    const still: string[] = [];
-    for (const part of chunks(left)) {
-      try {
-        const { error } = await supabase.from("time_entries").update({ paid_at: null }).in("id", part);
-        if (error) throw error;
-        // No error isn't proof (a write the database's rules filter out changes
-        // nothing and says nothing), so look.
-        const { data, error: readErr } = await supabase
-          .from("time_entries").select("id").in("id", part).not("paid_at", "is", null);
-        if (readErr) throw readErr;
-        still.push(...((data as { id: string }[] | null) || []).map((r) => r.id));
-      } catch {
-        still.push(...part);
-      }
-    }
-    left = still;
+    await pause(ms);
+    try {
+      const id = await savedRecord(supabase, run);
+      if (id) { await recordBonuses(supabase, run); return { state: "paid", payHistoryId: id }; }
+      const { error } = await supabase.from("time_entries").update({ paid_at: null }).eq("paid_at", run.paidAt).or(whoseHours(run));
+      // Look either way: no error isn't proof (a write the database's rules
+      // filter out changes nothing and says nothing).
+      const left = await hoursOf(supabase, run);
+      if (!error && !left.length) return { state: "released" };
+      hrs = left.reduce((h, e) => h + (Number(e.hours) || 0), 0);
+    } catch { /* try again */ }
   }
-  return left;
+  return { state: "stuck", hrs };
 }
 
 interface TimeEntryRow {
@@ -296,32 +344,35 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
     claimQuery = claimQuery.eq("user_id", userId).or(CLOSED_ARMS);
   }
 
+  const now = new Date();
+  const run: StuckPay = {
+    orgId, userId, userName, paidAt, byName: !!includeLegacyNameMatch, stubNum: "",
+    payDate: now.toLocaleDateString("en-US"), bonuses: bonuses.map((b) => ({ key: b.key, bonus: b.bonus })),
+  };
+  const nothing = { entriesPaid: 0, totalHrs: 0, laborPay: 0, totalBonus: 0, totalPay: 0 };
+
   const { data: claimed, error: claimErr } = await claimQuery.select();
+  let entries = (claimed as TimeEntryRow[] | null) || [];
 
   if (claimErr) {
-    return {
-      ok: false,
-      entriesPaid: 0,
-      totalHrs: 0,
-      laborPay: 0,
-      totalBonus: 0,
-      totalPay: 0,
-      error: claimErr.message,
-    };
+    // The hours may be marked paid all the same (the answer got lost). Look,
+    // and carry on with them if so.
+    let looked = false;
+    for (const ms of [400, 1500]) {
+      await pause(ms);
+      try { entries = await hoursOf(supabase, run); looked = true; if (entries.length) break; } catch { /* again */ }
+    }
+    if (!entries.length) {
+      return {
+        ok: false, ...nothing,
+        ...(looked ? {} : { stuck: run }),
+        error: looked ? claimErr.message : `Lost the connection while paying ${userName}. They were NOT paid, but their hours may be marked paid (${claimErr.message}).`,
+      };
+    }
   }
 
-  const entries = (claimed as TimeEntryRow[] | null) || [];
   if (entries.length === 0) {
-    return {
-      ok: true,
-      skipped: true,
-      reason: "no unpaid entries",
-      entriesPaid: 0,
-      totalHrs: 0,
-      laborPay: 0,
-      totalBonus: 0,
-      totalPay: 0,
-    };
+    return { ok: true, skipped: true, reason: "no unpaid entries", ...nothing };
   }
 
   const totalHrs = entries.reduce((s, e) => s + (Number(e.hours) || 0), 0);
@@ -340,12 +391,11 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
     amount: parseFloat((hrs * rate).toFixed(2)),
   }));
 
-  const now = new Date();
   const payDateLabel = now.toLocaleDateString("en-US", {
     year: "numeric", month: "long", day: "numeric",
   });
-  const payDateShort = now.toLocaleDateString("en-US");
   const stubNum = "PS-" + Date.now().toString(36).toUpperCase().slice(-6);
+  run.stubNum = stubNum;
 
   const stubInput: StubInput = {
     empName: userName,
@@ -363,16 +413,16 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
   };
   const stubHtml = buildStubHtml(stubInput);
 
-  // 2. Insert the pay_history row. If this fails, the claim above
-  // has already stamped paid_at — put the hours back to unpaid so they
-  // re-appear in the next pay cycle, and report any that wouldn't go back.
+  // 2. Insert the pay_history row. If this fails, the claim above has already
+  // stamped paid_at: settleStuckPay checks the record really isn't there, then
+  // puts the hours back so they re-appear in the next pay cycle.
   const { data: phInserted, error: phErr } = await supabase
     .from("pay_history")
     .insert({
       org_id: orgId,
       user_id: userId,
       name: userName,
-      pay_date: payDateShort,
+      pay_date: run.payDate,
       hours: totalHrs,
       amount: totalPay,
       entries: entries.length,
@@ -387,43 +437,32 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
     .select()
     .single();
 
+  let payHistoryId = (phInserted as PayHistoryRow | null)?.id;
   if (phErr) {
-    const stuck = await releaseClaimedEntries(supabase, entries.map((e) => e.id));
-    const stuckSet = new Set(stuck);
-    const stuckHrs = entries.filter((e) => stuckSet.has(e.id)).reduce((h, e) => h + (Number(e.hours) || 0), 0);
-    if (stuck.length) {
+    const end = await settleStuckPay(supabase, run);
+    if (end.state !== "paid") {
+      const stuck = end.state === "stuck";
       // eslint-disable-next-line no-console
-      console.error("[payroll] hours left marked paid with no pay record:", { orgId, userId, paidAt, stuck });
+      if (stuck) console.error("[payroll] unfinished pay run:", run);
+      return {
+        ok: false, entriesPaid: 0, totalHrs, laborPay, totalBonus, totalPay,
+        ...(stuck ? { stuck: run } : {}),
+        error: end.state === "released"
+          ? `The pay record didn't save (${phErr.message}). ${userName}'s hours are back to unpaid.`
+          : end.hrs === null
+            ? `Lost the connection before ${userName}'s pay was confirmed. ${totalHrs.toFixed(2)} hrs are marked paid, but there may be no pay record. Look for one in Payment History before paying them.`
+            : `${userName} was NOT paid, but ${end.hrs.toFixed(2)} hrs are still marked paid, so the next payroll will skip them. The pay record didn't save (${phErr.message}).`,
+      };
     }
-    return {
-      ok: false,
-      entriesPaid: 0,
-      totalHrs,
-      laborPay,
-      totalBonus,
-      totalPay,
-      ...(stuck.length ? { stuckEntryIds: stuck } : {}),
-      error: stuck.length
-        ? `${userName} was NOT paid, but ${stuckHrs.toFixed(2)} hrs are still marked paid, so the next payroll will skip them. The pay record didn't save (${phErr.message}).`
-        : `The pay record didn't save (${phErr.message}). ${userName}'s hours are back to unpaid.`,
-    };
-  }
-
-  // 3. Record quest payouts for the approved bonuses (if any).
-  // Auto-run passes [], so this loop is a no-op for the cron path.
-  for (const q of bonuses) {
-    await supabase.from("quest_payouts").insert({
-      org_id: orgId,
-      user_id: userId,
-      quest_key: q.key,
-      bonus_amount: q.bonus,
-      paid_date: payDateShort,
-    });
+    payHistoryId = end.payHistoryId; // it was saved; only the answer got lost
+  } else {
+    // 3. Record quest payouts for the approved bonuses (none on the auto run).
+    await recordBonuses(supabase, run);
   }
 
   return {
     ok: true,
-    payHistoryId: (phInserted as PayHistoryRow | null)?.id,
+    payHistoryId,
     entriesPaid: entries.length,
     totalHrs,
     laborPay,

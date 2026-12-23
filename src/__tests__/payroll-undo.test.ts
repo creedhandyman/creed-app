@@ -1,109 +1,160 @@
 /**
- * A pay record that won't save must never leave hours marked paid in silence:
- * payroll claims the hours first (paid_at), then writes pay_history. When that
- * write fails the hours go back to unpaid, and when THAT fails too the result
- * says so (it used to be ignored, so the hours vanished from every later run).
+ * A pay run that breaks off halfway must never pay hours twice, and never leave
+ * them marked paid in silence. Payroll claims the hours first (paid_at), then
+ * writes pay_history; a dropped connection can lose the request OR only its
+ * answer, so before anything is undone the run looks at what was really saved.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { releaseClaimedEntries, runPayrollForUser } from "@/lib/payroll-runner";
+import { runPayrollForUser, settleStuckPay } from "@/lib/payroll-runner";
 
 type Row = Record<string, unknown>;
+const LOST = { message: "Load failed" };
+type Mode = "ok" | "fails" | "answer lost";
 
-/** In-memory time_entries + pay_history. `undoFails` = how many "mark unpaid"
- *  writes fail; `silent` = they report success but change nothing. */
-function fake(opts: { historyFails?: boolean; undoFails?: number; silent?: boolean }) {
+function fake(opts: { claim?: Mode; history?: Mode; undoFails?: number; silent?: boolean; readsFail?: number }) {
   const entries: Row[] = [
     { id: "a", user_id: "u1", org_id: "o1", hours: 3, end_time: "12:00", start_time: "09:00", paid_at: null },
     { id: "b", user_id: "u1", org_id: "o1", hours: 1.5, end_time: "15:30", start_time: "14:00", paid_at: null },
   ];
   const history: Row[] = [];
+  const payouts: Row[] = [];
+  const f = { opts, entries, history, payouts, sb: null as unknown as SupabaseClient };
   let undos = 0;
   const from = (table: string) => {
-    let op = "select"; let patch: Row = {}; let ids: string[] | null = null; let onlyPaid = false; let onlyUnpaid = false;
+    let op = "select"; let patch: Row = {}; const eq: Row = {}; let onlyUnpaid = false;
     const run = async () => {
+      const o = f.opts;
+      if (table === "quest_payouts") { payouts.push(patch); return { error: null }; }
+      if (op === "select" && (o.readsFail ?? 0) > 0) { o.readsFail!--; return { data: null, error: LOST }; }
       if (table === "pay_history") {
-        if (opts.historyFails) return { data: null, error: { message: "connection lost" } };
-        history.push(patch); return { data: { id: "ph1" }, error: null };
+        if (op === "select") return { data: history.filter((h) => Object.entries(eq).every(([k, v]) => h[k] === v)), error: null };
+        if (o.history !== "fails") history.push({ id: "ph" + (history.length + 1), ...patch });
+        return o.history && o.history !== "ok" ? { data: null, error: LOST } : { data: { id: "ph" + history.length }, error: null };
       }
-      const hit = entries.filter((e) => (!ids || ids.includes(e.id as string)) && (!onlyPaid || e.paid_at) && (!onlyUnpaid || !e.paid_at));
-      if (op === "update") {
-        if (patch.paid_at === null) {
-          undos += 1;
-          if (undos <= (opts.undoFails ?? 0)) return { data: null, error: { message: "connection lost" } };
-          if (opts.silent) return { data: [], error: null };
-        }
-        hit.forEach((e) => Object.assign(e, patch));
-      }
+      const hit = entries.filter((e) => (!onlyUnpaid || !e.paid_at) && (!("paid_at" in eq) || e.paid_at === eq.paid_at));
+      if (op === "update" && patch.paid_at === null) {
+        if (++undos <= (o.undoFails ?? 0)) return { data: null, error: LOST };
+        if (o.silent) return { data: [], error: null };
+      } else if (op === "update" && o.claim === "fails") return { data: null, error: LOST };
+      if (op === "update") hit.forEach((e) => Object.assign(e, patch));
+      if (op === "update" && patch.paid_at && o.claim === "answer lost") return { data: null, error: LOST };
       return { data: hit.map((e) => ({ ...e })), error: null };
     };
     const q: Record<string, unknown> = {
-      select: () => q, eq: () => q, or: () => q, single: () => q,
+      select: () => q, or: () => q, single: () => q,
+      eq: (k: string, v: unknown) => { eq[k] = v; return q; },
       is: () => { onlyUnpaid = true; return q; },
-      not: () => { onlyPaid = true; return q; },
-      in: (_c: string, v: string[]) => { ids = v; return q; },
       update: (p: Row) => { op = "update"; patch = p; return q; },
       insert: (p: Row) => { op = "insert"; patch = p; return q; },
       then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => run().then(res, rej),
     };
     return q;
   };
-  return { sb: { from } as unknown as SupabaseClient, entries, history, undos: () => undos };
+  f.sb = { from } as unknown as SupabaseClient;
+  return f;
 }
 
+let paidAt = 0;
 const run = async (f: ReturnType<typeof fake>) => {
   jest.useFakeTimers();
   try {
-    const p = runPayrollForUser({ supabase: f.sb, orgId: "o1", userId: "u1", userName: "Ann", rate: 20 });
-    await jest.advanceTimersByTimeAsync(5000);
+    const p = runPayrollForUser({
+      supabase: f.sb, orgId: "o1", userId: "u1", userName: "Ann", rate: 20, paidAt: `run-${++paidAt}`,
+      approvedBonuses: [{ key: "k", name: "K", bonus: 10 }] as never,
+    });
+    await jest.advanceTimersByTimeAsync(8000);
     return await p;
   } finally { jest.useRealTimers(); }
 };
+const settle = (f: ReturnType<typeof fake>, r: Awaited<ReturnType<typeof run>>) => settleStuckPay(f.sb, r.stuck!, [0]);
+const paid = (f: ReturnType<typeof fake>) => f.entries.map((e) => !!e.paid_at);
 
 beforeEach(() => { jest.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { jest.restoreAllMocks(); });
 
 test("pay record saves: hours stay paid", async () => {
   const f = fake({});
-  const r = await run(f);
-  expect(r).toMatchObject({ ok: true, entriesPaid: 2, totalPay: 90 });
-  expect(f.entries.every((e) => e.paid_at)).toBe(true);
+  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2, totalPay: 100, payHistoryId: "ph1" });
+  expect(paid(f)).toEqual([true, true]);
+  expect(f.payouts).toHaveLength(1);
 });
 
 test("pay record fails: every hour is back to unpaid, nothing reported stuck", async () => {
-  const f = fake({ historyFails: true });
+  const f = fake({ history: "fails" });
   const r = await run(f);
   expect(r.ok).toBe(false);
-  expect(r.stuckEntryIds).toBeUndefined();
+  expect(r.stuck).toBeUndefined();
   expect(r.error).toContain("back to unpaid");
-  expect(f.entries.every((e) => e.paid_at === null)).toBe(true);
+  expect(paid(f)).toEqual([false, false]);
+  expect(f.payouts).toEqual([]);
+});
+
+test("only the ANSWER got lost: the person was paid, and isn't paid again", async () => {
+  const f = fake({ history: "answer lost" });
+  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2, payHistoryId: "ph1" });
+  expect(paid(f)).toEqual([true, true]);
+  expect(f.payouts).toHaveLength(1);
+  f.opts.history = "ok";
+  expect(await run(f)).toMatchObject({ ok: true, skipped: true });
+  expect(f.history).toHaveLength(1);
+});
+
+test("saved or not? With no way to look, nothing is undone; looking later settles it", async () => {
+  const f = fake({ history: "answer lost", readsFail: 3 });
+  const r = await run(f);
+  expect(r.ok).toBe(false);
+  expect(r.error).toContain("Payment History");
+  expect(paid(f)).toEqual([true, true]);
+  expect(await settle(f, r)).toEqual({ state: "paid", payHistoryId: "ph1" });
+  expect(f.payouts).toHaveLength(1);
 });
 
 test("the undo hits the same short outage: it is tried again and lands", async () => {
-  const f = fake({ historyFails: true, undoFails: 2 });
-  const r = await run(f);
-  expect(r.stuckEntryIds).toBeUndefined();
-  expect(f.undos()).toBe(3);
-  expect(f.entries.every((e) => e.paid_at === null)).toBe(true);
+  const f = fake({ history: "fails", undoFails: 2 });
+  expect((await run(f)).stuck).toBeUndefined();
+  expect(paid(f)).toEqual([false, false]);
 });
 
-test("the undo keeps failing: the result names the person and the hours", async () => {
-  const f = fake({ historyFails: true, undoFails: 99 });
-  const r = await run(f);
-  expect(r.ok).toBe(false);
-  expect(r.stuckEntryIds).toEqual(["a", "b"]);
-  expect(r.error).toContain("Ann was NOT paid");
-  expect(r.error).toContain("4.50 hrs are still marked paid");
+test("the undo keeps failing, or says OK and changes nothing: named, and fixable later", async () => {
+  for (const o of [{ undoFails: 3 }, { silent: true }]) {
+    const f = fake({ history: "fails", ...o });
+    const r = await run(f);
+    expect(r.error).toContain("Ann was NOT paid");
+    expect(r.error).toContain("4.50 hrs are still marked paid");
+    f.opts.silent = false;
+    expect(await settle(f, r)).toEqual({ state: "released" });
+    expect(paid(f)).toEqual([false, false]);
+  }
 });
 
-test("an undo that says OK but changed nothing is still reported", async () => {
-  const f = fake({ historyFails: true, silent: true });
-  expect((await run(f)).stuckEntryIds).toEqual(["a", "b"]);
+test("a late retry never un-pays hours another run has paid since", async () => {
+  const f = fake({ history: "fails", undoFails: 3 });
+  const r = await run(f);
+  f.entries.forEach((e) => { e.paid_at = null; }); // put back on another phone...
+  f.opts.history = "ok";
+  await run(f); // ...and paid
+  expect(await settle(f, r)).toEqual({ state: "released" });
+  expect(paid(f)).toEqual([true, true]);
 });
 
-test("a later retry can put them back", async () => {
-  const f = fake({ historyFails: true, undoFails: 3 });
+test("the claim's answer gets lost: the run carries on and pays", async () => {
+  const f = fake({ claim: "answer lost" });
+  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2 });
+  expect(f.history).toHaveLength(1);
+});
+
+test("the claim's answer gets lost and nobody can look: said out loud, fixable later", async () => {
+  const f = fake({ claim: "answer lost", readsFail: 2 });
   const r = await run(f);
-  expect(r.stuckEntryIds).toHaveLength(2);
-  expect(await releaseClaimedEntries(f.sb, r.stuckEntryIds!)).toEqual([]);
-  expect(f.entries.every((e) => e.paid_at === null)).toBe(true);
+  expect(r).toMatchObject({ ok: false });
+  expect(r.error).toContain("may be marked paid");
+  expect(await settle(f, r)).toEqual({ state: "released" });
+  expect(paid(f)).toEqual([false, false]);
+});
+
+test("the claim never got through: plain failure, nothing to fix", async () => {
+  const f = fake({ claim: "fails" });
+  const r = await run(f);
+  expect(r).toMatchObject({ ok: false });
+  expect(r.stuck).toBeUndefined();
 });

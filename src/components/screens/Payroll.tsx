@@ -7,7 +7,7 @@ import { formatHours } from "@/lib/dates";
 import { Icon } from "../Icon";
 import TopBar from "@/components/TopBar";
 import { openPrint } from "@/lib/print-template";
-import { buildStubHtml, releaseClaimedEntries, runPayrollForUser, type StubInput } from "@/lib/payroll-runner";
+import { buildStubHtml, runPayrollForUser, settleStuckPay, type StubInput, type StuckPay } from "@/lib/payroll-runner";
 import { computeQuests, parseQuestConfig } from "@/lib/quests";
 import { isStaleOpenEntry } from "@/lib/shift";
 import { payRate, isUsersEntry } from "@/lib/pay";
@@ -30,28 +30,33 @@ function downloadHtmlFile(html: string, filename: string) {
 
 const STUB_PAY_METHODS = ["cash", "check", "deposit", "app"] as const;
 
-/** Hours left marked paid after a failed pay run (payroll-runner
- *  `stuckEntryIds`): stay on screen, offering a retry, until they're back or
- *  the person chooses to leave it. */
-async function putHoursBack(ids: string[], message: string): Promise<void> {
+/** Pay runs that didn't finish (payroll-runner `stuck`): stay on screen,
+ *  offering a retry, until each is settled or the person chooses to leave it. */
+async function finishRuns(runs: { run: StuckPay; error: string }[]): Promise<void> {
   const st = useStore.getState();
-  let left = ids;
+  let left = runs;
   while (left.length) {
-    const again = await st.showConfirm(t("payroll.stuckTitle"), `${message} ${t("payroll.stuckRetry")}`, { confirmLabel: t("payroll.tryAgain"), danger: true });
+    const again = await st.showConfirm(t("payroll.stuckTitle"), `${left.map((x) => x.error).join(" ")} ${t("payroll.stuckRetry")}`, { confirmLabel: t("payroll.tryAgain"), danger: true });
     if (!again) return;
-    left = await releaseClaimedEntries(supabase, left);
-    st.showToast(t(left.length ? "payroll.stuckLeft" : "payroll.stuckFixed"), left.length ? "error" : "success");
+    const ends = await Promise.all(left.map((x) => settleStuckPay(supabase, x.run)));
+    const names = (state: string) => left.filter((_, i) => ends[i].state === state).map((x) => x.run.userName).join(", ");
+    const said = [
+      names("paid") && t("payroll.stuckPaid").replace("{who}", names("paid")),
+      names("released") && t("payroll.stuckFixed").replace("{who}", names("released")),
+      names("stuck") && t("payroll.stuckLeft"),
+    ].filter(Boolean).join(" ");
+    st.showToast(said, names("stuck") ? "error" : "success");
+    left = left.filter((_, i) => ends[i].state === "stuck");
   }
 }
 
-type PayRunError = { userName: string; error: string; stuckEntryIds?: string[] };
+type PayRunError = { userName: string; error: string; stuck?: StuckPay };
 /** Name everyone a pay run failed for ("Process all" left them out, so a
  *  failed person looked paid), then offer to put any stuck hours back. */
 const notPaidNote = (errors: PayRunError[] | undefined): string[] =>
   errors?.length ? [t("payroll.notPaid").replace("{who}", errors.map((e) => e.userName).join(", "))] : [];
 async function fixStuck(errors: PayRunError[] | undefined): Promise<void> {
-  const stuck = (errors || []).filter((e) => e.stuckEntryIds?.length);
-  if (stuck.length) await putHoursBack(stuck.flatMap((e) => e.stuckEntryIds || []), stuck.map((e) => e.error).join(" "));
+  await finishRuns((errors || []).flatMap((e) => (e.stuck ? [{ run: e.stuck, error: e.error }] : [])));
 }
 
 export default function Payroll({ embedded }: { embedded?: boolean }) {
@@ -259,8 +264,8 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
       });
 
       if (!result.ok) {
-        if (result.stuckEntryIds?.length) {
-          await putHoursBack(result.stuckEntryIds, result.error || "");
+        if (result.stuck) {
+          await finishRuns([{ run: result.stuck, error: result.error || "" }]);
           await loadAll();
           return;
         }
