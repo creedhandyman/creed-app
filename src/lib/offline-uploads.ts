@@ -1,39 +1,34 @@
 /**
- * Offline UPLOAD queue (P3, remaining piece) — binary photo/receipt uploads
- * that survive no-signal and replay on reconnect.
+ * Photos and receipts that survive no signal: kept in IndexedDB on the phone
+ * first, sent when they can be (images are far too big for localStorage).
+ * This file is the wiring; the rules (never dropped, one sender at a time,
+ * whose they are, when to try again) are in upload-queue.ts, with tests.
+ *   - "job-photo": upload to the public `receipts` bucket, then add it to the
+ *                  job's rooms.photos.
+ *   - "receipt":   uploadReceiptPrivate, then insert the receipt row, then the
+ *                  AI read-out (once, after the row has left the queue).
  *
- * Row writes go through offline-queue (localStorage); images can't — they're
- * megabytes of binary, so the pending File is stashed in IndexedDB and the
- * upload (+ its follow-up write) is replayed when connectivity returns. Two
- * kinds today, both from WorkVision (the on-site screen):
- *   - "job-photo": upload to the public `receipts` bucket, append to the job's
- *                  rooms.photos.
- *   - "receipt":   uploadReceiptPrivate (signed-URL flow — needs the network,
- *                  so it can only run on replay), then insert the receipt row.
- *
- * Idempotency: a job-photo carries a PRE-COMPUTED storage path (upsert-uploaded,
- * deduped by URL before append) and a receipt carries a STABLE row id (upserted)
- * — so a replay that half-finished and retries can't create duplicates.
+ * Nothing goes up twice: a photo keeps ONE path picked when it was taken
+ * ("already there" = an earlier try got through) and is added to the job by
+ * url only if it's missing; a receipt keeps its row id, and the file it already
+ * uploaded.
  */
 "use client";
 import { supabase } from "./supabase";
-import { uploadReceiptPrivate } from "./receipt-storage";
+import { signReceiptPaths, uploadReceiptPrivate } from "./receipt-storage";
 import { scanReceipt, receiptNote, learnFromReceipt, logReceiptItems } from "./receipt-scan";
-import { patchBlob, addPhoto } from "./job-write-client";
+import { patchQuietly, applyLocal, addPhoto } from "./job-write-client";
 import { storedItems } from "./receipt-lines";
+import { isNetworkError, withTimeout } from "./net-error";
+import { phoneUserId, signedInAs } from "./rooms-write";
+import { createUploadQueue, STUCK_AFTER, type QueuedUpload, type SendResult } from "./upload-queue";
+
+export { isNetworkError };
 
 const DB_NAME = "creed-uploads";
 const STORE = "uploads";
-const MAX_QUEUE = 80; // soft cap so a long offline stretch can't fill storage
-let flushing = false;
-
-export interface QueuedUpload {
-  id: string;
-  kind: "job-photo" | "receipt";
-  blob: Blob; // the image File (structured-clone stores it fine)
-  meta: Record<string, unknown>;
-  ts: number;
-}
+/** A photo is under 1 MB: slower than this and the signal isn't really there. */
+const SEND_MS = 90_000;
 
 function rid(): string {
   try {
@@ -67,142 +62,72 @@ function readAll(): Promise<QueuedUpload[]> {
     .then(
       (dbi) =>
         new Promise<QueuedUpload[]>((resolve) => {
-          try {
-            const tx = dbi.transaction(STORE, "readonly");
-            const req = tx.objectStore(STORE).getAll();
-            req.onsuccess = () => {
-              const rows = (req.result as QueuedUpload[]) || [];
-              rows.sort((a, b) => a.ts - b.ts); // FIFO
-              resolve(rows);
-            };
-            req.onerror = () => resolve([]);
-            tx.oncomplete = () => dbi.close();
-          } catch {
-            resolve([]);
-          }
+          const tx = dbi.transaction(STORE, "readonly");
+          const req = tx.objectStore(STORE).getAll();
+          req.onsuccess = () => resolve((req.result as QueuedUpload[]) || []);
+          tx.oncomplete = tx.onabort = () => { dbi.close(); resolve([]); };
         }),
     )
     .catch(() => []);
 }
 
-function putRow(row: QueuedUpload): Promise<void> {
-  if (!idbAvailable()) return Promise.resolve();
+/** Resolves true only once the change is really on the phone's disk. */
+function change(run: (store: IDBObjectStore) => void): Promise<boolean> {
+  if (!idbAvailable()) return Promise.resolve(false);
   return openDb()
     .then(
       (dbi) =>
-        new Promise<void>((resolve) => {
-          try {
-            const tx = dbi.transaction(STORE, "readwrite");
-            tx.objectStore(STORE).put(row);
-            tx.oncomplete = () => {
-              dbi.close();
-              resolve();
-            };
-            tx.onerror = () => resolve();
-            tx.onabort = () => resolve();
-          } catch {
-            resolve();
-          }
+        new Promise<boolean>((resolve) => {
+          const tx = dbi.transaction(STORE, "readwrite");
+          tx.oncomplete = () => { dbi.close(); resolve(true); };
+          tx.onabort = () => { dbi.close(); resolve(false); };
+          run(tx.objectStore(STORE));
         }),
     )
-    .catch(() => {});
+    .catch(() => false);
 }
 
-function deleteRow(id: string): Promise<void> {
-  if (!idbAvailable()) return Promise.resolve();
-  return openDb()
-    .then(
-      (dbi) =>
-        new Promise<void>((resolve) => {
-          try {
-            const tx = dbi.transaction(STORE, "readwrite");
-            tx.objectStore(STORE).delete(id);
-            tx.oncomplete = () => {
-              dbi.close();
-              resolve();
-            };
-            tx.onerror = () => resolve();
-            tx.onabort = () => resolve();
-          } catch {
-            resolve();
-          }
-        }),
-    )
-    .catch(() => {});
-}
+const publicUrlOf = (path: string) => supabase.storage.from("receipts").getPublicUrl(path).data.publicUrl;
+const failed = (err: unknown): SendResult => ({ state: isNetworkError(err) ? "network" : "refused" });
 
-export async function pendingUploadCount(): Promise<number> {
-  return (await readAll()).length;
-}
-
-export async function clearUploads(): Promise<void> {
-  const rows = await readAll();
-  await Promise.all(rows.map((r) => deleteRow(r.id)));
-}
-
-/** A transport failure (offline / aborted) — keep the item and retry later. */
-export function isNetworkError(err: unknown): boolean {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  if (err instanceof TypeError) return true; // fetch transport failure
-  if (err && typeof err === "object") {
-    const e = err as { name?: string; message?: string; code?: string };
-    if (e.name === "AbortError") return true;
-    if (!e.code && e.message && /failed to fetch|networkerror|load failed|network request failed/i.test(e.message)) {
-      return true;
-    }
+/** Upload one job photo and put it on the job. Also used without the queue,
+ *  when the phone can't store anything. */
+export async function sendJobPhoto(blob: Blob, meta: Record<string, unknown>): Promise<SendResult> {
+  const jobId = String(meta.jobId || "");
+  const path = String(meta.path || "");
+  if (!jobId || !path) return { state: "done" }; // malformed: nothing to send
+  try {
+    const { error } = await withTimeout(supabase.storage.from("receipts").upload(path, blob, { contentType: blob.type || "image/jpeg" }), SEND_MS);
+    // This path is ours alone: "already exists" = an earlier try got through.
+    const e = error as { statusCode?: string | number; error?: string; message?: string } | null;
+    if (e && String(e.statusCode) !== "409" && !/already exists|duplicate/i.test(`${e.error} ${e.message}`)) throw error;
+  } catch (err) {
+    console.warn("[offline-uploads] photo upload didn't go through:", err);
+    return failed(err);
   }
-  return false;
+  const photo = addPhoto({ url: publicUrlOf(path), label: "", type: String(meta.tag || "work") });
+  const r = await patchQuietly(jobId, photo);
+  if (r.ok) { applyLocal(jobId, photo); return { state: "done" }; }
+  if (r.reason === "no-job") return { state: "done" }; // the job was deleted
+  return { state: r.reason === "network" ? "network" : "refused" };
 }
 
-/**
- * Queue an offline upload. Returns false if the queue is full (caller should
- * surface a "storage full" note) or IndexedDB is unavailable — otherwise true.
- */
-export async function enqueueUpload(
-  kind: QueuedUpload["kind"],
-  blob: Blob,
-  meta: Record<string, unknown>,
-): Promise<boolean> {
-  if (!idbAvailable()) return false;
-  const rows = await readAll();
-  if (rows.length >= MAX_QUEUE) return false;
-  await putRow({ id: rid(), kind, blob, meta, ts: Date.now() });
-  return true;
-}
-
-async function replayJobPhoto(item: QueuedUpload): Promise<void> {
-  const jobId = String(item.meta.jobId || "");
-  const path = String(item.meta.path || "");
-  const tag = String(item.meta.tag || "work");
-  if (!jobId || !path) return; // malformed — drop
-  // Upsert so a retried replay overwrites the same object instead of orphaning.
-  const { error } = await supabase.storage.from("receipts").upload(path, item.blob, { upsert: true });
-  if (error) throw error;
-  const { data } = supabase.storage.from("receipts").getPublicUrl(path);
-  const publicUrl = data?.publicUrl;
-  if (!publicUrl) throw new Error("no public url");
-  // Append to the job's rooms.photos, deduped by url (idempotent on retry),
-  // through the shared per-job writer so it can't interleave with a screen's
-  // own blob write.
-  const r = await patchBlob(jobId, addPhoto({ url: publicUrl, label: "", type: tag }));
-  if (r.ok || r.reason === "no-job") return; // written / already there / job deleted — done
-  // No signal → keep the item and retry later; anything else is un-replayable.
-  throw r.reason === "network" ? new TypeError("network") : new Error(`job photo write ${r.reason}`);
-}
-
-async function replayReceipt(item: QueuedUpload): Promise<void> {
+async function sendReceipt(item: QueuedUpload, remember: (meta: Record<string, unknown>) => Promise<void>): Promise<SendResult> {
   const jobId = String(item.meta.jobId || "");
   const orgId = item.meta.orgId ? String(item.meta.orgId) : undefined;
   const receiptId = String(item.meta.receiptId || "");
-  if (!jobId || !receiptId) return; // malformed — drop
-  const file = new File([item.blob], String(item.meta.name || "receipt.jpg"), {
-    type: String(item.meta.type || "image/jpeg"),
-  });
-  const up = await uploadReceiptPrivate(file, jobId); // throws on network — kept for retry
-  // Upsert by the stable id so a retried replay can't create a duplicate row.
-  const { error } = await supabase
-    .from("receipts")
-    .upsert(
+  if (!jobId || !receiptId) return { state: "done" }; // malformed
+  let path = item.meta.sentPath ? String(item.meta.sentPath) : "";
+  let url = "";
+  try {
+    if (!path) {
+      const file = new File([item.blob], String(item.meta.name || "receipt.jpg"), { type: String(item.meta.type || "image/jpeg") });
+      ({ path, url } = await withTimeout(uploadReceiptPrivate(file, jobId), SEND_MS));
+      await remember({ sentPath: path }); // a retry carries on from here
+    }
+    // By its own id, and never over a row that's already there (someone may
+    // have typed the total in since an earlier try).
+    const { error } = await supabase.from("receipts").upsert(
       {
         id: receiptId,
         job_id: jobId,
@@ -210,17 +135,24 @@ async function replayReceipt(item: QueuedUpload): Promise<void> {
         note: "Receipt",
         amount: 0,
         receipt_date: String(item.meta.receiptDate || new Date().toLocaleDateString()),
-        photo_url: up.path,
+        photo_url: path,
       } as never,
-      { onConflict: "id" },
+      { onConflict: "id", ignoreDuplicates: true },
     );
-  if (error) throw error;
-  // Now that it's uploaded, scan it like an online receipt: fill in the note
-  // + total and teach the quoting AI the item prices. Best-effort — the
-  // image + row are already saved, and a failed scan must not re-run the
-  // upload (a retried upsert would reset the row to "Receipt" / $0).
+    if (error) throw error;
+  } catch (err) {
+    console.warn("[offline-uploads] receipt didn't go through:", err);
+    return failed(err);
+  }
+  return { state: "done", after: () => readReceipt(item, receiptId, jobId, path, url) };
+}
+
+/** Scan a receipt that's now saved, like an online one. Best effort. */
+async function readReceipt(item: QueuedUpload, receiptId: string, jobId: string, path: string, signed: string): Promise<void> {
+  // Fill in the note + total and teach the quoting AI the item prices. The
+  // image + row are already saved and off the queue, so this can't run twice.
   try {
-    const scan = await scanReceipt([up.url]);
+    const scan = await scanReceipt([signed || (await signReceiptPaths([path]))[path]]);
     const note = receiptNote(scan);
     const patch: Record<string, unknown> = {};
     if (note) patch.note = note;
@@ -253,34 +185,64 @@ async function replayReceipt(item: QueuedUpload): Promise<void> {
   }
 }
 
-/**
- * Replay queued uploads in FIFO order. Stops at the first network failure
- * (still offline — keep the rest). A non-network error (a genuinely broken
- * item) is dropped so it can't wedge the queue.
- */
-export async function flushUploads(): Promise<{ flushed: number; remaining: number }> {
-  if (flushing) return { flushed: 0, remaining: await pendingUploadCount() };
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return { flushed: 0, remaining: await pendingUploadCount() };
-  }
-  flushing = true;
-  let flushed = 0;
+// ── The queue ────────────────────────────────────────────────────────
+
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((cb) => cb());
+/** Told whenever something joins, leaves or fails in the queue. */
+export function onUploadsChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
+
+const queue = createUploadQueue({
+  store: { all: readAll, put: (row) => change((st) => { st.put(row); }), del: async (id) => { await change((st) => { st.delete(id); }); } },
+  send: (item, remember) => (item.kind === "receipt" ? sendReceipt(item, remember) : sendJobPhoto(item.blob, item.meta)),
+  userId: phoneUserId,
+  ready: async () => navigator.onLine !== false && (await signedInAs(phoneUserId())),
+  // A second tab (or the installed app next to a tab) must not send them too.
+  lock: async (task) => {
+    if (!navigator.locks) return task();
+    await navigator.locks.request("creed-uploads", { ifAvailable: true }, async (got) => { if (got) await task(); });
+  },
+  newId: rid,
+  onChange: changed,
+});
+
+/** Save a picture on the phone, to be sent by flushUploads. Resolves to its id,
+ *  or null when it could NOT be saved (queue full, no storage): tell the user. */
+export async function enqueueUpload(kind: QueuedUpload["kind"], blob: Blob, meta: Record<string, unknown>): Promise<string | null> {
   try {
-    const rows = await readAll();
-    for (const item of rows) {
-      try {
-        if (item.kind === "job-photo") await replayJobPhoto(item);
-        else if (item.kind === "receipt") await replayReceipt(item);
-      } catch (err) {
-        if (isNetworkError(err)) break; // still offline — retry the whole queue later
-        // eslint-disable-next-line no-console
-        console.error("[offline-uploads] dropping un-replayable upload:", item.kind, err);
-      }
-      await deleteRow(item.id); // synced OR dropped-poison
-      flushed += 1;
-    }
-  } finally {
-    flushing = false;
-  }
-  return { flushed, remaining: await pendingUploadCount() };
+    // Our own copy of the bytes: a picked file can stop being readable once the
+    // app has been closed.
+    const copy = new Blob([await blob.arrayBuffer()], { type: blob.type || "image/jpeg" });
+    return await queue.add(kind, copy, meta);
+  } catch { return null; }
+}
+
+export const flushUploads = queue.flush;
+export const removeUpload = queue.remove;
+export const pendingUploadCount = async (): Promise<number> => (await queue.list()).length;
+
+/** Signing out: only this person's (they were warned). */
+export const clearUploads = queue.clear;
+
+export interface WaitingUpload {
+  id: string;
+  kind: QueuedUpload["kind"];
+  jobId: string;
+  tag: string;
+  blob: Blob;
+  /** Where it'll be once it's up (job photos). */
+  url: string;
+  /** Has a signal but keeps being refused. */
+  stuck: boolean;
+}
+export async function waitingUploads(jobId?: string): Promise<WaitingUpload[]> {
+  return (await queue.list())
+    .filter((r) => !jobId || r.meta.jobId === jobId)
+    .map((r) => ({
+      id: r.id, kind: r.kind, jobId: String(r.meta.jobId || ""), tag: String(r.meta.tag || ""), blob: r.blob,
+      url: r.meta.path ? publicUrlOf(String(r.meta.path)) : "", stuck: (r.tries ?? 0) >= STUCK_AFTER,
+    }));
 }

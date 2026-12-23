@@ -5,6 +5,13 @@ Each entry says what shipped, what is NOT done, which SQL is still unrun and wha
 
 ## Things that still bug me / open follow-ups
 
+- **Drive-time scheduling + offline photos / notes BUILT (2026-12-23), branch
+  `burn/2026-12-23-drive-time`** - see shipped-systems.md. No migration, no new
+  key. Not tried on a real phone, with the real map lookup or the real Supabase.
+  Optional later: real road / traffic times (needs a routing service with a
+  key); a version column on `jobs` so two phones can't collide on very big jobs
+  either (a migration).
+
 - **Ask Grizz chat, phases 1-4 SHIPPED (2026-12-01)** — Ask Grizz (the bear
   button in every screen header via `TopBar`, Home's Ask Grizz row with
   "Today's brief", and the More tile; ONE chat mounted by AppShell's

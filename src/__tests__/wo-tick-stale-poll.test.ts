@@ -12,6 +12,7 @@ let active = 0, maxActive = 0;
 const track = <T,>(p: Promise<T>) => { active++; maxActive = Math.max(maxActive, active); return p.finally(() => { active--; }); };
 jest.mock("../lib/supabase", () => ({
   supabase: {
+    auth: { getSession: async () => ({ data: { session: { user: { id: "u1" } } } }) },
     from: () => {
       let patch: Record<string, unknown> | null = null;
       const b: Record<string, unknown> = {};
@@ -22,7 +23,7 @@ jest.mock("../lib/supabase", () => ({
       // different flushes can interleave unless something serializes them.
       b.then = (res: (v: unknown) => unknown) => {
         const p = patch;
-        if (p) return track(new Promise((r) => setTimeout(r, netDelay())).then(() => { server = { ...server, ...(p as { rooms: string }) }; return { error: null }; })).then(res);
+        if (p) return track(new Promise((r) => setTimeout(r, netDelay())).then(() => { server = { ...server, ...(p as { rooms: string }) }; return { data: [{ id: "job1" }], error: null }; })).then(res);
         const snap = { ...server };
         return track(new Promise((r) => setTimeout(r, netDelay())).then(() => ({ data: [snap], error: null }))).then(res);
       };

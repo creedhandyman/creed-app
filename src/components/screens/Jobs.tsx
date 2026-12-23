@@ -32,6 +32,7 @@ import ReviewRequestModal from "../ReviewRequestModal";
 import RecordApprovalSheet from "../RecordApprovalSheet";
 import SmsNotifyButtons from "../SmsNotifyButtons";
 import JobPhotos from "../JobPhotos";
+import JobNotesBox from "../JobNotesBox";
 import TextsCard from "../TextsCard";
 import { wrapPrint, openPrint } from "@/lib/print-template";
 import { formatHours } from "@/lib/dates";
@@ -3327,45 +3328,5 @@ function MakeRecurringModal({
 }
 
 function JobNotesInput({ job }: { job: Job }) {
-  const initial = readBlob(job.rooms).jobNotes || "";
-  const [value, setValue] = useState(initial);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSaved = useRef(initial);
-  const valueRef = useRef(value);
-  valueRef.current = value;
-
-  const save = async (note: string) => {
-    if (note === lastSaved.current) return;
-    lastSaved.current = note;
-    await patchBlob(job.id, { jobNotes: note });
-  };
-
-  useEffect(() => {
-    return () => {
-      if (timer.current) {
-        clearTimeout(timer.current);
-        save(valueRef.current);
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <textarea
-      placeholder={t("jobs.jobNotes")}
-      value={value}
-      onChange={(e) => {
-        const v = e.target.value;
-        setValue(v);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => save(v), 500);
-      }}
-      onBlur={() => {
-        if (timer.current) { clearTimeout(timer.current); timer.current = null; }
-        save(valueRef.current);
-      }}
-      onClick={(e) => e.stopPropagation()}
-      style={{ fontSize: 14, height: 50, resize: "vertical" }}
-    />
-  );
+  return <JobNotesBox key={job.id} jobId={job.id} placeholder={t("jobs.jobNotes")} style={{ fontSize: 14, height: 50, resize: "vertical" }} />;
 }

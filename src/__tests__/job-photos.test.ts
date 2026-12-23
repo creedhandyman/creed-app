@@ -2,7 +2,9 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 jest.mock("@/lib/i18n", () => ({ t: (k: string) => k }));
-jest.mock("@/lib/job-photo-upload", () => ({ uploadJobPhoto: jest.fn() }));
+jest.mock("@/lib/job-photo-upload", () => ({ uploadJobPhotos: jest.fn() }));
+let mockWaiting: { id: string; url: string }[] = [];
+jest.mock("@/components/WaitingPhotos", () => ({ useWaitingPhotos: () => mockWaiting, WaitingTile: () => "WAITING" }));
 jest.mock("@/components/CameraModal", () => ({ __esModule: true, default: () => null }));
 
 import JobPhotos from "@/components/JobPhotos";
@@ -34,6 +36,14 @@ describe("JobPhotos (Jobs tab)", () => {
     expect(done).toMatch(/aria-pressed="true"[^>]*>wv\.after</);
     const fresh = renderToStaticMarkup(h(JobPhotos, { jobId: "j1", rooms: "{}", status: "accepted", onView: () => {} }));
     expect(fresh).toMatch(/aria-pressed="true"[^>]*>wv\.before</);
+  });
+  it("a photo that's still going up shows once, as waiting", () => {
+    mockWaiting = [{ id: "w", url: "https://x/b.jpg" }]; // already on the screen's copy of the job
+    const html = renderToStaticMarkup(h(JobPhotos, { jobId: "j1", rooms, onView: () => {} }));
+    mockWaiting = [];
+    expect(html).toContain("a.jpg");
+    expect(html).not.toContain("b.jpg");
+    expect(html.match(/WAITING/g)).toHaveLength(1);
   });
   it("no photos yet still offers the picker (the old screen hid the section)", () => {
     const html = renderToStaticMarkup(h(JobPhotos, { jobId: "j1", rooms: "{}", onView: () => {} }));

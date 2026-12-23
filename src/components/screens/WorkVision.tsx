@@ -29,7 +29,7 @@ import { useFinishTime } from "../FinishTimeModal";
 import ReviewRequestModal from "../ReviewRequestModal";
 import CameraModal from "../CameraModal";
 import PhotoTypePicker, { photoTagTint } from "../PhotoTypePicker";
-import { uploadJobPhoto, type JobPhotoTag } from "@/lib/job-photo-upload";
+import { uploadJobPhotos, type JobPhotoTag } from "@/lib/job-photo-upload";
 import { defaultPhotoTag } from "@/lib/photo-tag";
 import { enqueueWoToggle, flushWoQueue } from "@/lib/wo-queue";
 import { patchBlob, settled, addPhoto } from "@/lib/job-write-client";
@@ -37,6 +37,8 @@ import { readLocalClock, clockIn as runClockIn, clockOut as runClockOut, resolve
 import { newRowId } from "@/lib/offline-queue";
 import { unpaidFor } from "@/lib/pay";
 import { enqueueUpload, isNetworkError } from "@/lib/offline-uploads";
+import { useWaitingPhotos, WaitingTile } from "../WaitingPhotos";
+import JobNotesBox from "../JobNotesBox";
 import LocationSharingNote from "../LocationSharingNote";
 import { readBlob, tryReadBlob, woKey } from "@/lib/job-blob";
 import { cardsOnline } from "@/lib/card-processor";
@@ -71,7 +73,6 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
   const loadAll = useStore((s) => s.loadAll);
   const saveTimeEntry = useStore((s) => s.saveTimeEntry);
   const dropTimeEntry = useStore((s) => s.dropTimeEntry);
-  const bumpPendingUploads = useStore((s) => s.bumpPendingUploads);
   const darkMode = useStore((s) => s.darkMode);
   // Every table loaded at least once — the "no open jobs" note waits for it
   // so an empty store mid-load doesn't read as "nothing to clock into".
@@ -193,6 +194,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
   // Pick a sensible photo tag ONCE per job: nothing shot and nothing ticked
   // yet → "before"; every task done → "after"; otherwise leave it. A manual
   // chip tap wins for the rest of the session (the ref stops a re-pick).
+  const waitingPhotos = useWaitingPhotos(activeJob?.id);
   const photoTypeJobRef = useRef<string | null>(null);
   useEffect(() => {
     if (!activeJob || photoTypeJobRef.current === activeJob.id) return;
@@ -360,16 +362,14 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
     void flushWoQueue(jobId).catch((err) => console.warn("[WorkVision] work-order sync failed:", err));
   };
 
-  // Upload work photo. Same fresh-read + queue pattern so a photo upload
-  // can't race with checkbox toggles or note edits and clobber the blob.
   // Type defaults to whatever is currently selected on the segmented
   // control above (state-driven), but a caller can pin a specific type
   // — e.g. when we ever wire up a "Before / Working / After" radio set.
-  const uploadWorkPhoto = async (picked: File, typeOverride?: JobPhotoTag) => {
+  const uploadWorkPhotos = async (picked: File[], typeOverride?: JobPhotoTag) => {
     if (!activeJob) return;
-    // One path for every job photo (lib/job-photo-upload): shrink, upload or
-    // queue offline, append to the job with its tag, toast.
-    await uploadJobPhoto(activeJob.id, picked, typeOverride ?? photoType);
+    // One path for every job photo (lib/job-photo-upload): shrink, keep on the
+    // phone, send now or when there's signal, toast.
+    await uploadJobPhotos(activeJob.id, picked, typeOverride ?? photoType);
   };
 
   // ── Receipt upload (matches Jobs.tsx flow) ──────────────────────
@@ -408,8 +408,8 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
           name: file.name || "receipt.jpg", type: file.type || "image/jpeg",
           receiptDate: new Date().toLocaleDateString(),
         });
-        if (queued) { bumpPendingUploads(); useStore.getState().showToast("Receipt saved offline — uploads when you reconnect", "info"); }
-        else useStore.getState().showToast("Couldn't save receipt offline (storage full)", "error");
+        if (queued) { useStore.getState().showToast(t("wv.receiptKept"), "info"); }
+        else useStore.getState().showToast(t("wv.receiptNotKept"), "error");
         return;
       }
       let photo_url = "";
@@ -427,7 +427,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
             name: file.name || "receipt.jpg", type: file.type || "image/jpeg",
             receiptDate: new Date().toLocaleDateString(),
           });
-          if (queued) { bumpPendingUploads(); useStore.getState().showToast("Receipt saved — uploads when you reconnect", "info"); return; }
+          if (queued) { useStore.getState().showToast(t("wv.receiptKept"), "info"); return; }
         }
         console.error("[WorkVision] receipt upload failed:", e);
         useStore.getState().showToast(t("wv.receiptUploadFailed"), "error");
@@ -1208,7 +1208,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                   className="bo"
                   onClick={() => {
                     setPhotoType("after");
-                    setWvCam({ title: t("wv.afterPhoto"), multiple: true, onFiles: (fs) => fs.forEach((f) => uploadWorkPhoto(f, "after")) });
+                    setWvCam({ title: t("wv.afterPhoto"), multiple: true, onFiles: (fs) => void uploadWorkPhotos(fs, "after") });
                   }}
                   style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 14 }}
                 >
@@ -1307,7 +1307,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                                 {priLabel(w._pri)}
                               </span>
                             )}
-                            <button onClick={(e) => { e.stopPropagation(); setWvCam({ title: "Work photo", multiple: true, onFiles: (fs) => fs.forEach((f) => uploadWorkPhoto(f, "work")) }); }} title="Add photo" aria-label="Add photo" style={{ width: 36, height: 36, borderRadius: 9, background: "var(--color-card-dark-2)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, border: "none", padding: 0 }}>
+                            <button onClick={(e) => { e.stopPropagation(); setWvCam({ title: "Work photo", multiple: true, onFiles: (fs) => void uploadWorkPhotos(fs, "work") }); }} title="Add photo" aria-label="Add photo" style={{ width: 36, height: 36, borderRadius: 9, background: "var(--color-card-dark-2)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, border: "none", padding: 0 }}>
                               <Icon name="camera" size={16} color="#7fb6ff" />
                             </button>
                             <Icon name={isOpen ? "collapse" : "expand"} size={14} color="#888" />
@@ -1459,7 +1459,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
           <h4 style={{ fontSize: 15, marginBottom: 8 }}>📝 {t("wv.jobNotes")}</h4>
           {/* Keyed on activeJob.id so switching jobs remounts with the new
               job's notes (and flushes any pending save for the prior job). */}
-          <JobNotesEditor key={activeJob.id} jobId={activeJob.id} />
+          <JobNotesBox key={activeJob.id} jobId={activeJob.id} placeholder={t("wv.notesPlaceholder")} style={{ height: 120, fontSize: 16, resize: "vertical", width: "100%" }} />
         </div>
       )}
 
@@ -1474,7 +1474,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
             const allPhotos: JobPhoto[] = jobData?.photos || [];
             // Renderings live in their own section below — keep the main
             // grid focused on real before/after/work shots.
-            const regular = allPhotos.filter((p) => p.type !== "rendered");
+            const regular = allPhotos.filter((p) => p.type !== "rendered" && !waitingPhotos.some((w) => w.url === p.url));
             const rendered = allPhotos.filter((p) => p.type === "rendered");
             const latest = regular[regular.length - 1];
             const tagTint = photoTagTint;
@@ -1511,9 +1511,10 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                       </div>
                     );
                   })}
+                  {waitingPhotos.map((w) => <WaitingTile key={w.id} photo={w} radius={10} />)}
                   {/* Add tile → camera with the current tag */}
                   <button
-                    onClick={() => setWvCam({ title: camTitle, multiple: true, onFiles: (fs) => fs.forEach((f) => uploadWorkPhoto(f)) })}
+                    onClick={() => setWvCam({ title: camTitle, multiple: true, onFiles: (fs) => void uploadWorkPhotos(fs) })}
                     style={{ aspectRatio: "1", borderRadius: 10, border: `1.5px dashed ${border}`, background: "none", color: "var(--color-dim)", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, fontSize: 12.5, fontWeight: 600 }}
                   >
                     <Icon name="add" size={18} color="var(--color-dim)" /> Add
@@ -1523,7 +1524,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                 {/* Action row — Camera / Upload / Scan receipt */}
                 <div style={{ display: "flex", gap: 7, marginBottom: 9 }}>
                   <button
-                    onClick={() => setWvCam({ title: camTitle, multiple: true, onFiles: (fs) => fs.forEach((f) => uploadWorkPhoto(f)) })}
+                    onClick={() => setWvCam({ title: camTitle, multiple: true, onFiles: (fs) => void uploadWorkPhotos(fs) })}
                     style={pactTile}
                     title={`Saved as a ${photoType === "after" ? "completion" : photoType} photo`}
                   >
@@ -1535,9 +1536,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                       input.type = "file"; input.accept = "image/*"; input.multiple = true;
                       input.onchange = async () => {
                         if (!input.files?.length) return;
-                        for (const file of Array.from(input.files)) {
-                          await uploadWorkPhoto(file);
-                        }
+                        await uploadWorkPhotos(Array.from(input.files));
                       };
                       input.click();
                     }}
@@ -1657,92 +1656,5 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
     </div>
     {overlays}
     </>
-  );
-}
-
-// Self-contained notes editor for the active job. Loads jobNotes from the
-// store, autosaves on idle (600ms debounce), and flushes on unmount so the
-// last keystrokes survive a tab-switch or app-close. Each save reads a fresh
-// `rooms` blob and merges in the new note so it can't accidentally wipe a
-// concurrent toggle/photo write. Mirrors the pattern in Jobs.tsx
-// JobNotesInput — kept in sync with that component.
-//
-// Notes that haven't reached the server (offline / failed save), by job id.
-// Module-level so they outlive the editor — the Notes tab unmounts on every
-// tab switch — and get pushed by the listener below once back online.
-const pendingNotes = new Map<string, string>();
-// Write one job's note. Resolves true once it landed; a failure stays in
-// pendingNotes. On success the store copy gets the note too (merged into the
-// CURRENT blob), so reopening Notes — or the next toggle/photo write, which
-// spreads the store's blob — doesn't bring the old note back.
-async function saveJobNote(jobId: string, note: string): Promise<boolean> {
-  pendingNotes.set(jobId, note);
-  // patchBlob updates the screen copy at once and writes just `jobNotes` onto
-  // the server's current blob (a failure stays in pendingNotes for a retry).
-  const r = await patchBlob(jobId, { jobNotes: note });
-  if (!r.ok) {
-    if (r.reason === "no-job") pendingNotes.delete(jobId); // job gone / signed out
-    return false;
-  }
-  if (pendingNotes.get(jobId) === note) pendingNotes.delete(jobId);
-  return true;
-}
-if (typeof window !== "undefined") {
-  window.addEventListener("online", () => { pendingNotes.forEach((note, id) => { void saveJobNote(id, note); }); });
-}
-
-function JobNotesEditor({ jobId }: { jobId: string }) {
-  const initial = (() => {
-    try {
-      const job = useStore.getState().jobs.find((j) => j.id === jobId);
-      if (!job) return "";
-      return readBlob(job.rooms).jobNotes || "";
-    } catch { return ""; }
-  })();
-  // An unsaved note from an earlier visit comes back — still "unsaved"
-  // against the store copy (lastSaved), so blur / unmount retry it.
-  const [value, setValue] = useState(() => pendingNotes.get(jobId) ?? initial);
-  const lastSaved = useRef(initial);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const valueRef = useRef(value);
-  valueRef.current = value;
-
-  const save = async (note: string) => {
-    if (note === lastSaved.current) { pendingNotes.delete(jobId); return; }
-    // Only mark it saved once the write landed — a failed save (no signal)
-    // stays pending: retried on the next edit/blur/unmount or on reconnect.
-    if (await saveJobNote(jobId, note)) lastSaved.current = note;
-  };
-
-  useEffect(() => {
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-      // Anything unsaved (a pending debounce OR a save that failed) flushes —
-      // fire-and-forget; unmount handlers can't await. Still failing → it
-      // sits in pendingNotes for the reconnect retry.
-      if (valueRef.current !== lastSaved.current) void save(valueRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <textarea
-      value={value}
-      onChange={(e) => {
-        const v = e.target.value;
-        setValue(v);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => save(v), 600);
-      }}
-      onBlur={() => {
-        if (timer.current) {
-          clearTimeout(timer.current);
-          timer.current = null;
-        }
-        save(valueRef.current);
-      }}
-      placeholder={t("wv.notesPlaceholder")}
-      style={{ height: 120, fontSize: 16, resize: "vertical", width: "100%" }}
-    />
   );
 }

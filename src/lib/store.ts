@@ -8,7 +8,9 @@ import { needsServerCheck, serverVerdict, isLocalClockOut, isCloseWrite } from "
 import { readLocalClock, clearLocalClock, type ClockDeps } from "./clock";
 import { getFix } from "./geo";
 import { t } from "./i18n";
-import { flushUploads, pendingUploadCount, clearUploads } from "./offline-uploads";
+import { flushUploads, pendingUploadCount, clearUploads, onUploadsChange } from "./offline-uploads";
+import { applyNotePending, clearNotes, flushNotes, notePendingCount, onNotesChange } from "./note-queue";
+import { isNetworkError } from "./net-error";
 import { flushWoQueue, applyWoPending, woPendingCount, clearWoQueue } from "./wo-queue";
 import { jobSerial } from "./job-serial";
 import type {
@@ -47,6 +49,9 @@ let loadAllTrailing: Promise<void> | null = null;
 // full data set that often is wasteful, so we write at most once per 30s.
 // Starts at 0 so the first successful load always snapshots immediately.
 let lastSnapshotAt = 0;
+
+/** Changes still on this phone only: time entries, ticks and notes. */
+const writesWaiting = () => pendingCount() + woPendingCount() + notePendingCount();
 
 // reconcileClock bookkeeping: one check at a time; a row merely missing from
 // the org list is re-asked at most once a minute.
@@ -186,9 +191,10 @@ interface AppState {
   /** Count of offline photo/receipt uploads waiting to sync (offline-uploads,
    *  IndexedDB). Folded into the banner's "will sync" count. */
   pendingUploads: number;
-  /** Bump the pending-upload counter after a screen queues an offline image
-   *  (the count lives in IndexedDB; this keeps the banner instant). */
-  bumpPendingUploads: () => void;
+  /** How many of `pendingWrites` are job notes. */
+  pendingNotes: number;
+  /** Send everything that's waiting now, then reload. */
+  syncNow: () => Promise<void>;
   loadAll: () => Promise<void>;
 
   /** Offline-durable time-entry writes. ALL clock in/out/manual/edit/delete
@@ -350,6 +356,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   logout: () => {
+    const leaving = get().user?.id;
     supabase.auth.signOut();
     set({ user: null, org: null, ...EMPTY_COLLECTIONS, usingOfflineData: false, lastSyncedAt: null, clockReset: null });
     sv("user", null);
@@ -360,7 +367,8 @@ export const useStore = create<AppState>((set, get) => ({
     void clearSnapshot();
     clearQueue();
     clearWoQueue();
-    void clearUploads();
+    clearNotes(leaving);
+    void clearUploads(leaving);
     // Phone-wide leftovers that belong to the account signing out: the
     // Schedule's remembered crew/time (another business's names ended up on
     // the next account's visits), an unfinished inspection, a drive in progress.
@@ -370,7 +378,7 @@ export const useStore = create<AppState>((set, get) => ({
         if (k && (k.startsWith("c_sched_") || k.startsWith("c_inspect_") || k === "c_mileage_trip")) localStorage.removeItem(k);
       }
     } catch { /* storage blocked */ }
-    set({ pendingWrites: 0, pendingUploads: 0 });
+    set({ pendingWrites: 0, pendingNotes: 0, pendingUploads: 0 });
     get().stopAutoRefresh();
   },
 
@@ -381,7 +389,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   initAuth: async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session }, error } = await supabase.auth.getSession();
       if (session?.user) {
         let profiles: Profile[];
         try {
@@ -414,6 +422,9 @@ export const useStore = create<AppState>((set, get) => ({
         sv("user", stub);
         return;
       }
+      // No session because the login couldn't be RENEWED (it lasts an hour) is
+      // not signed out: with no signal the app must open on the saved data.
+      if (error && (isNetworkError(error) || (error as { status?: number }).status === 0 || error.name === "AuthRetryableFetchError")) return;
       const cached = ld<Profile | null>("user", null);
       if (cached) { set({ user: null }); sv("user", null); }
     } catch { /* keep cached state */ }
@@ -499,10 +510,21 @@ export const useStore = create<AppState>((set, get) => ({
   usingOfflineData: false,
   lastSyncedAt: null,
   fullSyncAt: null,
-  pendingWrites: pendingCount() + woPendingCount(),
+  pendingWrites: pendingCount() + woPendingCount(), // notes join below, once every file has loaded
   pendingUploads: 0, // hydrated from IndexedDB in startAutoRefresh
   clockReset: null,
-  bumpPendingUploads: () => set({ pendingUploads: get().pendingUploads + 1 }),
+  pendingNotes: 0,
+  syncNow: async () => {
+    const res = await flushQueue();
+    noteQueueConflicts(res.conflictRows.length);
+    await flushWoQueue().catch(() => 0);
+    await flushNotes().catch(() => 0);
+    set({ pendingWrites: writesWaiting() });
+    // Then the photos: rows first, so a receipt's row exists before anything
+    // points at it. Their count follows by itself (onUploadsChange).
+    await flushUploads({ now: true }).catch(() => {});
+    await get().loadAll();
+  },
 
   loadAll: async () => {
     // Concurrency guard. Many event handlers (Jobs, Quests, Branding,
@@ -546,7 +568,7 @@ export const useStore = create<AppState>((set, get) => ({
       // on every 15s poll while the network stays down. (In-memory timeEntries
       // already reflect optimistic offline writes.)
       if (get().profiles.length > 0 || get().jobs.length > 0) {
-        set({ loading: false, usingOfflineData: true, pendingWrites: pendingCount() + woPendingCount() });
+        set({ loading: false, usingOfflineData: true, pendingWrites: writesWaiting() });
         return;
       }
       const snap = await loadSnapshot(userId, orgId);
@@ -554,7 +576,7 @@ export const useStore = create<AppState>((set, get) => ({
         const data = snap.data as unknown as Partial<AppState>;
         set({
           ...data,
-          jobs: applyWoPending((data.jobs as Job[]) || [], snap.at),
+          jobs: applyNotePending(applyWoPending((data.jobs as Job[]) || [], snap.at)),
           // Materialize queued offline writes on top of the snapshot so a
           // reload mid-airplane-mode still shows the clock-out that hasn't
           // synced yet.
@@ -563,7 +585,7 @@ export const useStore = create<AppState>((set, get) => ({
           usingOfflineData: true,
           lastSyncedAt: snap.at,
           fullSyncAt: snap.at,
-          pendingWrites: pendingCount() + woPendingCount(),
+          pendingWrites: writesWaiting(),
         });
       } else {
         set({ loading: false }); // nothing cached — stop the spinner, leave as-is
@@ -684,11 +706,11 @@ export const useStore = create<AppState>((set, get) => ({
       // reads went out keeps the screen's copy of `rooms`: the read may predate
       // that write, and taking it would undo a tick / note / photo on screen
       // until the next poll (or for good, if something saved from it).
-      jobs: applyWoPending(jobsF.map((j) => {
+      jobs: applyNotePending(applyWoPending(jobsF.map((j) => {
         if (!jobSerial.blobWrittenSince(j.id, readStartedAt)) return j;
         const mine = cur.jobs.find((x) => x.id === j.id);
         return mine ? { ...j, rooms: mine.rooms } : j;
-      }), readStartedAt),
+      }), readStartedAt)),
       // Materialize any not-yet-synced offline writes on top of server truth so
       // an optimistic clock-out isn't clobbered by a poll that lands before the
       // queue flushes. Once flushed, the queue is empty and this is a no-op.
@@ -705,7 +727,7 @@ export const useStore = create<AppState>((set, get) => ({
       lastSyncedAt: Date.now(),
       // A table that failed kept its prior value — only a complete load counts.
       fullSyncAt: results.some((r) => r === null) ? cur.fullSyncAt : Date.now(),
-      pendingWrites: pendingCount() + woPendingCount(),
+      pendingWrites: writesWaiting(),
     });
 
     // Is this phone still really on the clock? (A manager's force clock-out
@@ -760,11 +782,11 @@ export const useStore = create<AppState>((set, get) => ({
     const next = idx >= 0
       ? cur.map((e) => (e.id === rowId ? ({ ...e, ...payload, id: rowId } as unknown as TimeEntry) : e))
       : [({ id: rowId, ...payload } as unknown as TimeEntry), ...cur];
-    set({ timeEntries: next, pendingWrites: pendingCount() + woPendingCount() });
+    set({ timeEntries: next, pendingWrites: writesWaiting() });
     // Try to sync now when online, then reconcile against server truth.
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       const res = await flushQueue();
-      set({ pendingWrites: res.remaining + woPendingCount() });
+      set({ pendingWrites: writesWaiting() });
       noteQueueConflicts(res.conflictRows.length);
       if (res.flushed > 0) await get().loadAll();
       // false = THIS close found the shift already closed elsewhere.
@@ -775,10 +797,10 @@ export const useStore = create<AppState>((set, get) => ({
 
   dropTimeEntry: async (rowId, opts) => {
     enqueueWrite({ table: "time_entries", op: "del", rowId, onlyIfOpen: !!opts?.onlyIfOpen });
-    set({ timeEntries: get().timeEntries.filter((e) => e.id !== rowId), pendingWrites: pendingCount() + woPendingCount() });
+    set({ timeEntries: get().timeEntries.filter((e) => e.id !== rowId), pendingWrites: writesWaiting() });
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       const res = await flushQueue();
-      set({ pendingWrites: res.remaining + woPendingCount() });
+      set({ pendingWrites: writesWaiting() });
       noteQueueConflicts(res.conflictRows.length);
       if (res.flushed > 0) await get().loadAll();
       // false = THIS close found the shift already closed elsewhere.
@@ -1009,24 +1031,31 @@ export const useStore = create<AppState>((set, get) => ({
     // Replay any writes/uploads queued in a previous session (e.g. clocked out
     // or snapped a photo offline, then closed the app) before/while the first
     // load runs. Also hydrate the pending-upload count from IndexedDB.
-    flushQueue().then((res) => { set({ pendingWrites: res.remaining + woPendingCount() }); noteQueueConflicts(res.conflictRows.length); }).catch(() => {});
-    flushWoQueue().then(() => set({ pendingWrites: pendingCount() + woPendingCount() })).catch(() => {});
-    flushUploads().then((res) => set({ pendingUploads: res.remaining })).catch(() => {});
+    flushQueue().then((res) => { set({ pendingWrites: writesWaiting() }); noteQueueConflicts(res.conflictRows.length); }).catch(() => {});
+    flushWoQueue().then(() => set({ pendingWrites: writesWaiting() })).catch(() => {});
+    void flushNotes().catch(() => {});
+    void flushUploads({ now: true }).catch(() => {});
     pendingUploadCount().then((n) => set({ pendingUploads: n })).catch(() => {});
+    set({ pendingNotes: notePendingCount() });
     get().loadAll();
     // Each poll also retries queued writes: iOS often reports "online" in a
     // dead zone (no 'online' event ever fires), so a stuck clock-out would
     // otherwise wait for the next clock action or app restart — long enough
     // for a manager to force-close the shift in the meantime.
     const iv = setInterval(() => {
+      // Same for notes and photos.
+      if (typeof navigator === "undefined" || navigator.onLine !== false) {
+        if (notePendingCount() > 0) void flushNotes().catch(() => {});
+        if (get().pendingUploads > 0) void flushUploads().catch(() => {});
+      }
       if (woPendingCount() > 0 && (typeof navigator === "undefined" || navigator.onLine !== false)) {
-        void flushWoQueue().then(() => set({ pendingWrites: pendingCount() + woPendingCount() })).catch(() => {});
+        void flushWoQueue().then(() => set({ pendingWrites: writesWaiting() })).catch(() => {});
       }
       // Not while a flush is already running — the poll would just queue up
       // behind it (and starve its own data refresh in a hanging dead zone).
       if (pendingCount() > 0 && !isFlushing() && (typeof navigator === "undefined" || navigator.onLine !== false)) {
         flushQueue()
-          .then((res) => { set({ pendingWrites: res.remaining + woPendingCount() }); noteQueueConflicts(res.conflictRows.length); })
+          .then((res) => { set({ pendingWrites: writesWaiting() }); noteQueueConflicts(res.conflictRows.length); })
           .catch(() => {})
           .finally(() => { void get().loadAll(); });
       } else {
@@ -1057,6 +1086,16 @@ if (typeof window !== "undefined") {
   (window as unknown as { __dbToast?: (m: string, t: "error" | "info" | "warning" | "success") => void }).__dbToast =
     (msg: string, type) => useStore.getState().showToast(msg, type);
 
+  // The queues' counts, for the strip at the top and the sign-out warning.
+  // A moment later: both queues import this file (through job-write-client), so
+  // one of them may still be loading right now.
+  queueMicrotask(() => {
+    const notes = () => useStore.setState({ pendingWrites: writesWaiting(), pendingNotes: notePendingCount() });
+    onUploadsChange(() => { void pendingUploadCount().then((n) => useStore.setState({ pendingUploads: n })); });
+    onNotesChange(notes);
+    notes();
+  });
+
   // React to connectivity changes immediately instead of waiting up to 15s
   // for the next poll: "online" flushes queued offline writes (clock-outs
   // etc.) THEN refetches live data (clears the offline banner); "offline"
@@ -1064,18 +1103,7 @@ if (typeof window !== "undefined") {
   // logged-in user so we don't spin on the marketing page.
   window.addEventListener("online", () => {
     if (!useStore.getState().user) return;
-    void (async () => {
-      const res = await flushQueue();
-      useStore.setState({ pendingWrites: res.remaining + woPendingCount() });
-      noteQueueConflicts(res.conflictRows.length);
-      await flushWoQueue().catch(() => 0);
-      useStore.setState({ pendingWrites: pendingCount() + woPendingCount() });
-      // Then replay queued image uploads (rows first so a receipt's row exists
-      // before anything references it), and refresh live data.
-      const up = await flushUploads();
-      useStore.setState({ pendingUploads: up.remaining });
-      await useStore.getState().loadAll();
-    })();
+    void useStore.getState().syncNow();
   });
   window.addEventListener("offline", () => {
     if (useStore.getState().user) void useStore.getState().loadAll();

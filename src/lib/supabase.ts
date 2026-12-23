@@ -113,7 +113,7 @@ function isAuthExpiryError(err: unknown): boolean {
 // in loadAll don't fire a toast each when the whole batch fails together.
 let lastSyncToastAt = 0;
 
-function reportDbError(table: string, op: string, err: unknown) {
+export function reportDbError(table: string, op: string, err: unknown) {
   // Auth-token expiry on the resume poll is transient for READS only — it
   // self-heals once supabase-js refreshes the session. Failed writes still
   // toast loudly so the user knows their action didn't save.

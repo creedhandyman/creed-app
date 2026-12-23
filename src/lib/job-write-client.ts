@@ -5,11 +5,13 @@
  * `patchBlob` / `runSerialized` / `settled` from HERE (one writer instance, so
  * one queue per job for the whole app).
  */
-import { db, supabase } from "./supabase";
+import { reportDbError, supabase } from "./supabase";
 import { useStore } from "./store";
 import { tryReadBlob } from "./job-blob";
-import { createBlobWriter, type BlobLocal, type BlobRemote } from "./job-write";
+import { createBlobWriter, SKIP as SKIPPED, type BlobLocal, type BlobRemote, type Change } from "./job-write";
+import { writeRooms } from "./rooms-write";
 import { jobSerial } from "./job-serial";
+import { isNetworkError } from "./net-error";
 
 export { SKIP, addPhoto, removePhoto, type Change, type WriteResult } from "./job-write";
 
@@ -20,10 +22,30 @@ const remote: BlobRemote = {
     if (error) throw error;
     return data ? { rooms: (data as { rooms: unknown }).rooms } : null;
   },
-  async write(jobId, rooms) {
-    const ok = await db.patch("jobs", jobId, { rooms }); // toasts its own failure
-    if (!ok && typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
-    return ok;
+  async write(jobId, rooms, was, force) {
+    try {
+      return (await writeRooms(jobId, rooms, was, force)) === "ok" || "changed";
+    } catch (err) {
+      reportDbError("jobs", "update", err); // tell the person it didn't save
+      if (typeof navigator !== "undefined" && navigator.onLine === false) throw err;
+      return false;
+    }
+  },
+};
+
+/** For the queues (photos, notes): they keep the change and try again, so a
+ *  failure isn't news and nothing pops up. */
+const quiet: BlobRemote = {
+  read: remote.read,
+  async write(jobId, rooms, was, force) {
+    try {
+      return (await writeRooms(jobId, rooms, was, force)) === "ok" || "changed";
+    } catch (err) {
+      if (isNetworkError(err)) throw err;
+      // eslint-disable-next-line no-console
+      console.error("[job-write] queued write refused:", err);
+      return false;
+    }
   },
 };
 
@@ -49,3 +71,15 @@ const writer = createBlobWriter(remote, local, jobSerial);
 export const patchBlob = writer.patchBlob;
 export const runSerialized = writer.runSerialized;
 export const settled = writer.settled;
+
+/** patchBlob for the queues: no pop-up when it fails, and the screen copy is
+ *  left alone (applyLocal, once it's really written). Same per-job queue. */
+export const patchQuietly = createBlobWriter(quiet, undefined, jobSerial).patchBlob;
+
+/** Change the screen's copy only. */
+export function applyLocal(jobId: string, change: Change): void {
+  const blob = local.get(jobId);
+  if (!blob) return;
+  const d = typeof change === "function" ? change(blob) : change;
+  if (d !== SKIPPED) local.merge(jobId, d);
+}

@@ -80,7 +80,7 @@ Next, ranked:
 1. **Drive-time aware scheduling. DONE (2026-12-23)**, with estimated drive
    times (no traffic); real road times would need a paid or keyed routing
    service.
-2. **Offline job screen.** Basements and rural jobs lose signal; checking
-   off tasks already queues; photos and notes should too.
+2. **Offline job screen. DONE (2026-12-23)**: photos and notes queue like
+   ticks, survive closing the app, and show what's still waiting.
 Lower value for a solo operator right now: crew payroll features, multi-
 location, inventory, advanced reporting.

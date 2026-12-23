@@ -26,6 +26,10 @@
  * (wo-queue owns work-order ticks, offline-uploads owns photos) and the server
  * routes' conditional writes (they keep their own guards).
  *
+ *  - TWO DEVICES (2026-12-23): the write goes through only if the blob is still
+ *    the one just read (rooms-write.ts). "changed" = another phone got in
+ *    between: read again and put this change on top of theirs.
+ *
  * This file is the pure core, tested through fake adapters. The production
  * wiring (Supabase + the Zustand store) is job-write-client.ts.
  */
@@ -47,8 +51,9 @@ export interface BlobRemote {
    *  transport / database error. */
   read(jobId: string): Promise<{ rooms: unknown } | null>;
   /** Write the whole blob text. false = refused (already reported to the user
-   *  by the adapter); throws on a transport error. */
-  write(jobId: string, rooms: string): Promise<boolean>;
+   *  by the adapter); "changed" = the blob is no longer `was`, nothing written;
+   *  throws on a transport error. `force` = write whatever is there. */
+  write(jobId: string, rooms: string, was: unknown, force: boolean): Promise<boolean | "changed">;
 }
 
 /** The screen's own copy (the store). Used ONLY for the instant update. */
@@ -62,6 +67,9 @@ const run = (change: Change, blob: RoomsBlob): Delta | typeof SKIP =>
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const differs = (blob: RoomsBlob, delta: Delta) => Object.keys(delta).some((k) => !same(blob[k], delta[k]));
+
+/** Goes at one write before giving up on a job others keep writing. */
+const TRIES = 6;
 
 /** Append a photo unless one with the same url is already there (a retried
  *  replay can't duplicate it). */
@@ -95,22 +103,29 @@ export function createBlobWriter(remote: BlobRemote, local?: BlobLocal, serial: 
       } catch { /* the instant update is best-effort */ }
     }
     return runSerialized<WriteResult>(jobId, async () => {
-      let row: { rooms: unknown } | null;
-      try { row = await remote.read(jobId); } catch { return { ok: false, reason: "network" }; }
-      if (!row) return { ok: false, reason: "no-job" };
-      const empty = row.rooms === null || row.rooms === undefined || row.rooms === "";
-      const blob = empty ? {} : tryReadBlob(row.rooms);
-      if (!blob) return { ok: false, reason: "unreadable" }; // never overwrite data we can't read
-      let delta: Delta | typeof SKIP;
-      try { delta = run(change, blob); } catch { return { ok: false, reason: "rejected" }; }
-      if (delta === SKIP || !differs(blob, delta)) return { ok: true, changed: false };
-      try {
-        return (await remote.write(jobId, JSON.stringify({ ...blob, ...delta })))
-          ? { ok: true, changed: true }
-          : { ok: false, reason: "rejected" };
-      } catch {
-        return { ok: false, reason: "network" };
+      let before: { rooms: unknown } | null = null;
+      for (let attempt = 0; attempt < TRIES; attempt++) {
+        let row: { rooms: unknown } | null;
+        try { row = await remote.read(jobId); } catch { return { ok: false, reason: "network" }; }
+        if (!row) return { ok: false, reason: "no-job" };
+        // "Changed", yet it reads exactly the same: the check can't match this
+        // text, so write without it.
+        const force = !!before && same(before.rooms, row.rooms);
+        before = row;
+        const empty = row.rooms === null || row.rooms === undefined || row.rooms === "";
+        const blob = empty ? {} : tryReadBlob(row.rooms);
+        if (!blob) return { ok: false, reason: "unreadable" }; // never overwrite data we can't read
+        let delta: Delta | typeof SKIP;
+        try { delta = run(change, blob); } catch { return { ok: false, reason: "rejected" }; }
+        if (delta === SKIP || !differs(blob, delta)) return { ok: true, changed: false };
+        try {
+          const wrote = await remote.write(jobId, JSON.stringify({ ...blob, ...delta }), row.rooms, force);
+          if (wrote !== "changed") return wrote ? { ok: true, changed: true } : { ok: false, reason: "rejected" };
+        } catch {
+          return { ok: false, reason: "network" };
+        }
       }
+      return { ok: false, reason: "network" }; // busy job: whoever retries, retries
     });
   }
 

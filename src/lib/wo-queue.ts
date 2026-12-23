@@ -28,6 +28,7 @@
 import { supabase } from "./supabase";
 import { woKey } from "./job-blob";
 import { jobSerial } from "./job-serial";
+import { phoneUserId, signedInAs, writeRooms } from "./rooms-write";
 
 export interface WoToggle {
   qid: string;
@@ -160,6 +161,7 @@ export function flushWoQueue(onlyJobId?: string): Promise<number> {
 
 async function flushNow(onlyJobId?: string): Promise<number> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return woPendingCount();
+  if (!woPendingCount() || !(await signedInAs(phoneUserId()))) return woPendingCount();
   const jobIds = Array.from(new Set(unsynced(read()).map((i) => i.jobId))).filter((id) => !onlyJobId || id === onlyJobId);
   for (const jobId of jobIds) {
     const stop = await jobSerial.runSerialized(jobId, () => flushJob(jobId));
@@ -182,17 +184,23 @@ async function flushJob(jobId: string): Promise<boolean> {
     write(read().map((i) => (ids.includes(i.qid) ? { ...i, syncedAt: at, failSince: undefined } : i)));
   };
   try {
-    const { data: rows, error } = await supabase.from("jobs").select("id, rooms").eq("id", jobId);
-    if (error) throw error;
-    const row = (rows as { id: string; rooms: unknown }[] | null)?.[0];
-    const blob = row ? parseRooms(row.rooms) : null;
-    if (!row || !blob) { done(batch.map((b) => b.qid)); return false; } // job gone / unreadable
-    const { data: next, applied } = applyTogglesToBlob(blob, batch);
-    if (!applied) { done(batch.map((b) => b.qid)); return false; } // tasks no longer exist
-    const { error: upErr } = await supabase.from("jobs").update({ rooms: JSON.stringify(next) } as never).eq("id", jobId);
-    if (upErr) throw upErr;
-    synced(batch.map((b) => b.qid));
-    return false;
+    // Another phone may write the same job between our read and our write: then
+    // nothing is written (rooms-write.ts) and we go again on top of theirs.
+    for (let attempt = 0, was: unknown; attempt < 6; attempt++) {
+      const { data: rows, error } = await supabase.from("jobs").select("id, rooms").eq("id", jobId);
+      if (error) throw error;
+      const row = (rows as { id: string; rooms: unknown }[] | null)?.[0];
+      const blob = row ? parseRooms(row.rooms) : null;
+      if (!row || !blob) { done(batch.map((b) => b.qid)); return false; } // job gone / unreadable
+      const { data: next, applied } = applyTogglesToBlob(blob, batch);
+      if (!applied) { done(batch.map((b) => b.qid)); return false; } // tasks no longer exist
+      const force = attempt > 0 && JSON.stringify(was) === JSON.stringify(row.rooms);
+      was = row.rooms;
+      if ((await writeRooms(jobId, JSON.stringify(next), row.rooms, force)) === "changed") continue;
+      synced(batch.map((b) => b.qid));
+      return false;
+    }
+    return true; // others keep writing this job: next round
   } catch (err) {
     if (isTransient(err)) {
       const since = batch[0].failSince ?? Date.now();

@@ -9,10 +9,11 @@
 import { useState } from "react";
 import { readBlob } from "@/lib/job-blob";
 import { t } from "@/lib/i18n";
-import { uploadJobPhoto, type JobPhotoTag } from "@/lib/job-photo-upload";
+import { uploadJobPhotos, type JobPhotoTag } from "@/lib/job-photo-upload";
 import { defaultPhotoTag } from "@/lib/photo-tag";
 import PhotoTypePicker, { photoTagTint } from "./PhotoTypePicker";
 import CameraModal from "./CameraModal";
+import { useWaitingPhotos, WaitingTile } from "./WaitingPhotos";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -29,8 +30,9 @@ const tagLabel = (type?: string) =>
 
 export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Props) {
   const blob = readBlob(rooms);
+  const waiting = useWaitingPhotos(jobId);
   const photos: { url: string; label?: string; type?: string }[] = Array.isArray(blob.photos)
-    ? (blob.photos as { url: string; type?: string }[]).filter((p) => p && typeof p.url === "string")
+    ? (blob.photos as { url: string; type?: string }[]).filter((p) => p && typeof p.url === "string" && !waiting.some((w) => w.url === p.url))
     : [];
   const [tag, setTag] = useState<JobPhotoTag>(() =>
     defaultPhotoTag(photos, Array.isArray(blob.workOrder) ? (blob.workOrder as { done?: boolean }[]) : [], status) ?? "after");
@@ -40,9 +42,7 @@ export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Pr
   const upload = async (files: File[]) => {
     const pinned = tag; // a shot keeps the tag it was taken under
     setUploading((n) => n + files.length);
-    for (const f of files) {
-      try { await uploadJobPhoto(jobId, f, pinned); } finally { setUploading((n) => n - 1); }
-    }
+    try { await uploadJobPhotos(jobId, files, pinned); } finally { setUploading((n) => n - files.length); }
   };
   const pickFromLibrary = () => {
     const input = document.createElement("input");
@@ -64,7 +64,7 @@ export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Pr
       </div>
       <div style={{ marginTop: 8 }}>
         <PhotoTypePicker value={tag} onChange={setTag} />
-        <div style={{ display: "flex", gap: 7, marginBottom: photos.length ? 10 : 0 }}>
+        <div style={{ display: "flex", gap: 7, marginBottom: photos.length + waiting.length ? 10 : 0 }}>
           <button type="button" className="bb" style={btn} onClick={() => setCam(true)}>
             <Icon name="camera" size={15} /> {t("jobs.takePhoto")}
           </button>
@@ -72,7 +72,7 @@ export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Pr
             <Icon name="upload" size={15} /> {t("common.upload")}
           </button>
         </div>
-        {photos.length > 0 && (
+        {photos.length + waiting.length > 0 && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
             {photos.map((p, i) => {
               const tint = photoTagTint(p.type);
@@ -104,6 +104,7 @@ export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Pr
                 </div>
               );
             })}
+            {waiting.map((w) => <WaitingTile key={w.id} photo={w} />)}
           </div>
         )}
       </div>

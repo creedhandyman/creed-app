@@ -2,6 +2,37 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Offline job screen: photos + notes (2026-12-23)** - Work mode and the job
+  card work with no signal, survive closing the app, and send once.
+  **Photos / receipts**: rules in `lib/upload-queue.ts` (tested), wiring in
+  `lib/offline-uploads.ts` (IndexedDB `creed-uploads`), one entry point
+  `lib/job-photo-upload.ts uploadJobPhotos`. Every picture is saved on the
+  phone FIRST and sent second. Keep: nothing is ever dropped by itself (no
+  signal = stop; any other refusal = keep, send the others, retry later); a
+  photo's storage path is picked when it's taken, so "already exists" counts as
+  sent; a receipt keeps its row id and never overwrites its row; one sender at a
+  time, also across tabs (Web Lock); rows belong to the user who took them;
+  nothing is trusted without a live session (`rooms-write signedInAs`: with no
+  session every read comes back empty, which looked like "job deleted").
+  Waiting photos show in the grids with a dashed badge
+  (`components/WaitingPhotos.tsx`) and can be deleted there. **Notes**:
+  `components/JobNotesBox.tsx` (Work mode AND the job card) over
+  `lib/note-queue.ts` (localStorage `c_note_queue`): every keystroke is kept at
+  once, sent after a pause, laid over loads by `applyNotePending`. Two phones on
+  one note: `mergeNote` keeps the lines the other one added; a line both changed
+  shows twice rather than losing either. **Two phones on one job**: every browser
+  write of `jobs.rooms` (`patchBlob`, ticks, photos, notes) goes through
+  `rooms-write.ts writeRooms`: written only if the blob is still the one just
+  read, else read again and redone. Blobs too big for the URL filter
+  (`blob-guard.ts`, 16 KB) skip that check; closing it needs a version column
+  (migration, not done). **Status**: `OfflineBanner` lists what's waiting ("2
+  photos, 1 note"), also WITH a signal when something is stuck over 6 s, with
+  Send now (`store.syncNow`). Queues are retried every 15 s poll, not only on
+  the `online` event (iPhones often never fire it). `initAuth` keeps the saved
+  user when the login can't be renewed for lack of signal (it used to land on
+  the sign-in page after an hour offline). Tests: `upload-queue`, `offline-job`
+  (the real queues + store against a pretend phone and server).
+
 - **Drive-time aware scheduling (2026-12-23)** - Schedule's booking sheet
   suggests up to 3 days that share a trip with nearby booked work ("Adds ~9 min
   of driving (estimate) · 2415 W Lotus is ~2 min away"), and says what the
@@ -1396,23 +1427,10 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   `applyWoPending` overlays unsynced ticks in loadAll + the offline snapshot;
   flushed on tap, at start, every 15s poll that has some, and on `online`;
   counted in the banner. WorkVision toggleWO + the Jobs work-order screen both
-  use it. **P3 image
-  uploads** (`src/lib/offline-uploads.ts`): photos/receipts snapped offline are
-  no longer lost. Binary can't live in localStorage, so the pending File is
-  stashed in an **IndexedDB** queue (`creed-uploads` DB) and replayed on
-  reconnect. Two kinds, both from WorkVision: `"job-photo"` (public `receipts`
-  bucket → append to `rooms.photos`) and `"receipt"` (`uploadReceiptPrivate` →
-  upsert the receipt row). Idempotent: a job-photo carries a PRE-COMPUTED
-  storage path (upsert-upload + URL-dedupe) and a receipt a STABLE row id
-  (upsert), so a retried replay can't duplicate. `WorkVision.uploadWorkPhoto`/
-  `uploadReceipt` queue when `navigator.onLine === false` (or on a transport
-  error) with a "saved — uploads when you reconnect" toast; `store.flushUploads`
-  runs on reconnect (after the row queue) + on `startAutoRefresh`;
-  `pendingUploads` folds into the banner count; cleared on logout. **NOT done**:
-  offline PREVIEW (queued images don't show in the grid until they upload); other upload sites (QuoteForge, Inspector,
-  equipment, renders) are still online-only. Background Sync API not used (the
-  `online` listener covers reconnect while the app is open). SW + offline
-  behaviour can't be tested locally (no dev env) — verify on-device.
+  use it. **P3 photos,
+  receipts and notes** (reworked 2026-12-23, "Offline job screen"): see that
+  entry. Other upload sites (QuoteForge, Inspector, equipment, renders, the
+  online receipt review sheet) are still online-only.
 
 - **Navigation (2026-10-02)**: `lib/back-layer.ts` `useBackLayer(open, close)`
   gives an in-screen level its own history entry so Android back closes it
