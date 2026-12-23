@@ -17,6 +17,7 @@ import { readQuoteSettings, readSentTier, readTierRooms } from "@/lib/quote-blob
 import { pricingInputs, quoteSections } from "@/lib/pricing";
 import { readPricedRates } from "@/lib/quote-blob";
 import { apiFetch } from "@/lib/api";
+import { padPoint } from "@/lib/signature-pad";
 import { visitText, type CustomerVisit } from "@/lib/customer-visits";
 import StatusChangeOrders from "@/components/StatusChangeOrders";
 import { cardsOnline, usesDejavoo } from "@/lib/card-processor";
@@ -209,11 +210,18 @@ function StatusContent() {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    if ("touches" in e) {
-      return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top };
-    }
-    return { x: (e as React.MouseEvent).clientX - rect.left, y: (e as React.MouseEvent).clientY - rect.top };
+    const at = "touches" in e ? e.touches[0] : (e as React.MouseEvent);
+    return padPoint(at.clientX, at.clientY, rect, canvas);
   }, []);
+
+  // Make the drawing as wide as the box it is shown in, so a signature isn't
+  // stretched. (Setting the size also clears it, so only on opening the pad.)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (signMode !== "draw" || !canvas || !canvas.clientWidth) return;
+    canvas.width = canvas.clientWidth;
+    setSigned(false);
+  }, [signMode]);
 
   // Block page scroll for the whole stroke. Attaching this at the DOCUMENT
   // level on touch-start (before the first touch-move) reliably stops iOS
@@ -750,7 +758,11 @@ function StatusContent() {
                   typed signatures are plain strings — render each
                   appropriately. */}
               {job.client_signature.startsWith("data:") ? (
-                <img src={job.client_signature} alt="Signature" style={{ maxWidth: "100%", height: 60, border: "1px solid #1e1e2e", borderRadius: 8, background: "#f7f7f2", filter: "brightness(0)" }} />
+                // The filter turns old white-ink signatures dark. It must not sit on
+                // the element with the background, or the whole box goes black.
+                <div style={{ display: "inline-block", maxWidth: "100%", border: "1px solid #1e1e2e", borderRadius: 8, background: "#f7f7f2" }}>
+                  <img src={job.client_signature} alt="Signature" style={{ display: "block", maxWidth: "100%", height: 60, objectFit: "contain", filter: "brightness(0)" }} />
+                </div>
               ) : (
                 <div style={{ fontFamily: "Caveat, cursive, Georgia, serif", fontSize: 28, color: "#f1f2f6", padding: "10px 6px", border: "1px solid #1e1e2e", borderRadius: 8, background: "#0d0d15" }}>
                   {job.client_signature}
