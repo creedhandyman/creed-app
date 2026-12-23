@@ -77,9 +77,9 @@ Done in the 2.0 push:
   owner's own Messages app).
 
 Next, ranked:
-1. **Drive-time aware scheduling.** Suggest the day that clusters jobs by
-   area (the nearby-job hint exists; extend it to real drive times and the
-   week view).
+1. **Drive-time aware scheduling. DONE (2026-12-23)**, with estimated drive
+   times (no traffic); real road times would need a paid or keyed routing
+   service.
 2. **Offline job screen.** Basements and rural jobs lose signal; checking
    off tasks already queues; photos and notes should too.
 Lower value for a solo operator right now: crew payroll features, multi-

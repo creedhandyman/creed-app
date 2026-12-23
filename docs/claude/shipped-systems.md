@@ -2,6 +2,27 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Drive-time aware scheduling (2026-12-23)** - Schedule's booking sheet
+  suggests up to 3 days that share a trip with nearby booked work ("Adds ~9 min
+  of driving (estimate) · 2415 W Lotus is ~2 min away"), and says what the
+  CHOSEN day adds or that it looks full; the Week view shows each day's
+  estimated driving plus up to 2 approved, unscheduled jobs that sit near that
+  day (owner / manager; tap = the booking sheet, filled in). Rules:
+  `lib/drive-days.ts` (pure, `drive-days.test.ts`): every day is tried with the
+  Dispatch planner (`dispatch-week toPlanInput` + `route-plan planWeek`) with
+  and without the job, so hours, promised times, time off and crew all count; a
+  job of several days gets the first open stretches instead (the Fridays-to-
+  Mondays gap skips the weekend, `work-days.ts`). UI:
+  `components/DriveDays.tsx`. Crew and hours come from the Dispatch tab's
+  settings (`c_disp_opts`). Locations: `lib/geo-locate.ts` on top of
+  `geo.ts lookupAddress` (same free map lookup and cache; one queue, 1.1 s
+  apart; an address the map doesn't know isn't asked again for a week). Keep:
+  every number says it's an ESTIMATE (straight line x 1.3 at 28 mph, no
+  traffic); an address with no location gets a street-name match and NO time;
+  stops that aren't on the map still fill the day. Picking a day never replaces
+  a time somebody typed. Real road times would need a routing service with a
+  key: not added.
+
 - **Cancel one day + multi-day jobs skip weekends (2026-12-14)** - owner ask.
   Rules live in `lib/work-days.ts` (tested, `work-days.test.ts`). (1) Saving a
   multi-day range in Schedule's sheet writes one row per RUN of working days

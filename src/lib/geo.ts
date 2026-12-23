@@ -102,6 +102,13 @@ export function cityContext(fullAddr?: string | null): string {
 }
 
 export async function geocodeAddress(addr: string, context?: string): Promise<{ lat: number; lng: number } | null> {
+  const r = await lookupAddress(addr, context);
+  return typeof r === "string" ? null : r;
+}
+
+/** geocodeAddress, telling "the map doesn't know this address" ("none") apart
+ *  from "couldn't ask" ("failed": no signal, service down). */
+export async function lookupAddress(addr: string, context?: string): Promise<{ lat: number; lng: number } | "none" | "failed"> {
   try {
     const cached = localStorage.getItem(geocodeCacheKey(addr));
     if (cached) return JSON.parse(cached);
@@ -112,22 +119,23 @@ export async function geocodeAddress(addr: string, context?: string): Promise<{ 
   // city/state context and the address doesn't already carry one, query
   // WITH the context first and fall back to the raw string.
   const queries = context && !addr.includes(",") ? [`${addr}, ${context}`, addr] : [addr];
+  let failed = false;
   for (const q of queries) {
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
         { headers: { Accept: "application/json" } },
       );
-      if (!res.ok) continue;
+      if (!res.ok) { failed = true; continue; }
       const rows = (await res.json()) as { lat?: string; lon?: string }[];
       const hit = rows?.[0];
       if (!hit?.lat || !hit?.lon) continue;
       const out = { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon) };
       try { localStorage.setItem(geocodeCacheKey(addr), JSON.stringify(out)); } catch { /* */ }
       return out;
-    } catch { /* try next query form */ }
+    } catch { failed = true; /* try next query form */ }
   }
-  return null;
+  return failed ? "failed" : "none";
 }
 
 /** Rough city-driving ETA from an estimated road distance (~28 mph avg). */

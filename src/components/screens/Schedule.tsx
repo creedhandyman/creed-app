@@ -19,6 +19,7 @@ import { statusColor } from "@/lib/status";
 import { haversineMiles, ROAD_FACTOR, geocodeAddress, hasGeocodeCache, cityContext } from "@/lib/geo";
 import DispatchAssistant from "./DispatchAssistant";
 import Fold from "@/components/Fold";
+import { DaySuggestions, useWeekDrive, WeekDayDrive } from "@/components/DriveDays";
 import { useBackLayer } from "@/lib/back-layer";
 
 /* ── Day-route optimizer ────────────────────────────────────────────
@@ -183,7 +184,6 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
     const mine = schedule.some((e) => parseSchedCrew(e.note).includes(me) || entryJob(e, jobs)?.requested_tech === me);
     return mine ? me : null;
   });
-  const [suggestion, setSuggestion] = useState<{ date: string; reason: string } | null>(null);
   // Quick-schedule modal state: the "armed" job + the chosen day. Opened from a
   // job's Assign button (Day-view Unscheduled) or a preSelectJob deep-link
   // (Jobs → "Schedule this job"), which defaults the day to today (tomorrow
@@ -193,7 +193,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
   // (legacy entry being edited, or a job we couldn't identify).
   const [armedJobId, setArmedJobId] = useState<string | null>(preSelectJobId || null);
   // Arming a job from a list books a NEW visit (never edits an old entry).
-  const arm = (j: { id: string; property: string }) => { setEditSched(null); setArmedJob(j.property); setArmedJobId(j.id); };
+  const arm = (j: { id: string; property: string }) => { setEditSched(null); setTimeTyped(false); setArmedJob(j.property); setArmedJobId(j.id); };
   const [dropTarget, setDropTarget] = useState<string | null>(preSelectJob ? defaultDay() : null);
   // Last-used time and workers persist between drops so back-to-back
   // scheduling sessions don't require re-typing the same defaults.
@@ -206,6 +206,9 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
     try { return JSON.parse(localStorage.getItem("c_sched_" + k) || "[]"); } catch { return []; }
   };
   const [qsTime, setQsTime] = useState(() => loadStr("lastTime", ""));
+  // The time was typed (or is already on the visit), not just last time's
+  // default: the drive-time hints keep it instead of suggesting one.
+  const [timeTyped, setTimeTyped] = useState(false);
   const [qsWorkers, setQsWorkers] = useState<string[]>(() => loadList("lastWorkers"));
   // Crew can only be people on THIS team. The remembered list is phone-wide,
   // so after switching accounts on a phone it held the other business's names
@@ -225,54 +228,6 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
   const [editSched, setEditSched] = useState<typeof schedule[number] | null>(null);
   // Reset the multi-day end + edit target whenever the modal closes (any path).
   useEffect(() => { if (!armedJob) { setEndTarget(null); setEditSched(null); setArmedJobId(null); } }, [armedJob]);
-
-  // When a job is armed via the drag palette, re-run the day-suggestion
-  // logic so the user immediately sees a "schedule near nearby work" hint.
-  useEffect(() => {
-    if (armedJob) suggestDay(armedJob);
-    else setSuggestion(null);
-    // suggestDay closes over `schedule`, so re-run if schedule changes too
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [armedJob, schedule]);
-
-  // Suggest a day based on nearby scheduled jobs
-  const suggestDay = (jobProperty: string) => {
-    if (!jobProperty) { setSuggestion(null); return; }
-
-    // Extract street name for matching
-    const getStreet = (addr: string) => {
-      const parts = addr.toLowerCase().replace(/[,]/g, "").split(/\s+/);
-      // Skip house number, get street name words
-      const words = parts.filter((w) => !/^\d+$/.test(w) && w.length > 1);
-      return words.slice(0, 3).join(" ");
-    };
-
-    const selectedStreet = getStreet(jobProperty);
-    if (!selectedStreet) { setSuggestion(null); return; }
-
-    // Find scheduled jobs on streets that match
-    const today = ymd(new Date());
-    const upcoming = schedule.filter((s) => s.sched_date >= today);
-
-    for (const entry of upcoming) {
-      // Skip the same job — suggesting "schedule near yourself" is useless.
-      if (entry.job === jobProperty) continue;
-      const entryStreet = getStreet(entry.job);
-      // Check if streets share words (same area)
-      const selectedWords = selectedStreet.split(" ");
-      const entryWords = entryStreet.split(" ");
-      const shared = selectedWords.filter((w) => entryWords.includes(w) && w.length > 2);
-
-      if (shared.length >= 1) {
-        setSuggestion({
-          date: entry.sched_date,
-          reason: `${entry.job} ${t("sched.isNearby")}`,
-        });
-        return;
-      }
-    }
-    setSuggestion(null);
-  };
 
   // Quick-add used by the drag/drop + tap-to-arm flow — writes a schedule
   // entry from the modal's time/workers/notes state without requiring the
@@ -380,6 +335,8 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
     return d;
   });
 
+  const weekDrive = useWeekDrive({ days: week.map(ymd), person: workerFilter, on: view === "week", canBook: isAdmin });
+
   // Month data
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -455,6 +412,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
     setDropTarget(s.sched_date);
     setEndTarget(s.end_date || null);
     setQsTime(parseTime(s.note));
+    setTimeTyped(!!parseTime(s.note));
     setQsWorkers(parseWorkers(s.note));
     setQsNote(stripNoteParts(s.note));
   };
@@ -716,21 +674,27 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
                 {endTarget && dropTarget && endTarget > dropTarget && !editSched?.booking_status && (
                   <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>{t("sched.workDaysOnly")}</div>
                 )}
-                {suggestion && suggestion.date !== dropTarget && (
-                  <button
-                    type="button"
-                    onClick={() => setDropTarget(suggestion.date)}
-                    style={{ width: "100%", display: "flex", alignItems: "center", gap: 7, background: "rgba(157,78,221,.1)", border: "1px solid rgba(157,78,221,.35)", borderRadius: 10, padding: "9px 11px", marginTop: 10, fontSize: 13, color: "#c9a6ff", cursor: "pointer", textAlign: "left" }}
-                  >
-                    <Icon name="sparkle" size={14} color="#c9a6ff" /> {t("sched.nearbyUse")} {new Date(suggestion.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
-                  </button>
-                )}
+                <DaySuggestions
+                  address={armedJob}
+                  jobId={armedJobId}
+                  edit={editSched}
+                  day={dropTarget}
+                  end={endTarget}
+                  workers={qsWorkers}
+                  promised={timeTyped ? qsTime : ""}
+                  onPick={(p) => {
+                    setDropTarget(p.day);
+                    setEndTarget(p.end);
+                    if (p.time && !timeTyped) setQsTime(p.time);
+                    if (p.crew.length) setQsWorkers(p.crew);
+                  }}
+                />
               </div>
 
               {/* Time + crew */}
               <div className="section" style={{ marginBottom: 12 }}>
                 <label className="sl" style={{ fontSize: 12.5 }}>{t("sched.time")}</label>
-                <input type="time" value={qsTime} onChange={(e) => setQsTime(e.target.value)} style={{ ...field, color: "var(--color-primary)" }} />
+                <input type="time" value={qsTime} onChange={(e) => { setQsTime(e.target.value); setTimeTyped(!!e.target.value); }} style={{ ...field, color: "var(--color-primary)" }} />
                 <label className="sl" style={{ fontSize: 12.5, display: "block", marginTop: 12 }}>{t("sched.workers")}</label>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                   {profiles.map((p) => {
@@ -858,11 +822,6 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
             })}
             {unscheduled.length > 0 && (<>
               <div style={{ fontSize: 12.5, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--color-dim)", fontWeight: 600, margin: "13px 2px 8px", display: "flex", alignItems: "center", gap: 7 }}><Icon name="folder" size={13} color="var(--color-dim)" /> {t("sched.unscheduled")}</div>
-              {suggestion && (
-                <div style={{ display: "flex", alignItems: "center", gap: 9, background: "rgba(157,78,221,.1)", border: "1px solid rgba(157,78,221,.35)", borderRadius: 12, padding: "9px 11px", marginBottom: 8, fontSize: 12.5, color: "#c9a6ff" }}>
-                  <Icon name="sparkle" size={15} color="#c9a6ff" /> {suggestion.reason}
-                </div>
-              )}
               {unscheduled.map((j) => (
                 <div key={j.id} style={{ display: "flex", alignItems: "center", gap: 10, background: darkMode ? "#16161f" : "#fff", border: "1px dashed var(--color-border-dark)", borderRadius: 12, padding: "9px 11px 9px 14px", position: "relative", overflow: "hidden", marginBottom: 6 }}>
                   <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: statusColor(j.status), boxShadow: darkMode ? `0 0 10px ${statusColor(j.status)}, 0 0 20px -2px ${statusColor(j.status)}` : "none" }} />
@@ -915,9 +874,18 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
                     </div>
                   );
                 })}
+                <WeekDayDrive day={ds} info={weekDrive} onBook={(w) => {
+                  arm(w.job);
+                  setDropTarget(ds);
+                  setQsTime(w.fit.time);
+                  setQsWorkers(w.crew);
+                }} />
               </div>
             );
           })}
+          {weekDrive.left !== null
+            ? <div className="dim" role="status" style={{ fontSize: 12, padding: "2px 4px" }}>{weekDrive.left ? t("drive.locating").replace("{n}", String(weekDrive.left)) : t("drive.checking")}</div>
+            : (weekDrive.drives.size > 0 || weekDrive.failed) && <div className="dim" style={{ fontSize: 12, padding: "2px 4px" }}>{t(weekDrive.failed ? "drive.weekNoMap" : "drive.estimate")}</div>}
         </div>
       )}
 
