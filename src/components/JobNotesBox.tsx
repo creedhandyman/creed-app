@@ -8,8 +8,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { readBlob } from "@/lib/job-blob";
-import { applyLocal } from "@/lib/job-write-client";
-import { flushNotes, onNotesChange, pendingNote, queueNote } from "@/lib/note-queue";
+import { applyLocal, patchQuietly } from "@/lib/job-write-client";
+import { flushNotes, mergeNote, onNotesChange, pendingNote, queueNote } from "@/lib/note-queue";
 import { t } from "@/lib/i18n";
 import type { Job } from "@/lib/types";
 
@@ -25,10 +25,21 @@ export default function JobNotesBox({ jobId, placeholder, style }: { jobId: stri
   const base = useRef(pendingNote(jobId)?.base ?? saved);
   const now = useRef(value);
   const typing = useRef(false);
+  const unkept = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const send = async () => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (unkept.current) {
+      // The phone's storage is full: straight to the job, or keep saying it's not saved.
+      const text = now.current;
+      const from = { base: base.current, text };
+      const r = await patchQuietly(jobId, (b) => ({ jobNotes: mergeNote(from, typeof b.jobNotes === "string" ? b.jobNotes : "") }));
+      if (!r.ok) return;
+      base.current = text;
+      if (now.current === text) { unkept.current = false; setState(""); }
+      return;
+    }
     if (!pendingNote(jobId)) return;
     await flushNotes().catch(() => 0);
     setState((s) => (s === "lost" ? s : pendingNote(jobId) ? "waiting" : ""));
@@ -52,7 +63,7 @@ export default function JobNotesBox({ jobId, placeholder, style }: { jobId: stri
       if (sent?.jobId === jobId) base.current = sent.text;
       if (!pendingNote(jobId)) setState((s) => (s === "lost" ? s : ""));
     });
-    return () => { off(); if (timer.current) { clearTimeout(timer.current); void flushNotes().catch(() => 0); } };
+    return () => { off(); if (timer.current) void send(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId]);
 
@@ -65,7 +76,8 @@ export default function JobNotesBox({ jobId, placeholder, style }: { jobId: stri
         onChange={(e) => {
           const v = e.target.value;
           show(v);
-          setState(queueNote(jobId, v, base.current) ? (navigator.onLine === false ? "waiting" : "") : "lost");
+          unkept.current = !queueNote(jobId, v, base.current);
+          setState(unkept.current ? "lost" : navigator.onLine === false ? "waiting" : "");
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => { timer.current = null; onScreen(); void send(); }, 600);
         }}

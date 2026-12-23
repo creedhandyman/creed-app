@@ -92,7 +92,7 @@ const failed = (err: unknown): SendResult => ({ state: isNetworkError(err) ? "ne
 
 /** Upload one job photo and put it on the job. Also used without the queue,
  *  when the phone can't store anything. */
-export async function sendJobPhoto(blob: Blob, meta: Record<string, unknown>): Promise<SendResult> {
+export async function sendJobPhoto(blob: Blob, meta: Record<string, unknown>, wanted?: () => Promise<boolean>): Promise<SendResult> {
   const jobId = String(meta.jobId || "");
   const path = String(meta.path || "");
   if (!jobId || !path) return { state: "done" }; // malformed: nothing to send
@@ -104,6 +104,10 @@ export async function sendJobPhoto(blob: Blob, meta: Record<string, unknown>): P
   } catch (err) {
     console.warn("[offline-uploads] photo upload didn't go through:", err);
     return failed(err);
+  }
+  if (wanted && !(await wanted())) { // deleted while it was going up
+    await supabase.storage.from("receipts").remove([path]).catch(() => {});
+    return { state: "done" };
   }
   const photo = addPhoto({ url: publicUrlOf(path), label: "", type: String(meta.tag || "work") });
   const r = await patchQuietly(jobId, photo);
@@ -197,7 +201,7 @@ export function onUploadsChange(cb: () => void): () => void {
 
 const queue = createUploadQueue({
   store: { all: readAll, put: (row) => change((st) => { st.put(row); }), del: async (id) => { await change((st) => { st.delete(id); }); } },
-  send: (item, remember) => (item.kind === "receipt" ? sendReceipt(item, remember) : sendJobPhoto(item.blob, item.meta)),
+  send: (item, remember, wanted) => (item.kind === "receipt" ? sendReceipt(item, remember) : sendJobPhoto(item.blob, item.meta, wanted)),
   userId: phoneUserId,
   ready: async () => navigator.onLine !== false && (await signedInAs(phoneUserId())),
   // A second tab (or the installed app next to a tab) must not send them too.
@@ -221,7 +225,13 @@ export async function enqueueUpload(kind: QueuedUpload["kind"], blob: Blob, meta
 }
 
 export const flushUploads = queue.flush;
-export const removeUpload = queue.remove;
+const discarded = new Set<string>();
+/** The person deleted a waiting picture. */
+export function removeUpload(id: string): Promise<void> {
+  discarded.add(id);
+  return queue.remove(id);
+}
+export const wasDiscarded = (id: string): boolean => discarded.has(id);
 export const pendingUploadCount = async (): Promise<number> => (await queue.list()).length;
 
 /** Signing out: only this person's (they were warned). */

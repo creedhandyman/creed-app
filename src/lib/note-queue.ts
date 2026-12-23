@@ -77,7 +77,8 @@ export function queueNote(jobId: string, text: string, base: string): boolean {
   const old = q.find((e) => same(e, jobId));
   const rest = q.filter((e) => e !== old);
   const from = old?.base ?? base;
-  if (text === from && !old?.tried?.length) return old ? write(rest) : true; // typed back to what it was
+  // (Not while the old text is on its way: that must be put right after.)
+  if (text === from && !old?.tried?.length && sending !== jobId) return old ? write(rest) : true; // typed back to what it was
   return write([...rest, {
     qid: `${Date.now()}-${Math.random().toString(36).slice(2)}`, jobId, base: from, text,
     ...(old?.tried?.length ? { tried: old.tried } : {}), ts: Date.now(), userId: phoneUserId() ?? undefined,
@@ -98,6 +99,8 @@ export function applyNotePending<T extends { id: string; rooms?: unknown }>(jobs
 }
 const noteOf = (d: Record<string, unknown>) => (typeof d.jobNotes === "string" ? d.jobNotes : "");
 
+/** The job whose note is on its way right now. */
+let sending = "";
 let chain: Promise<unknown> = Promise.resolve();
 /** Send waiting notes. Resolves to how many are still waiting. */
 export function flushNotes(): Promise<number> {
@@ -113,12 +116,13 @@ async function flushNow(): Promise<number> {
     const e = pendingNote(jobId); // the newest text, not the one from the start of the pass
     if (!e) continue;
     let result = e.text;
+    sending = jobId;
     const r = await patchQuietly(jobId, (blob) => {
       result = mergeNote(e, noteOf(blob as Record<string, unknown>));
       // About to go out: if the answer gets lost, it's still our own text.
       write(readAll().map((x) => (same(x, jobId) && !x.tried?.includes(e.text) ? { ...x, tried: [...(x.tried || []), e.text].slice(-10) } : x)));
       return { jobNotes: result };
-    });
+    }).finally(() => { sending = ""; });
     if (r.ok) {
       const q = readAll();
       const cur = q.find((x) => same(x, jobId));

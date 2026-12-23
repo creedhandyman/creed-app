@@ -4,7 +4,7 @@
  * server. "Close the app" = load every module again on the same phone.
  */
 type Row = { id: string; rooms: string };
-const srv = { jobs: new Map<string, Row>(), files: new Map<string, number>(), online: true, session: true, loseReply: 0, refuse: false, writes: 0, betweenReadAndWrite: null as null | (() => void) };
+const srv = { jobs: new Map<string, Row>(), files: new Map<string, number>(), online: true, session: true, loseReply: 0, refuse: false, writes: 0, betweenReadAndWrite: null as null | (() => void), whileUploading: null as null | (() => Promise<void>) };
 const down = () => { if (!srv.online) throw new TypeError("Failed to fetch"); };
 const lost = () => { if (srv.loseReply > 0) { srv.loseReply--; throw new TypeError("Failed to fetch"); } };
 const tick = () => new Promise((r) => setTimeout(r, 1));
@@ -41,12 +41,14 @@ jest.mock("../lib/supabase", () => {
       from,
       storage: { from: () => ({
         getPublicUrl: (p: string) => ({ data: { publicUrl: "https://files/" + p } }),
+        remove: async (ps: string[]) => { ps.forEach((p) => srv.files.delete(p)); },
         upload: async (p: string) => {
           await tick();
           if (!srv.online) return { error: { name: "StorageUnknownError", message: "Failed to fetch" } };
           if (srv.refuse) return { error: { statusCode: "500", message: "broken" } };
           if (srv.files.has(p)) return { error: { statusCode: "409", error: "Duplicate", message: "The resource already exists" } };
           srv.files.set(p, (srv.files.get(p) || 0) + 1);
+          await srv.whileUploading?.();
           if (srv.loseReply > 0) { srv.loseReply--; return { error: { name: "StorageUnknownError", message: "Load failed" } }; }
           return { error: null };
         },
@@ -111,7 +113,7 @@ beforeEach(() => {
   ls.clear(); disk.clear(); diskOk = true;
   ls.set("c_user", JSON.stringify({ id: "u1", org_id: "o1" }));
   srv.jobs.clear(); srv.files.clear();
-  Object.assign(srv, { online: true, session: true, loseReply: 0, refuse: false, writes: 0, betweenReadAndWrite: null });
+  Object.assign(srv, { online: true, session: true, loseReply: 0, refuse: false, writes: 0, betweenReadAndWrite: null, whileUploading: null });
   setJob({ jobNotes: "Gate 4411", photos: [], other: 1 });
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -148,6 +150,16 @@ describe("photos", () => {
     expect(srv.files.size).toBe(1);
     expect(job().photos).toHaveLength(1);
     expect(disk.size).toBe(0);
+  });
+  it("deleted while it's going up: not on the job, no file left behind, no 'saved'", async () => {
+    const app = openApp();
+    let went = 0;
+    srv.whileUploading = async () => { went++; await app.up.removeUpload((await app.up.waitingUploads("j1"))[0].id); };
+    await app.add("j1", [pic()], "work");
+    expect(went).toBe(1);
+    expect(job().photos).toEqual([]);
+    expect(srv.files.size).toBe(0);
+    expect(app.store.getState().toast.visible).toBe(false);
   });
   it("login expired: nothing is sent or thrown away", async () => {
     srv.session = false;
@@ -240,6 +252,17 @@ describe("notes", () => {
     expect(app.notes.notePendingCount()).toBe(0);
     await app.notes.flushNotes();
     expect(job().jobNotes).toBe("Gate 4411");
+  });
+  it("taken back while it was being sent: taken back on the job too", async () => {
+    const app = openApp();
+    app.notes.queueNote("j1", "Gate 4411\noops", "Gate 4411");
+    const going = app.notes.flushNotes();
+    await tick();
+    app.notes.queueNote("j1", "Gate 4411", "Gate 4411");
+    await going;
+    await app.notes.flushNotes();
+    expect(job().jobNotes).toBe("Gate 4411");
+    expect(app.notes.notePendingCount()).toBe(0);
   });
   it("clearing the note clears it", async () => {
     const app = openApp();

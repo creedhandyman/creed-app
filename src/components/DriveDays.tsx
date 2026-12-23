@@ -24,6 +24,7 @@ import type { Job, Profile, ScheduleEntry } from "@/lib/types";
 const MAX_WAITING = 20;
 
 const dayLabel = (ymd: string) => new Date(ymd + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const daysApart = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
 const fill = (key: string, v: Record<string, string | number>) =>
   Object.entries(v).reduce((s, [k, x]) => s.replace(`{${k}}`, () => String(x)), t(key));
 
@@ -131,9 +132,12 @@ export function DaySuggestions({ address, jobId, edit, day, end, workers, promis
   }, [today, day, end]);
 
   const job = (jobId ? jobs.find((j) => j.id === jobId) : undefined) ?? entryJob({ job: address, job_id: jobId }, jobs);
-  const wantDays = end && end > day
-    ? Math.max(1, Array.from({ length: 60 }, (_, i) => addDaysYmd(day, i)).filter((d) => d <= end && workDays.includes(new Date(d + "T12:00:00").getDay())).length)
-    : edit ? 1 : undefined;
+  const spanned = end && end > day
+    ? Array.from({ length: 60 }, (_, i) => addDaysYmd(day, i)).filter((d) => d <= end && workDays.includes(new Date(d + "T12:00:00").getDay()))
+    : [];
+  const wantDays = end && end > day ? Math.max(1, spanned.length) : edit ? 1 : undefined;
+  // Saturday to Monday is saved as Monday (work-days.ts): check that day.
+  const startDay = spanned[0] ?? day;
   const { target, booked } = useMemo(() => ({
     target: targetFor({ address, job, edit, schedule, jobs, crew, picked: picked.length, fixedMin: hhmmToMin(promised) ?? undefined, wantDays }),
     // A job of several days can run past the window; its later days count too.
@@ -148,14 +152,14 @@ export function DaySuggestions({ address, jobId, edit, day, end, workers, promis
 
   const found = useMemo(() => {
     if (!pt) return null;
-    const tryDay = dayTrier({ target, pt, booked, coords: loc.at, base, crew, timeOff, startMinByDay: todayStart(today), opts: plan.opts, workDays });
+    const tryDay = dayTrier({ target, pt, booked, coords: loc.at, base, crew, timeOff, startMinByDay: todayStart(today), opts: plan.opts, workDays, partOfTeam: picked.length > 0 && plan.crew.length > picked.length });
     const window = days.filter((d) => d < addDaysYmd(today, LOOKAHEAD_DAYS));
     return {
       ideas: suggestDays(tryDay, daysToTry(today, booked, window.length, workDays), target.days > 1),
-      chosen: day >= today ? tryDay(day) : null,
+      chosen: day >= today ? tryDay(startDay) : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, booked, pt?.lat, pt?.lng, base?.lat, base?.lng, loc.at, crew, timeOff, today, plan.opts, day, days]);
+  }, [target, booked, pt?.lat, pt?.lng, base?.lat, base?.lng, loc.at, crew, timeOff, today, plan.opts, day, startDay, days]);
 
   const nameOf = (ids: string[]) => crew.filter((c) => ids.includes(c.id)).map((c) => c.name.split(" ")[0]).join(" + ");
   const showWho = !picked.length && crew.length > 1;
@@ -181,7 +185,7 @@ export function DaySuggestions({ address, jobId, edit, day, end, workers, promis
         {heading}
         <div className="dim" style={hint}>{t(loc.failed ? "drive.noMap" : "drive.noAddress")}</div>
         {street && street.day !== day && (
-          <button type="button" onClick={() => onPick({ day: street.day, end: null, time: "", crew: [] })} style={purple(false)}>
+          <button type="button" onClick={() => onPick({ day: street.day, end: end && end > day ? addDaysYmd(street.day, daysApart(day, end)) : null, time: "", crew: [] })} style={purple(false)}>
             <span><b>{dayLabel(street.day)}</b><br /><span className="dim">{fill("drive.sameStreet", { address: street.address })}</span></span>
           </button>
         )}
@@ -190,6 +194,7 @@ export function DaySuggestions({ address, jobId, edit, day, end, workers, promis
   }
 
   const { ideas, chosen } = found;
+  const busy = booked.some((b) => b.day >= day && b.day <= (chosen?.end ?? day));
   const nobodyKnows = booked.some((b) => !b.external && inView.has(b.day) && !plausible(loc.at(b.entry.job), base));
   return (
     <div>
@@ -216,8 +221,8 @@ export function DaySuggestions({ address, jobId, edit, day, end, workers, promis
       {chosen && !ideas.some((f) => f.day === day) && (
         <div style={hint}>
           <b>{dayLabel(day)}:</b>{" "}
-          {chosen.fits
-            ? <>{fill("drive.adds", { n: chosen.addMin })}{chosen.near ? ` · ${chosen.near.min ? fill("drive.closest", { address: chosen.near.address, n: chosen.near.min }) : t("drive.samePlace")}` : ` · ${t("drive.onlyStop")}`}</>
+          {chosen.own ? t("drive.alreadyOn") : chosen.fits
+            ? <>{fill("drive.adds", { n: chosen.addMin })}{chosen.near ? ` · ${chosen.near.min ? fill("drive.closest", { address: chosen.near.address, n: chosen.near.min }) : t("drive.samePlace")}` : busy ? "" : ` · ${t("drive.onlyStop")}`}</>
             : <span style={{ color: "var(--color-warning)" }}>{t(promised ? "drive.noRoomAtTime" : "drive.noRoom")}</span>}
         </div>
       )}
@@ -289,7 +294,7 @@ export function useWeekDrive({ days, person, on, canBook }: {
       const pt = plausible(loc.at(job.property), base);
       const target = targetFor({ address: job.property, job, schedule, jobs, crew: work.crew, picked: 0 });
       if (!pt || target.days > 1) continue;
-      const tryDay = dayTrier({ target, pt, booked: work.booked, coords: loc.at, base, crew: work.crew, timeOff, startMinByDay: start, opts: plan.opts, workDays: workDaysFor(org) });
+      const tryDay = dayTrier({ target, pt, booked: work.booked, coords: loc.at, base, crew: work.crew, timeOff, startMinByDay: start, opts: plan.opts, workDays: workDaysFor(org), partOfTeam: work.crew.length < plan.crew.length });
       const [fit] = suggestDays(tryDay, busyDays, false, 1);
       if (fit) waiting.set(fit.day, [...(waiting.get(fit.day) || []), { job, fit, crew: work.crew.filter((c) => fit.techIds.includes(c.id)).map((c) => c.name) }]);
     }

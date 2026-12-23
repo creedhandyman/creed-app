@@ -9,6 +9,8 @@
 import { cityContext, hasGeocodeCache, lookupAddress } from "./geo";
 import type { LatLng } from "./route-plan";
 
+// A miss counts for the city it was asked with: adding the business address
+// (which says where to look) asks again.
 const MISS_KEY = "c_geo2_miss";
 const MISS_MS = 7 * 24 * 3600_000;
 const GAP_MS = 1100;
@@ -22,8 +24,8 @@ function misses(): Record<string, number> {
     return Object.fromEntries(Object.entries(all).filter(([, at]) => Date.now() - at < MISS_MS));
   } catch { return {}; }
 }
-function noteMiss(a: string): void {
-  try { localStorage.setItem(MISS_KEY, JSON.stringify({ ...misses(), [addrKey(a)]: Date.now() })); } catch { /* storage full */ }
+function noteMiss(k: string): void {
+  try { localStorage.setItem(MISS_KEY, JSON.stringify({ ...misses(), [k]: Date.now() })); } catch { /* storage full */ }
 }
 
 export interface Located {
@@ -51,7 +53,7 @@ export function locateAll(addrs: string[], orgAddress: string | null | undefined
       if (!k || seen.has(k)) continue;
       seen.add(k);
       if (hasGeocodeCache(a)) { const r = await lookupAddress(a, ctx); if (typeof r !== "string") out.points.set(k, r); }
-      else if (known[k]) out.points.set(k, null);
+      else if (known[`${k}|${ctx}`]) out.points.set(k, null);
       else ask.push(a);
     }
     if (ask.length) onStep?.(out, ask.length);
@@ -66,7 +68,7 @@ export function locateAll(addrs: string[], orgAddress: string | null | undefined
         out.failed = true;
         break; // the service or the signal is down: don't keep knocking
       }
-      if (r === "none") noteMiss(ask[i]);
+      if (r === "none") noteMiss(`${addrKey(ask[i])}|${ctx}`);
       out.points.set(addrKey(ask[i]), r === "none" ? null : r);
       onStep?.({ points: new Map(out.points), failed: false }, ask.length - i - 1);
     }

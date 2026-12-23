@@ -15,7 +15,8 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   nothing is trusted without a live session (`rooms-write signedInAs`: with no
   session every read comes back empty, which looked like "job deleted").
   Waiting photos show in the grids with a dashed badge
-  (`components/WaitingPhotos.tsx`) and can be deleted there. **Notes**:
+  (`components/WaitingPhotos.tsx`) and can be deleted there, even while one is
+  going up (`wanted()` is asked again before it goes on the job). **Notes**:
   `components/JobNotesBox.tsx` (Work mode AND the job card) over
   `lib/note-queue.ts` (localStorage `c_note_queue`): every keystroke is kept at
   once, sent after a pause, laid over loads by `applyNotePending`. Two phones on
@@ -47,10 +48,14 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   `components/DriveDays.tsx`. Crew and hours come from the Dispatch tab's
   settings (`c_disp_opts`). Locations: `lib/geo-locate.ts` on top of
   `geo.ts lookupAddress` (same free map lookup and cache; one queue, 1.1 s
-  apart; an address the map doesn't know isn't asked again for a week). Keep:
+  apart; an address the map doesn't know isn't asked again for a week, unless
+  the business's city changed). Keep:
   every number says it's an ESTIMATE (straight line x 1.3 at 28 mph, no
   traffic); an address with no location gets a street-name match and NO time;
-  stops that aren't on the map still fill the day. Picking a day never replaces
+  stops that aren't on the map still fill the day; a day the job already has a
+  visit on is never suggested; a visit nobody is on yet doesn't fill the day of
+  the people picked (`partOfTeam`); a job of several days never starts on a
+  weekend; moving a visit keeps its length. Picking a day never replaces
   a time somebody typed. Real road times would need a routing service with a
   key: not added.
 

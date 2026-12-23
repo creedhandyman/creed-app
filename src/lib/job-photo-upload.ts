@@ -2,7 +2,7 @@
 import { useStore } from "@/lib/store";
 import { compressImage } from "@/lib/image";
 import { t } from "@/lib/i18n";
-import { enqueueUpload, flushUploads, sendJobPhoto, waitingUploads } from "@/lib/offline-uploads";
+import { enqueueUpload, flushUploads, sendJobPhoto, waitingUploads, wasDiscarded } from "@/lib/offline-uploads";
 
 /** The tags a crew picks before snapping (the Before / Work / After toggle). */
 export type JobPhotoTag = "before" | "work" | "after";
@@ -39,7 +39,7 @@ export async function uploadJobPhotos(jobId: string, picked: File[], tag: JobPho
   await flushUploads();
   const left = new Set((await waitingUploads(jobId)).map((w) => w.id));
   const waiting = saved.filter((id) => left.has(id)).length;
-  sent += saved.length - waiting;
+  sent += saved.filter((id) => !left.has(id) && !wasDiscarded(id)).length;
   if (sent) void useStore.getState().loadAll();
   if (lost) return;
   if (waiting) showToast(t("wv.photoKept"), "info");

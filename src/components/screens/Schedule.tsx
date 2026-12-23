@@ -679,7 +679,7 @@ export default function Schedule({ setPage, preSelectJob, preSelectJobId }: Prop
                   jobId={armedJobId}
                   edit={editSched}
                   day={dropTarget}
-                  end={endTarget}
+                  end={editedVisitEnd(editSched, dropTarget, endTarget)}
                   workers={qsWorkers}
                   promised={timeTyped ? qsTime : ""}
                   onPick={(p) => {

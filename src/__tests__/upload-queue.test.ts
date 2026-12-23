@@ -64,6 +64,16 @@ test("signal drops halfway: stop, keep everything, no blame on the photo", async
   expect((await q.list()).map((r) => r.tries)).toEqual([undefined, undefined]);
 });
 
+test("no signal: whoever is waiting for the answer gets one, however often others ask", async () => {
+  const { w, open } = phone();
+  const q = open();
+  await q.add("job-photo", pic, {});
+  let calls = 0;
+  w.answer = () => { calls++; void q.flush(); return { state: "network" }; };
+  await q.flush();
+  expect(calls).toBe(1);
+});
+
 test("a refused photo is kept, the others still go, and it's retried later", async () => {
   const { w, open } = phone();
   const q = open();

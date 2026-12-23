@@ -39,8 +39,9 @@ export type SendResult = { state: "done"; after?: () => Promise<void> } | { stat
 
 export interface UploadDeps {
   store: UploadStore;
-  /** `remember` saves progress on the row, so a retry carries on from there. */
-  send(item: QueuedUpload, remember: (meta: Record<string, unknown>) => Promise<void>): Promise<SendResult>;
+  /** `remember` saves progress on the row, so a retry carries on from there.
+   *  `wanted` = the person hasn't deleted it while it was going up. */
+  send(item: QueuedUpload, remember: (meta: Record<string, unknown>) => Promise<void>, wanted: () => Promise<boolean>): Promise<SendResult>;
   userId(): string | null;
   /** Online and signed in as `userId()`. */
   ready(): Promise<boolean>;
@@ -76,23 +77,25 @@ export function createUploadQueue(d: UploadDeps) {
     d.onChange?.();
   }
 
-  async function pass(force: boolean): Promise<void> {
-    if (!(await d.ready())) return;
+  /** false = the signal is gone: no point in another go right now. */
+  async function pass(force: boolean): Promise<boolean> {
+    if (!(await d.ready())) return false;
     for (const { id } of await list()) {
       // Read it again: it may have been discarded, or sent by another tab.
       const item = (await list()).find((r) => r.id === id);
       if (!item || (!force && (item.nextTry ?? 0) > now())) continue;
+      const wanted = async () => (await list()).some((x) => x.id === id);
       const remember = async (meta: Record<string, unknown>) => {
         item.meta = { ...item.meta, ...meta };
-        await d.store.put(item);
+        if (await wanted()) await d.store.put(item);
       };
       let r: SendResult;
-      try { r = await d.send(item, remember); } catch { r = { state: "refused" }; }
-      if (r.state === "network") return;
+      try { r = await d.send(item, remember, wanted); } catch { r = { state: "refused" }; }
+      if (r.state === "network") return false;
       if (r.state === "refused") {
         const tries = (item.tries ?? 0) + 1;
         // Discarded while it was being sent: don't bring it back.
-        if ((await list()).some((x) => x.id === id)) await d.store.put({ ...item, tries, nextTry: now() + retryDelay(tries) });
+        if (await wanted()) await d.store.put({ ...item, tries, nextTry: now() + retryDelay(tries) });
         d.onChange?.();
         continue;
       }
@@ -100,12 +103,14 @@ export function createUploadQueue(d: UploadDeps) {
       d.onChange?.();
       if (r.after) await r.after().catch(() => {});
     }
+    return true;
   }
 
   let running: Promise<void> | null = null;
   let again = false;
   let force = false;
   /** Send what's waiting. Anything added meanwhile is sent before it resolves.
+   *  (Unless there's no signal: then it resolves with things still waiting.)
    *  `now` = also retry the ones that were refused a moment ago. */
   function flush(opts?: { now?: boolean }): Promise<void> {
     again = true;
@@ -113,10 +118,13 @@ export function createUploadQueue(d: UploadDeps) {
     if (!running) {
       running = (async () => {
         try {
-          while (again) {
+          let signal = true;
+          // Without a signal, stop here even if someone asked meanwhile, or
+          // whoever is waiting for the answer would wait until it's back.
+          while (again && signal) {
             const f = force;
             again = force = false;
-            await d.lock(() => pass(f));
+            await d.lock(async () => { signal = await pass(f); });
           }
         } finally { running = null; }
       })();

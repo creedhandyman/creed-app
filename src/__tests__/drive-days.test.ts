@@ -29,14 +29,14 @@ const mkEntry = (id: string, job: string, day: string, note = "", extra: Partial
 
 const setup = (o: {
   target: Job; others?: Job[]; schedule: ScheduleEntry[]; edit?: ScheduleEntry; people?: typeof crew; picked?: number; fixedMin?: number;
-  timeOff?: TimeOffRequest[]; base?: typeof SHOP | null; days?: string[]; startMinByDay?: Record<string, number>; address?: string;
+  partOfTeam?: boolean; timeOff?: TimeOffRequest[]; base?: typeof SHOP | null; days?: string[]; startMinByDay?: Record<string, number>; address?: string;
 }) => {
   const people = o.people ?? crew;
   const jobs = [o.target, ...(o.others || [])];
   const days = o.days ?? [MON, TUE, WED, THU, FRI];
   const target: Target = targetFor({ address: o.address ?? o.target.property, job: o.target, edit: o.edit, schedule: o.schedule, jobs, crew: people, picked: o.picked ?? 0, fixedMin: o.fixedMin });
   const { booked } = collectWeek({ jobs, schedule: o.schedule.filter((e) => e.id !== o.edit?.id), timeEntries: [], crew: people, days: [...days, SAT, NEXT_MON], includeQuoted: false, dayMin: 540 });
-  const tryDay = dayTrier({ target, pt: coords(target.address)!, booked, coords, base: o.base === undefined ? SHOP : o.base, crew: people, timeOff: o.timeOff || [], startMinByDay: o.startMinByDay });
+  const tryDay = dayTrier({ target, pt: coords(target.address)!, booked, coords, base: o.base === undefined ? SHOP : o.base, crew: people, timeOff: o.timeOff || [], startMinByDay: o.startMinByDay, partOfTeam: o.partOfTeam });
   return { target, booked, tryDay, ideas: suggestDays(tryDay, daysToTry(days[0], booked, 8), target.days > 1) };
 };
 
@@ -96,6 +96,24 @@ describe("suggesting a day", () => {
     expect(daysToTry(MON, [{ day: SAT }], 8)).toContain(SAT);
   });
 
+  it("doesn't suggest a day the job is already on, but another job next door counts", () => {
+    const t = mkJob("t", "1 North St", 4, { status: "scheduled" });
+    const mine = mkEntry("me", "1 North St", TUE, "🕐 09:00 · 👷 Ann", { job_id: "t" });
+    const alone = setup({ target: t, schedule: [mine] });
+    expect(alone.ideas).toEqual([]);
+    expect(alone.tryDay(TUE)).toMatchObject({ own: true, near: null });
+    const twin = setup({ target: t, others: [mkJob("u", "1 North St", 1, { status: "scheduled" })], schedule: [mine, mkEntry("e", "1 North St", THU, "👷 Ann", { job_id: "u" })] });
+    expect(twin.ideas.map((i) => i.day)).toEqual([THU]);
+  });
+
+  it("a visit nobody is on yet doesn't fill the day of the person picked", () => {
+    const o = { target: mkJob("t", "1 North St", 4), others: [mkJob("n", "2 North St", 8, { status: "scheduled" })], schedule: [mkEntry("e", "2 North St", THU, "", { job_id: "n" })], picked: 1 };
+    expect(setup(o).tryDay(THU).fits).toBe(false);
+    const part = setup({ ...o, partOfTeam: true }).tryDay(THU);
+    expect(part.fits).toBe(true);
+    expect(part.near).toMatchObject({ address: "2 North St" });
+  });
+
   it("no shop address: goes by the nearest stop alone", () => {
     const { ideas } = setup({ target: mkJob("t", "1 North St", 2), others: [north], base: null, schedule: [mkEntry("e2", "2 North St", THU, "👷 Ann", { job_id: "n" })] });
     expect(ideas[0]).toMatchObject({ day: THU, ownMin: null });
@@ -111,6 +129,13 @@ describe("jobs that take several days", () => {
     expect(ideas[0]).toMatchObject({ day: WED, end: FRI });
     const later = setup({ target: mkJob("t", "1 North St", 20, { rooms: JSON.stringify({ crewSize: 1 }) }), schedule: [], days: [THU] });
     expect(later.ideas[0]).toMatchObject({ day: THU, end: NEXT_MON });
+  });
+  it("never starts on a Saturday, even one with work on it", () => {
+    const { tryDay, ideas } = setup({ target: mkJob("t", "1 North St", 20, { rooms: JSON.stringify({ crewSize: 1 }) }), others: [mkJob("s", "3 South St", 1, { status: "scheduled" })], days: [SAT],
+      schedule: [mkEntry("e1", "3 South St", SAT, "👷 Ann", { job_id: "s" })] });
+    expect(ideas.map((i) => i.day)).not.toContain(SAT);
+    expect(ideas[0].day).toBe(NEXT_MON);
+    expect(tryDay(SAT).day).toBe(NEXT_MON);
   });
 });
 

@@ -122,6 +122,8 @@ export interface DayFit {
   techIds: string[];
   /** Shares a trip with nearby booked work (what gets suggested). */
   grouped: boolean;
+  /** Another visit of this same job is already on one of those days. */
+  own: boolean;
 }
 
 export interface Tryout {
@@ -137,6 +139,9 @@ export interface Tryout {
   startMinByDay?: Record<string, number>;
   opts?: Partial<PlanOptions>;
   workDays?: readonly number[];
+  /** `crew` is only the people picked, not the whole team: a visit nobody is
+   *  on yet isn't theirs, so it doesn't fill their day. */
+  partOfTeam?: boolean;
 }
 
 const KEY = poolKey("target");
@@ -153,7 +158,7 @@ export function dayTrier(p: Tryout): (day: string) => DayFit {
       // A stop that's not on the map still fills the day, so it takes up its
       // time at the shop (or next to this job) instead of being left out.
       const { input } = toPlanInput({
-        pool: [], booked: p.booked.filter((v) => v.day === day), coords: (a) => located(a) ?? p.base ?? p.pt,
+        pool: [], booked: p.booked.filter((v) => v.day === day && !(p.partOfTeam && !v.techIds.length)), coords: (a) => located(a) ?? p.base ?? p.pt,
         days: [day], crew: p.crew, replanBooked: false, leaveOut: [], base: p.base, timeOff: p.timeOff,
         startMinByDay: p.startMinByDay, opts: p.opts,
       });
@@ -165,6 +170,9 @@ export function dayTrier(p: Tryout): (day: string) => DayFit {
 
   return (first: string): DayFit => {
     const days = [first];
+    // A job of several days is saved as working days only (work-days.ts), so
+    // one that starts on a Saturday really starts on Monday.
+    while (p.target.days > 1 && !workDays.includes(weekday(days[0]))) days[0] = addDaysYmd(days[0], 1);
     while (days.length < p.target.days) {
       let d = addDaysYmd(days[days.length - 1], 1);
       while (!workDays.includes(weekday(d))) d = addDaysYmd(d, 1);
@@ -174,11 +182,16 @@ export function dayTrier(p: Tryout): (day: string) => DayFit {
     let miles = 0;
     let trips = 0;
     let near: DayFit["near"] = null;
+    let own = false;
     let time = "";
     let techIds: string[] = [];
     for (const day of days) {
       for (const v of p.booked) {
-        if (v.day !== day || v.external) continue;
+        if (v.day !== day) continue;
+        // Its own other visit isn't "nearby work": suggesting that day would
+        // book the job twice.
+        if (p.target.job ? v.job?.id === p.target.job.id : !v.job && samePlace(v.entry.job, p.target.address)) { own = true; continue; }
+        if (v.external) continue;
         const at = located(v.entry.job);
         if (!at) continue;
         const min = samePlace(v.entry.job, p.target.address) ? 0 : etaBetween(p.pt, at).min;
@@ -204,12 +217,12 @@ export function dayTrier(p: Tryout): (day: string) => DayFit {
       }
     }
     const addMin = fits ? minutes(miles) : 0;
-    const own = p.base ? etaBetween(p.base, p.pt).miles * 2 * (trips || p.target.crew * days.length) : null;
-    const ownMin = own === null ? null : minutes(own);
+    const aloneMiles = p.base ? etaBetween(p.base, p.pt).miles * 2 * (trips || p.target.crew * days.length) : null;
+    const ownMin = aloneMiles === null ? null : minutes(aloneMiles);
     return {
-      day: first, end: days.length > 1 ? days[days.length - 1] : undefined,
-      fits, addMin, ownMin, near, time, techIds,
-      grouped: fits && !!near && near.min <= NEAR_MIN && (ownMin === null || near.min === 0 || ownMin - addMin >= MIN_SAVING),
+      day: days[0], end: days.length > 1 ? days[days.length - 1] : undefined,
+      fits, addMin, ownMin, near, time, techIds, own,
+      grouped: fits && !own && !!near && near.min <= NEAR_MIN && (ownMin === null || near.min === 0 || ownMin - addMin >= MIN_SAVING),
     };
   };
 }
@@ -236,7 +249,7 @@ export function suggestDays(tryDay: (day: string) => DayFit, days: string[], mul
       if (out.length >= Math.min(max, 2)) break;
       if (out.length && d <= (out[out.length - 1].end ?? out[out.length - 1].day)) continue;
       const f = tryDay(d);
-      if (f.fits) out.push(f);
+      if (f.fits && !f.own && f.day === d) out.push(f);
     }
     return out;
   }
