@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceClient } from "@/lib/api-auth";
 import { cronAuth } from "@/lib/cron-auth";
+import { readAll } from "@/lib/big-reads";
 import { localNow, readBookingSettings } from "@/lib/booking";
 import { dispatchNotifications, resolveRecipients } from "@/lib/notify-server";
 import { jobIsOver, leadMinutes, reminderKey, reminderText, visitCrew, visitsStartingSoon, type SoonRow } from "@/lib/visit-soon";
@@ -30,12 +31,12 @@ async function handle(req: NextRequest) {
 
   // Any time zone's "today" is within a day of UTC's; multi-day visits may
   // have started up to a month back.
-  const { data, error } = await sb.from("schedule")
+  const { data, error } = await readAll<Row>((a, b) => sb.from("schedule")
     .select("id, org_id, sched_date, end_date, job, job_id, note, start_time, booking_status")
-    .gte("sched_date", ymd(now - 31 * 86_400_000)).lte("sched_date", ymd(now + 86_400_000)).limit(10000);
+    .gte("sched_date", ymd(now - 31 * 86_400_000)).lte("sched_date", ymd(now + 86_400_000)).order("id").range(a, b));
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   const byOrg = new Map<string, Row[]>();
-  for (const r of (data || []) as Row[]) {
+  for (const r of data) {
     if (!r.org_id) continue;
     if (!byOrg.has(r.org_id)) byOrg.set(r.org_id, []);
     byOrg.get(r.org_id)!.push(r);
@@ -79,14 +80,14 @@ async function handle(req: NextRequest) {
 
       // Already told (this run's retries and the runs before it).
       const { data: old } = await sb.from("notifications").select("user_id, title, body")
-        .eq("org_id", orgId).eq("type", "visit_reminder").gte("created_at", new Date(now - 3 * 3_600_000).toISOString()).limit(5000);
+        .eq("org_id", orgId).eq("type", "visit_reminder").gte("created_at", new Date(now - 3 * 3_600_000).toISOString()).limit(1000);
       const told = new Set(((old || []) as { user_id: string; title: string; body: string }[]).map((n) => reminderKey(n.user_id, n)));
 
       // Already there: an open shift on that job. time_entries.start_time is
       // TEXT ("09:15 AM"), so comparing it to an ISO timestamp matched nothing
       // and clocked-in crew were still pinged (2.0 sweep). Open = no end_time.
       const { data: open } = await sb.from("time_entries").select("user_id, job_id, end_time")
-        .eq("org_id", orgId).or("end_time.is.null,end_time.eq.").limit(5000);
+        .eq("org_id", orgId).or("end_time.is.null,end_time.eq.").limit(1000);
       const onJob = new Set(((open || []) as { user_id?: string | null; job_id?: string | null; end_time?: string | null }[])
         .filter((e) => !e.end_time && e.user_id && e.job_id).map((e) => `${e.user_id}|${e.job_id}`));
 

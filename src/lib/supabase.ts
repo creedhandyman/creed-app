@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { isPlatformAdmin } from "./platform-admin";
+import { PAGE_ROWS, readAll } from "./big-reads";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -8,6 +9,10 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Tables that don't have a created_at column
 const NO_CREATED_AT = new Set(["time_entries", "crew_locations"]);
+
+// Reads that came back full (1,000 rows, all Supabase gives at once): from then
+// on they are read a page at a time. Keyed by table + filters.
+const PAGED = new Set<string>();
 
 // Tables that should NOT have org_id auto-injected
 const NO_ORG_ID = new Set(["organizations", "profiles"]);
@@ -178,19 +183,34 @@ export const db = {
     options?: { limit?: number; strict?: boolean }
   ): Promise<T[]> => {
     try {
-      let query = supabase.from(table).select("*");
-      if (!NO_CREATED_AT.has(table)) {
-        query = query.order("created_at", { ascending: false });
-      }
-      if (filters) {
-        for (const [key, value] of Object.entries(filters)) {
-          query = query.eq(key, value);
+      const build = () => {
+        let query = supabase.from(table).select("*");
+        if (!NO_CREATED_AT.has(table)) {
+          query = query.order("created_at", { ascending: false });
         }
+        if (filters) {
+          for (const [key, value] of Object.entries(filters)) {
+            query = query.eq(key, value);
+          }
+        }
+        return query;
+      };
+      const key = `${table} ${JSON.stringify(filters || {})}`;
+      if (options?.limit || !PAGED.has(key)) {
+        const { data, error } = await (options?.limit ? build().limit(options.limit) : build());
+        if (error) throw error;
+        const rows = (data as T[]) || [];
+        // A full page may not be all of it. (crew_locations has no id to page
+        // by, and only one row per person.)
+        if (options?.limit || rows.length < PAGE_ROWS || table === "crew_locations") return rows;
+        PAGED.add(key);
       }
-      if (options?.limit) query = query.limit(options.limit);
-      const { data, error } = await query;
-      if (error) throw error;
-      return (data as T[]) || [];
+      const all = await readAll<T>((from, to) => {
+        const q = build();
+        return (table === "time_entries" ? q.order("start_time") : q).order("id").range(from, to);
+      });
+      if (all.error) throw all.error;
+      return all.data;
     } catch (err) {
       if (options?.strict) throw err;
       reportDbError(table, "load", err);

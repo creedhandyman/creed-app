@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import { readAll } from "@/lib/big-reads";
 
 export const dynamic = "force-dynamic";
 
@@ -36,11 +37,11 @@ export async function POST(req: NextRequest) {
     ] = await Promise.all([
       supabase.from("organizations").select("id, name, created_at, subscription_status, plan, stripe_connected, trial_start, site_slug"),
       supabase.from("profiles").select("id, name, email, role, org_id, created_at"),
-      supabase.from("jobs").select("id, status, total, created_at, org_id"),
+      readAll((a, b) => supabase.from("jobs").select("id, status, total, created_at, org_id").order("id").range(a, b)),
       supabase.from("reviews").select("id, rating, created_at, org_id"),
       // The ledger records the platform fee Stripe actually took on each charge
       // (application_fee_amount: 0.5% on Solo/Crew, capped $100/org/month, 0 on Pro).
-      supabase.from("payments").select("platform_fee_cents"),
+      readAll((a, b) => supabase.from("payments").select("platform_fee_cents").order("id").range(a, b)),
     ]);
 
     const allOrgs = orgs || [];

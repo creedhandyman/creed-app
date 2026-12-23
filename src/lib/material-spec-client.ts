@@ -7,6 +7,7 @@
  */
 import { supabase, getOrgId } from "./supabase";
 import { normalizeSpecItems, type SpecItem } from "./material-spec";
+import { readAll } from "./big-reads";
 import {
   draftToRow, readSpecFiles, specFileContentType, specFileKind, specFilePath, type SpecDraft, type SpecFile,
 } from "./spec-import";
@@ -46,8 +47,8 @@ export async function listSpecs(customerId: string): Promise<{ specs: MaterialSp
 /** Item counts per spec id. */
 export async function specItemCounts(specIds: string[]): Promise<Record<string, number>> {
   if (!specIds.length) return {};
-  const { data, error } = await supabase.from("material_spec_items").select("spec_id").in("spec_id", specIds);
-  if (error || !Array.isArray(data)) return {};
+  const { data, error } = await readAll((a, b) => supabase.from("material_spec_items").select("spec_id").in("spec_id", specIds).order("id").range(a, b));
+  if (error) return {};
   const out: Record<string, number> = {};
   for (const r of data as Array<{ spec_id: string }>) out[r.spec_id] = (out[r.spec_id] || 0) + 1;
   return out;
@@ -55,10 +56,10 @@ export async function specItemCounts(specIds: string[]): Promise<Record<string, 
 
 export async function loadSpecItems(specIds: string[]): Promise<SpecItem[]> {
   if (!specIds.length) return [];
-  const { data, error } = await supabase
+  const { data, error } = await readAll((a, b) => supabase
     .from("material_spec_items").select("*").in("spec_id", specIds)
-    .order("sort", { ascending: true }).limit(2000);
-  if (error || !Array.isArray(data)) return [];
+    .order("sort", { ascending: true }).order("id").range(a, b));
+  if (error) return [];
   return normalizeSpecItems(data);
 }
 

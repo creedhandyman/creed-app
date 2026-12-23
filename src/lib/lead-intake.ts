@@ -11,6 +11,7 @@ import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dispatchNotifications, resolveRecipients } from "./notify-server";
 import { siteOrigin } from "./site-url";
+import { readAll } from "./big-reads";
 import { applySmsConsent } from "./sms-consent";
 import { recordCustomerSmsConsent } from "./sms-consent-server";
 import { draftLeadQuote } from "./lead-draft";
@@ -60,9 +61,9 @@ export async function findLeadCustomer(
     if (data?.length) return data[0].id as string;
   }
   if (phone && phone.replace(/\D/g, "").length >= 10) {
-    const { data } = await supabase.from("customers").select("id, name, phone, email").eq("org_id", orgId)
-      .not("phone", "is", null).limit(10000);
-    const hit = sameCustomer((data || []) as CustomerLike[], { phone });
+    const { data } = await readAll<CustomerLike>((a, b) => supabase.from("customers").select("id, name, phone, email").eq("org_id", orgId)
+      .not("phone", "is", null).order("id").range(a, b));
+    const hit = sameCustomer(data, { phone });
     if (hit) return hit.id;
   }
   return null;

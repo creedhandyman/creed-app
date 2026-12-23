@@ -9,6 +9,7 @@
  */
 import { supabase, getOrgId } from "./supabase";
 import { useStore } from "./store";
+import { readAll, readByIds } from "./big-reads";
 import { isMissingTable } from "./material-spec-client";
 import type { SpecPriceTarget, StoredPrice } from "./purchase-import";
 
@@ -41,7 +42,7 @@ export async function loadSpecTargets(): Promise<SpecPriceTarget[]> {
     const cols = "id, spec_id, name, brand, model, sku, store, unit, unit_price";
     const ids = specRows.map((s) => s.id);
     const read = async (select: string) => {
-      const r = await supabase.from("material_spec_items").select(select).in("spec_id", ids).limit(5000);
+      const r = await readByIds<unknown>(ids, (part) => readAll<unknown>((a, b) => supabase.from("material_spec_items").select(select).in("spec_id", part).order("id").range(a, b)));
       return { data: r.data as unknown, error: r.error };
     };
     let res = await read(`${cols}, price_updated_at`);
@@ -114,7 +115,7 @@ export async function savePurchaseImport(input: {
 }
 
 /** Latest store prices for quoting (newest purchase first). Never throws. */
-export async function loadLatestStorePrices(limit = 1500): Promise<Array<{
+export async function loadLatestStorePrices(limit = 1000): Promise<Array<{
   description: string; store: string | null; unit_price: number; purchased_on: string | null;
 }>> {
   try {

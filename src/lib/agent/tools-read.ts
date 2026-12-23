@@ -10,6 +10,7 @@ import type { AgentCtx, ToolResult } from "./server";
 import { tryReadBlob, type RoomsBlob } from "../job-blob";
 import { readTierRooms, readTierNames } from "../quote-blob";
 import { siteOrigin } from "../site-url";
+import { chunks, readAll } from "../big-reads";
 import { orgToday } from "../booking-server";
 import { addDays } from "../booking";
 import { isUuid } from "./plan";
@@ -28,7 +29,6 @@ const okOut = (data: Record<string, unknown>, summary: string, jobId?: string | 
 const intIn = (v: unknown, lo: number, hi: number, d: number) => { const n = Number(v); return Number.isInteger(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const appLink = (jobId: string) => `${siteOrigin()}/?job=${jobId}`;
-const chunks = <T,>(a: T[], n = 150) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 const JOB_LIGHT = "id, property, client, customer_id, status, job_date, created_at, total, amount_paid, archived, requested_tech, trade, quote_sent_at, quote_viewed_at, quote_view_count, approved_at, client_signature, paid_at";
 type JobRow = JobLite & {
@@ -43,9 +43,9 @@ type JobRow = JobLite & {
 const orgClock = (ctx: AgentCtx) => orgToday(ctx.supabase, ctx.orgId);
 
 async function rowsInRange(ctx: AgentCtx, from: string, to: string): Promise<SchedRowLike[]> {
-  const { data, error } = await ctx.supabase.from("schedule")
+  const { data, error } = await readAll((a, b) => ctx.supabase.from("schedule")
     .select("id, job, job_id, sched_date, end_date, note, start_time, booking_status")
-    .eq("org_id", ctx.orgId).gte("sched_date", addDays(from, -60)).lte("sched_date", to).limit(3000);
+    .eq("org_id", ctx.orgId).gte("sched_date", addDays(from, -60)).lte("sched_date", to).order("id").range(a, b));
   if (error) throw new Error(error.message);
   return ((data || []) as SchedRowLike[]).filter((r) => visitInRange(r, from, to));
 }
@@ -91,10 +91,12 @@ async function titlesFor(ctx: AgentCtx, jobs: JobRow[]): Promise<Map<string, str
 async function visitsForJobs(ctx: AgentCtx, jobIds: string[], from?: string): Promise<Map<string, SchedRowLike[]>> {
   const out = new Map<string, SchedRowLike[]>();
   for (const part of chunks([...new Set(jobIds)])) {
-    let q = ctx.supabase.from("schedule").select("id, job, job_id, sched_date, end_date, note, start_time, booking_status")
-      .eq("org_id", ctx.orgId).in("job_id", part);
-    if (from) q = q.gte("sched_date", addDays(from, -60));
-    const { data, error } = await q.limit(3000);
+    const { data, error } = await readAll((a, b) => {
+      let q = ctx.supabase.from("schedule").select("id, job, job_id, sched_date, end_date, note, start_time, booking_status")
+        .eq("org_id", ctx.orgId).in("job_id", part);
+      if (from) q = q.gte("sched_date", addDays(from, -60));
+      return q.order("id").range(a, b);
+    });
     if (error) throw new Error(error.message);
     for (const r of (data || []) as SchedRowLike[]) if (r.job_id) out.set(r.job_id, [...(out.get(r.job_id) || []), r]);
   }
@@ -133,16 +135,18 @@ const listJobs: Handler = async (ctx, a) => {
     ({ from, to } = r);
   }
   const sb = ctx.supabase;
-  let q = sb.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId);
-  if (statuses.length) q = q.in("status", statuses);
-  if (a.include_archived !== true) q = q.not("archived", "is", true);
-  if (custId) q = q.eq("customer_id", custId as string);
-  const { data, error } = await q.order("created_at", { ascending: false }).limit(2000);
+  const { data, error } = await readAll((lo, hi) => {
+    let q = sb.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId);
+    if (statuses.length) q = q.in("status", statuses);
+    if (a.include_archived !== true) q = q.not("archived", "is", true);
+    if (custId) q = q.eq("customer_id", custId as string);
+    return q.order("created_at", { ascending: false }).order("id").range(lo, hi);
+  });
   if (error) return fail(500, error.message);
   let jobs = await withNames(ctx, (data || []) as unknown as JobRow[]);
 
   if (custText) {
-    const { data: cs } = await sb.from("customers").select("id, name, phone, email").eq("org_id", ctx.orgId).limit(10000);
+    const { data: cs } = await readAll((lo, hi) => sb.from("customers").select("id, name, phone, email").eq("org_id", ctx.orgId).order("id").range(lo, hi));
     const ids = new Set(((cs || []) as { id: string; name?: string; phone?: string; email?: string }[]).filter((c) => customerHit(c, custText)).map((c) => c.id));
     jobs = jobs.filter((j) => (j.customer_id && ids.has(j.customer_id)) || customerHit({ name: j.client }, custText));
   }
@@ -240,14 +244,14 @@ const listCustomers: Handler = async (ctx, a) => {
   const q = str(a.query, 120);
   const limit = intIn(a.limit, 1, 100, 25);
   const offset = intIn(a.offset, 0, 100000, 0);
-  const { data, error } = await ctx.supabase.from("customers").select("id, name, phone, email, created_at").eq("org_id", ctx.orgId)
-    .order("created_at", { ascending: false }).limit(10000);
+  const { data, error } = await readAll((lo, hi) => ctx.supabase.from("customers").select("id, name, phone, email, created_at").eq("org_id", ctx.orgId)
+    .order("created_at", { ascending: false }).order("id").range(lo, hi));
   if (error) return fail(500, error.message);
   const all = ((data || []) as { id: string; name?: string; phone?: string; email?: string; created_at?: string }[]).filter((c) => customerHit(c, q));
   const page = all.slice(offset, offset + limit);
   const stats = new Map<string, { n: number; last: string }>();
   for (const part of chunks(page.map((c) => c.id))) {
-    const { data: js } = await ctx.supabase.from("jobs").select("customer_id, job_date, created_at").eq("org_id", ctx.orgId).in("customer_id", part).limit(5000);
+    const { data: js } = await readAll((lo, hi) => ctx.supabase.from("jobs").select("customer_id, job_date, created_at").eq("org_id", ctx.orgId).in("customer_id", part).order("id").range(lo, hi));
     for (const j of (js || []) as { customer_id: string; job_date?: string; created_at?: string }[]) {
       const s = stats.get(j.customer_id) || { n: 0, last: "" };
       const d = j.job_date || (j.created_at || "").slice(0, 10);
@@ -267,7 +271,7 @@ const getCustomer: Handler = async (ctx, a) => {
   if (!c) return fail(404, "no such customer in this business");
   const { data: ad } = await sb.from("addresses").select("street, city, state, zip").eq("org_id", ctx.orgId).eq("customer_id", c.id).limit(50);
   // All their jobs (was 100: a long-time account's counts and money were short).
-  const { data: js } = await sb.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).eq("customer_id", c.id).order("created_at", { ascending: false }).limit(5000);
+  const { data: js } = await readAll((lo, hi) => sb.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).eq("customer_id", c.id).order("created_at", { ascending: false }).order("id").range(lo, hi));
   const jobs = fillClients((js || []) as unknown as JobRow[], new Map([[c.id as string, (c.name as string) || ""]]));
   const titles = await titlesFor(ctx, jobs.slice(0, 50));
   const showMoney = canSeeMoney(ctx);
@@ -293,10 +297,12 @@ const listQuotes: Handler = async (ctx, a) => {
   const state = typeof a.state === "string" ? a.state : "awaiting_approval";
   if (!(QUOTE_FILTERS as readonly string[]).includes(state)) return fail(400, `state must be one of: ${QUOTE_FILTERS.join(", ")}`);
   const limit = intIn(a.limit, 1, 100, 25);
-  let q = ctx.supabase.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).not("archived", "is", true);
-  if (state === "awaiting_approval" || state === "not_sent") q = q.eq("status", "quoted");
-  else q = q.in("status", ["quoted", "accepted", "scheduled", "active", "complete", "invoiced", "paid"]);
-  const { data, error } = await q.order("created_at", { ascending: false }).limit(2000);
+  const { data, error } = await readAll((lo, hi) => {
+    let q = ctx.supabase.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).not("archived", "is", true);
+    if (state === "awaiting_approval" || state === "not_sent") q = q.eq("status", "quoted");
+    else q = q.in("status", ["quoted", "accepted", "scheduled", "active", "complete", "invoiced", "paid"]);
+    return q.order("created_at", { ascending: false }).order("id").range(lo, hi);
+  });
   if (error) return fail(500, error.message);
   const rows = (await withNames(ctx, (data || []) as unknown as JobRow[])).filter((j) => state === "all" || quoteState(j) === state);
   const page = rows.slice(0, limit);
@@ -375,8 +381,8 @@ const listInvoices: Handler = async (ctx, a) => {
   if (!["unpaid", "paid", "all"].includes(state)) return fail(400, "state must be unpaid, paid or all");
   const limit = intIn(a.limit, 1, 100, 25);
   const statuses = state === "unpaid" ? ["invoiced"] : state === "paid" ? ["paid"] : ["invoiced", "paid"];
-  const { data, error } = await ctx.supabase.from("jobs").select(`${JOB_LIGHT}, invoice_sent_at`).eq("org_id", ctx.orgId)
-    .in("status", statuses).not("archived", "is", true).order("created_at", { ascending: false }).limit(2000);
+  const { data, error } = await readAll((lo, hi) => ctx.supabase.from("jobs").select(`${JOB_LIGHT}, invoice_sent_at`).eq("org_id", ctx.orgId)
+    .in("status", statuses).not("archived", "is", true).order("created_at", { ascending: false }).order("id").range(lo, hi));
   if (error) return fail(500, error.message);
   const rows = await withNames(ctx, (data || []) as unknown as JobRow[]);
   const unpaid = rows.filter((j) => j.status === "invoiced");
@@ -435,8 +441,8 @@ const businessSummary: Handler = async (ctx) => {
   const { today, tz } = await orgClock(ctx);
   const week = resolveRange({ range: "this_week" }, today) as { ok: true; from: string; to: string };
   const rows = await rowsInRange(ctx, today, week.to);
-  const { data, error } = await ctx.supabase.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).not("archived", "is", true)
-    .in("status", ["lead", "quoted", "accepted", "scheduled", "active", "complete", "invoiced"]).limit(5000);
+  const { data, error } = await readAll((lo, hi) => ctx.supabase.from("jobs").select(JOB_LIGHT).eq("org_id", ctx.orgId).not("archived", "is", true)
+    .in("status", ["lead", "quoted", "accepted", "scheduled", "active", "complete", "invoiced"]).order("created_at", { ascending: false }).order("id").range(lo, hi));
   if (error) return fail(500, error.message);
   const open = await withNames(ctx, (data || []) as unknown as JobRow[]);
   const byId = new Map(open.map((j) => [j.id, j]));

@@ -3,6 +3,7 @@ import TopBar from "@/components/TopBar";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/api";
+import { voiceRecorder } from "@/lib/voice-recorder";
 import { useStore } from "@/lib/store";
 import { ROOM_PRESETS } from "./screens/Inspector";
 import { Icon } from "./Icon";
@@ -500,8 +501,7 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
         try {
           const audioOnly = new MediaStream(stream.getAudioTracks());
           const mime = pickRecorderMime();
-          const opts = mime ? { mimeType: mime } : undefined;
-          const rec = new MediaRecorder(audioOnly, opts);
+          const rec = voiceRecorder(audioOnly, mime);
           // Each MediaRecorder owns its OWN chunks via closure capture.
           // A previously shared ref was racy: a late-firing onstop from
           // a prior recorder could fold the *current* recorder's

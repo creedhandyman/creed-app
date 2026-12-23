@@ -194,7 +194,7 @@ function fakeDb(tables: Record<string, unknown[]>, count = 0) {
   const from = (table: string) => {
     const b: Record<string, unknown> = {};
     let head = false;
-    const chain = ["select", "eq", "in", "gte", "lte", "like", "is", "limit", "order", "or", "neq"];
+    const chain = ["select", "eq", "in", "gte", "lte", "like", "is", "limit", "order", "range", "or", "neq"];
     for (const m of chain) b[m] = (...args: unknown[]) => { if (m === "select" && (args[1] as { head?: boolean })?.head) head = true; return b; };
     b.insert = (row: unknown) => { writes.push({ table, op: "insert", row }); return b; };
     b.update = (row: unknown) => { writes.push({ table, op: "update", row }); return b; };
@@ -397,7 +397,7 @@ test("the hourly limit counts real calls only, not its own 429 refusals", async 
   const seen: unknown[][] = [];
   const from = (table: string) => {
     const b: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "gte", "neq", "in", "limit", "order", "or", "ilike", "is"]) {
+    for (const m of ["select", "eq", "gte", "neq", "in", "limit", "order", "range", "or", "ilike", "is"]) {
       b[m] = (...args: unknown[]) => { if (table === "api_activity" && m === "neq") seen.push(args); return b; };
     }
     b.insert = () => b;

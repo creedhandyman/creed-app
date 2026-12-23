@@ -20,6 +20,29 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
   so `workDaysFor()` returns Mon-Fri for everyone; add a setting there only.
   Range rows saved BEFORE this still cover weekends until edited + saved
   (re-splits) or their weekend days are X'd.
+- **Reads and uploads that outgrow a limit (2026-12-23)**: three limits fail
+  quietly. (1) Supabase returns at most 1,000 rows per read whatever
+  `.limit()` says; the quote AI's price history was already past it (1,451
+  rows in one org) and `time_entries` was at 631. (2) A long `.in()` list goes
+  in the URL (refused over ~25 KB, about 640 ids): a 700-job portal customer
+  got zero receipts. (3) Vercel refuses a request or an answer over 4.5 MB.
+  - `lib/big-reads.ts`: `readAll` (pages; the sort must end in something
+    unique, `.order("id")`) and `readByIds` (groups of 150). `db.get` pages
+    by itself once a table comes back full. A test fails on any
+    `.limit(n)` over 1,000 in src.
+  - `lib/big-json.ts bigJson`: gzips an answer over 1 MB (portal/me).
+  - `lib/voice-recorder.ts`: every MediaRecorder is made here, at 32 kbit/s
+    (~18 min per upload; the browser default of 128 gave under 5).
+  - `lib/chat-images.ts`: the Fix-it helper resends only the newest ~3 MB of
+    photos.
+  - The phone-calendar feed answers 503 on a failed read, never an empty
+    calendar (the phone would drop its visits).
+  Tests: `big-reads`, `big-uploads`.
+- **Customer signature pad (2026-12-23)**: `lib/signature-pad.ts padPoint`
+  scales screen distance to the canvas (on a wide screen the right half drew
+  nothing but still enabled Approve). The `brightness(0)` filter on a saved
+  signature sits on the image only; with the background on the same element
+  the whole box was black. Test: `signature-pad`.
 - **Big blobs and "only if unchanged" writes (2026-12-20)**: PostgREST puts
   every filter in the URL and Supabase refuses a URL over ~25 KB (bare 400
   "Bad Request"; measured 25,125 ok / 25,250 refused). The approve route and

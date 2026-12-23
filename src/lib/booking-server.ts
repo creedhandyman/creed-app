@@ -3,6 +3,7 @@
 // lives in lib/booking.ts.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseSchedTime } from "./day-plan";
+import { readAll, readByIds } from "./big-reads";
 import { addDays, localNow, readBookingSettings, visitFromRow, type BookingSettings, type BusyVisit } from "./booking";
 
 /** The business's time zone and today's date there (booking_tz, Chicago by
@@ -53,12 +54,13 @@ export async function loadBookingOrg(supabase: SupabaseClient, slug: string): Pr
  *  (callers must not offer times they couldn't check). `excludeId` leaves one
  *  schedule row out (a just-inserted hold re-checking against the others). */
 export async function loadBusyVisits(supabase: SupabaseClient, orgId: string, fromDate: string, daysAhead: number, excludeId?: string | number): Promise<BusyVisit[]> {
-  const { data, error } = await supabase
+  const { data, error } = await readAll((a, b) => supabase
     .from("schedule")
     .select("id, sched_date, end_date, note, start_time, duration_min, job_id")
     .eq("org_id", orgId)
     .gte("sched_date", addDays(fromDate, -60))
-    .lte("sched_date", addDays(fromDate, daysAhead));
+    .lte("sched_date", addDays(fromDate, daysAhead))
+    .order("id").range(a, b));
   if (error) throw new Error(error.message);
   const rows = ((data || []) as { id?: string | number; sched_date: string; end_date?: string | null; note?: string | null; start_time?: string | null; duration_min?: number | null; job_id?: string | null }[])
     .filter((r) => excludeId == null || String(r.id) !== String(excludeId));
@@ -68,7 +70,7 @@ export async function loadBusyVisits(supabase: SupabaseClient, orgId: string, fr
   const jobIds = [...new Set(relevant.filter((r) => r.job_id && !(r.duration_min && r.duration_min > 0)).map((r) => r.job_id as string))];
   const hours = new Map<string, number>();
   if (jobIds.length) {
-    const { data: jobs, error: jErr } = await supabase.from("jobs").select("id, total_hrs").in("id", jobIds);
+    const { data: jobs, error: jErr } = await readByIds(jobIds, (part) => supabase.from("jobs").select("id, total_hrs").in("id", part));
     if (jErr) throw new Error(jErr.message);
     for (const j of (jobs || []) as { id: string; total_hrs: number | null }[]) hours.set(j.id, Number(j.total_hrs) || 0);
   }

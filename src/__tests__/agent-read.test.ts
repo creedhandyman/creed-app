@@ -117,7 +117,7 @@ function fakeDb(tables: Record<string, unknown[]>) {
   const from = (table: string) => {
     const b: Record<string, unknown> = {};
     let head = false;
-    for (const m of ["select", "eq", "in", "gte", "lte", "like", "is", "not", "limit", "order", "or", "neq"]) {
+    for (const m of ["select", "eq", "in", "gte", "lte", "like", "is", "not", "limit", "order", "range", "or", "neq"]) {
       b[m] = (...args: unknown[]) => { if (m === "select" && (args[1] as { head?: boolean })?.head) head = true; return b; };
     }
     b.insert = (row: unknown) => { writes.push({ table, op: "insert", row }); return b; };

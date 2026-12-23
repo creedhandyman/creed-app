@@ -50,7 +50,7 @@ export async function viewerOf(supabase: SupabaseClient, prof: AuthedProfile & {
         .eq("org_id", prof.orgId)
         .not("job_id", "is", null)
         .gte("sched_date", daysAgo(30))
-        .limit(2000),
+        .limit(1000),
       supabase
         .from("jobs")
         .select("id, requested_tech")

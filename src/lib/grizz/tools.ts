@@ -13,6 +13,7 @@ import { GCAL_WRITE_TOOLS, logActivity, runTool, TOOLS, type AgentCtx, type Tool
 import { kickOrgSync } from "../gcal/server";
 import { sameCustomer, type CustomerLike } from "../agent/customer-match";
 import { withNames } from "../agent/tools-read";
+import { readAll, readByIds } from "../big-reads";
 import { addChangeOrder, readChangeOrders } from "../change-orders";
 import { readBlob } from "../job-blob";
 import { entriesForJob, receiptsForJob } from "../job-entries";
@@ -51,7 +52,7 @@ const whosOnClock: Handler = async (ctx) => {
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const { data, error } = await ctx.supabase.from("time_entries")
     .select("user_id, user_name, job, job_id, start_time, end_time, hours")
-    .eq("org_id", ctx.orgId).gte("start_time", since).limit(5000);
+    .eq("org_id", ctx.orgId).gte("start_time", since).limit(1000);
   if (error) return fail(500, error.message);
   const r = clockRollup((data || []) as ClockRow[], Date.now(), (iso) => localNow(new Date(iso), tz).date === today);
   const clock = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
@@ -67,9 +68,9 @@ const profitSummary: Handler = async (ctx, a) => {
   const { period, from } = periodStart(a.period, today);
   const sb = ctx.supabase;
   const [jobs, entries, receipts, profiles] = await Promise.all([
-    sb.from("jobs").select("id, status, total, total_mat, job_date, created_at, archived, property").eq("org_id", ctx.orgId).limit(20000),
-    sb.from("time_entries").select("id, user_id, user_name, job, job_id, entry_date, hours, amount, paid_at").eq("org_id", ctx.orgId).limit(20000),
-    sb.from("receipts").select("id, job_id, amount, receipt_date").eq("org_id", ctx.orgId).limit(20000),
+    readAll((a, b) => sb.from("jobs").select("id, status, total, total_mat, job_date, created_at, archived, property").eq("org_id", ctx.orgId).order("id").range(a, b)),
+    readAll((a, b) => sb.from("time_entries").select("id, user_id, user_name, job, job_id, entry_date, hours, amount, paid_at").eq("org_id", ctx.orgId).order("id").range(a, b)),
+    readAll((a, b) => sb.from("receipts").select("id, job_id, amount, receipt_date").eq("org_id", ctx.orgId).order("id").range(a, b)),
     sb.from("profiles").select("id, name, rate").eq("org_id", ctx.orgId),
   ]);
   const bad = jobs.error || entries.error || receipts.error || profiles.error;
@@ -103,7 +104,7 @@ const payrollDue: Handler = async (ctx) => {
   const sb = ctx.supabase;
   const [people, entries] = await Promise.all([
     sb.from("profiles").select("id, name, rate, status").eq("org_id", ctx.orgId),
-    sb.from("time_entries").select("id, user_id, user_name, hours, paid_at, end_time").eq("org_id", ctx.orgId).is("paid_at", null).limit(20000),
+    readAll((a, b) => sb.from("time_entries").select("id, user_id, user_name, hours, paid_at, end_time").eq("org_id", ctx.orgId).is("paid_at", null).order("id").range(a, b)),
   ]);
   const bad = people.error || entries.error;
   if (bad) return fail(500, bad.message);
@@ -120,7 +121,7 @@ const jobBudget: Handler = async (ctx, a) => {
   if (one && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(one)) return fail(400, "job_id must be a job id");
   // Every job, lightly: which job a time entry with no job id belongs to
   // depends on the oldest job at that address (lib/job-entries).
-  const { data: all, error } = await sb.from("jobs").select("id, property, created_at, status, archived").eq("org_id", ctx.orgId).limit(20000);
+  const { data: all, error } = await readAll((a, b) => sb.from("jobs").select("id, property, created_at, status, archived").eq("org_id", ctx.orgId).order("id").range(a, b));
   if (error) return fail(500, error.message);
   const light = (all || []) as { id: string; property: string; created_at?: string; status?: string | null; archived?: boolean | null }[];
   const ids = one ? light.filter((j) => j.id === one).map((j) => j.id) : light.filter((j) => !j.archived && WORKING.includes(String(j.status || ""))).map((j) => j.id).slice(0, 300);
@@ -128,8 +129,8 @@ const jobBudget: Handler = async (ctx, a) => {
   if (!ids.length) return ok({ ...budgetList([]), note: "No jobs are scheduled or in progress right now." }, "0 jobs being worked");
   const [full, entries, receipts, profiles] = await Promise.all([
     sb.from("jobs").select("id, client, customer_id, property, created_at, status, rooms, total, total_labor, total_mat, total_hrs").eq("org_id", ctx.orgId).in("id", ids),
-    sb.from("time_entries").select("user_id, job_id, job, hours, amount, start_time, end_time").eq("org_id", ctx.orgId).limit(20000),
-    sb.from("receipts").select("job_id, amount").eq("org_id", ctx.orgId).in("job_id", ids).limit(20000),
+    readAll((a, b) => sb.from("time_entries").select("user_id, job_id, job, hours, amount, start_time, end_time").eq("org_id", ctx.orgId).order("id").range(a, b)),
+    readByIds(ids, (part) => readAll((a, b) => sb.from("receipts").select("job_id, amount").eq("org_id", ctx.orgId).in("job_id", part).order("id").range(a, b))),
     sb.from("profiles").select("id, rate").eq("org_id", ctx.orgId),
   ]);
   const bad = full.error || entries.error || receipts.error || profiles.error;
@@ -192,7 +193,7 @@ const addLead: Handler = async (ctx, a) => {
   if (!c.ok) return fail(400, c.error);
   const l = c.value;
   const sb = ctx.supabase;
-  const { data: all, error: custErr } = await sb.from("customers").select("id, name, phone, email").eq("org_id", ctx.orgId).limit(10000);
+  const { data: all, error: custErr } = await readAll((a, b) => sb.from("customers").select("id, name, phone, email").eq("org_id", ctx.orgId).order("id").range(a, b));
   if (custErr) return fail(500, custErr.message);
   // Phone or email decides; the name alone only when neither was given.
   const hit = sameCustomer((all || []) as CustomerLike[], l.phone || l.email ? { phone: l.phone, email: l.email } : { name: l.name });

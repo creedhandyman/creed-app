@@ -1,5 +1,6 @@
 "use client";
 import { apiFetch } from "@/lib/api";
+import { fitChatImages } from "@/lib/chat-images";
 import { useState, useRef } from "react";
 import { useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
@@ -96,7 +97,7 @@ export default function Troubleshoot(_props: { setPage: (p: string) => void }) {
 
     try {
       // Build API message content
-      const apiMessages = updatedMessages.map((m) => {
+      const apiMessages = fitChatImages(updatedMessages).map((m) => {
         const content: Array<
           | { type: "text"; text: string }
           | { type: "image"; source: { type: "base64"; media_type: string; data: string } }

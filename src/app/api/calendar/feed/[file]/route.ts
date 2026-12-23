@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { serviceClient } from "@/lib/api-auth";
 import { buildCalendar, type FeedJob, type FeedRow } from "@/lib/calendar-feed";
 import { siteOrigin } from "@/lib/site-url";
+import { readAll, readByIds } from "@/lib/big-reads";
 import { isValidTimeZone } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
@@ -28,16 +29,21 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ file: stri
 
   const day = (n: number) => { const d = new Date(Date.now() + n * 86400000); return d.toISOString().slice(0, 10); };
   // A visit that started before the window but runs into it still counts.
-  const { data: rows } = await supabase.from("schedule")
+  const { data: rows, error: rowsErr } = await readAll<FeedRow>((a, b) => supabase.from("schedule")
     .select("id, job, job_id, sched_date, end_date, note")
-    .eq("org_id", feed.org_id).gte("sched_date", day(-60)).lte("sched_date", day(183));
-  const recent = ((rows || []) as FeedRow[]).filter((r) => (r.end_date || r.sched_date) >= day(-30));
+    .eq("org_id", feed.org_id).gte("sched_date", day(-60)).lte("sched_date", day(183)).order("id").range(a, b));
+  // Never answer a failed read with an empty calendar: the phone would drop
+  // every visit it has. "Try later" makes it keep the last copy.
+  const tryLater = () => new NextResponse("Try again later", { status: 503, headers: { "Retry-After": "900" } });
+  if (rowsErr) return tryLater();
+  const recent = rows.filter((r) => (r.end_date || r.sched_date) >= day(-30));
   const jobIds = [...new Set(recent.map((r) => r.job_id).filter(Boolean))] as string[];
   let jobs: FeedJob[] = [];
   if (jobIds.length) {
-    const { data } = await supabase.from("jobs").select("id, client, requested_tech, total_hrs, trade, archived")
-      .eq("org_id", feed.org_id).in("id", jobIds);
-    jobs = (data || []) as FeedJob[];
+    const { data, error } = await readByIds<FeedJob>(jobIds, (part) => supabase.from("jobs").select("id, client, requested_tech, total_hrs, trade, archived")
+      .eq("org_id", feed.org_id).in("id", part));
+    if (error) return tryLater();
+    jobs = data;
   }
   const { data: org } = await supabase.from("organizations").select("name").eq("id", feed.org_id).maybeSingle();
   // The business's time zone (online booking's setting; Central by default),

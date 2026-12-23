@@ -5,7 +5,9 @@ import { customerSafeBlob } from "@/lib/ai-hours";
 import { customerChangeOrders } from "@/lib/change-orders";
 import { availableCreditCents, referralLink } from "@/lib/referrals";
 import { siteOrigin } from "@/lib/site-url";
+import { readAll, readByIds } from "@/lib/big-reads";
 import { portalJobFields, portalReceipt } from "@/lib/portal-safe";
+import { bigJson } from "@/lib/big-json";
 
 export const dynamic = "force-dynamic";
 
@@ -50,12 +52,12 @@ export async function GET(req: NextRequest) {
         .select("*")
         .eq("customer_id", session.customer_id)
         .eq("org_id", session.org_id),
-      supabase
+      readAll((a, b) => supabase
         .from("jobs")
         .select("*")
         .eq("customer_id", session.customer_id)
         .eq("org_id", session.org_id)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false }).order("id").range(a, b)),
       supabase
         .from("organizations")
         // Include the rate / markup / tax / trip_fee fields too — the
@@ -82,9 +84,12 @@ export async function GET(req: NextRequest) {
 
     const jobs = jobsRes.data || [];
     const jobIds = jobs.map((j) => j.id);
-    const receiptsRaw = jobIds.length
-      ? (await supabase.from("receipts").select("*").in("job_id", jobIds)).data || []
-      : [];
+    // In groups: a property manager's whole job list doesn't fit in one request.
+    const receiptsRes = await readByIds(jobIds, (part) =>
+      readAll((a, b) => supabase.from("receipts").select("*").in("job_id", part).order("id").range(a, b)));
+    // eslint-disable-next-line no-console
+    if (receiptsRes.error) console.error("portal/me receipts:", receiptsRes.error.message);
+    const receiptsRaw = receiptsRes.data;
     // The portal only shows a receipt COUNT, never the image. Strip photo_url
     // so the contractor's private receipt paths aren't exposed to customers,
     // and the scanned item list + store (what the contractor paid for what).
@@ -164,7 +169,7 @@ export async function GET(req: NextRequest) {
       referral = null;
     }
 
-    return NextResponse.json({
+    return bigJson(req, {
       referral,
       // The text-consent record (IP, team member names) is internal; the
       // portal doesn't use it.

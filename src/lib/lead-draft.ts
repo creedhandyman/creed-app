@@ -14,6 +14,7 @@ import type { Room } from "./types";
 import { aiParsePdf, validateQuote, calculateCost, extractZip, type ParserDeps } from "./parser";
 import { normalizeSpecItems, type SpecItem } from "./material-spec";
 import { callClaude } from "./anthropic-server";
+import { readAll, readByIds } from "./big-reads";
 import { rateForRoom, billedMaterial, priceCascade, pricingInputs } from "./pricing";
 import { materialTaxFor } from "./material-tax";
 import { dispatchNotifications } from "./notify-server";
@@ -126,9 +127,9 @@ async function loadSpecForCustomer(supabase: SupabaseClient, orgId: string, cust
       .eq("org_id", orgId).eq("customer_id", customerId).eq("active", true);
     const ids = (specs || []).map((s: { id: string }) => s.id);
     if (!ids.length) return [];
-    const { data: items } = await supabase.from("material_spec_items").select("*")
-      .eq("org_id", orgId).in("spec_id", ids).order("sort", { ascending: true }).limit(2000);
-    return normalizeSpecItems(items || []);
+    const { data: items } = await readAll((a, b) => supabase.from("material_spec_items").select("*")
+      .eq("org_id", orgId).in("spec_id", ids).order("sort", { ascending: true }).order("id").range(a, b));
+    return normalizeSpecItems(items);
   } catch {
     return [];
   }
@@ -205,13 +206,13 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
     getCorrections: async () => {
       // Newest first, like the app's own read — the calibration and the
       // grounding both treat the first row seen as the latest word.
-      const { data } = await supabase.from("price_corrections").select("*").eq("org_id", orgId)
-        .order("created_at", { ascending: false }).limit(2000);
-      return (data || []) as Awaited<ReturnType<NonNullable<ParserDeps["getCorrections"]>>>;
+      const { data } = await readAll((a, b) => supabase.from("price_corrections").select("*").eq("org_id", orgId)
+        .order("created_at", { ascending: false }).order("id").range(a, b));
+      return data as Awaited<ReturnType<NonNullable<ParserDeps["getCorrections"]>>>;
     },
     getJobStatuses: async (ids) => {
-      const { data } = await supabase.from("jobs").select("id, status").eq("org_id", orgId).in("id", ids.slice(0, 500));
-      return Object.fromEntries((data || []).map((j: { id: string; status: string }) => [j.id, j.status]));
+      const { data } = await readByIds<{ id: string; status: string }>(ids, (part) => supabase.from("jobs").select("id, status").eq("org_id", orgId).in("id", part));
+      return Object.fromEntries(data.map((j) => [j.id, j.status]));
     },
     getPriceBook: async () => {
       const { data } = await supabase.from("price_book")
@@ -223,7 +224,7 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
       // Latest imported store prices (material_prices). Missing table → [].
       const { data, error } = await supabase.from("material_prices")
         .select("description, store, unit_price, purchased_on").eq("org_id", orgId)
-        .order("purchased_on", { ascending: false, nullsFirst: false }).limit(1500);
+        .order("purchased_on", { ascending: false, nullsFirst: false }).limit(1000);
       if (error || !Array.isArray(data)) return [];
       return (data as Array<{ description: string; store: string | null; unit_price: number | string; purchased_on: string | null }>)
         .map((r) => ({ ...r, unit_price: Number(r.unit_price) }))

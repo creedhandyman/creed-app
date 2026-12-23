@@ -1,6 +1,7 @@
 import type { Room, RoomItem, Material, InspectionRoom } from "./types";
 import { db, supabase } from "./supabase";
 import { apiFetch } from "./api";
+import { readByIds } from "./big-reads";
 import { MATERIALS_DB } from "./materials-db";
 import { TRADE_CATEGORY_LIST, canonicalDetail, isSuppliesOnlyLine } from "./line-canon";
 import { pickTrade } from "./trade-classify";
@@ -1405,8 +1406,8 @@ async function loadStorePrices(): Promise<StorePrice[]> {
  *  no statuses means every learning row counts, as before. */
 async function loadJobStatuses(ids: string[]): Promise<Record<string, string>> {
   try {
-    const { data, error } = await supabase.from("jobs").select("id, status").in("id", ids.slice(0, 500));
-    if (error || !Array.isArray(data)) return {};
+    const { data, error } = await readByIds(ids, (part) => supabase.from("jobs").select("id, status").in("id", part));
+    if (error) return {};
     return Object.fromEntries(data.map((j) => [j.id as string, j.status as string]));
   } catch {
     return {};

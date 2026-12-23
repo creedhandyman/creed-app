@@ -1,6 +1,7 @@
 /** The engine's Store over Supabase (service role, always scoped to one org). */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { statusAfterUnschedule } from "../day-plan";
+import { chunks, readAll } from "../big-reads";
 import type { Job } from "../types";
 import type { SyncJob, SyncRow } from "./core";
 import type { MapRow, Store } from "./engine";
@@ -11,7 +12,6 @@ const fail = (what: string, e: { message: string } | null) => { if (e) throw new
 export function supabaseStore(sb: SupabaseClient, orgId: string): Store {
   const links = () => sb.from("google_calendar_links");
   const maps = () => sb.from("google_calendar_events");
-  const chunks = <T,>(a: T[], n = 150) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
   return {
     async link() {
@@ -24,9 +24,9 @@ export function supabaseStore(sb: SupabaseClient, orgId: string): Store {
       fail("save link", error);
     },
     async maps() {
-      const { data, error } = await maps().select("schedule_id, event_id, etag, creed_hash").eq("org_id", orgId);
+      const { data, error } = await readAll<MapRow>((a, b) => maps().select("schedule_id, event_id, etag, creed_hash").eq("org_id", orgId).order("schedule_id").range(a, b));
       fail("maps", error);
-      return (data || []) as MapRow[];
+      return data;
     },
     async saveMap(m) {
       // A stale row could hold this event id under another visit; the event id is unique per org.
@@ -45,9 +45,9 @@ export function supabaseStore(sb: SupabaseClient, orgId: string): Store {
     async rowsInWindow(from, to) {
       // 60 days back so a multi-day visit that started earlier but runs into the window counts.
       const back = new Date(Date.parse(from + "T00:00:00Z") - 60 * 86400000).toISOString().slice(0, 10);
-      const { data, error } = await sb.from("schedule").select(ROW_COLS).eq("org_id", orgId).gte("sched_date", back).lte("sched_date", to).limit(5000);
+      const { data, error } = await readAll<SyncRow>((a, b) => sb.from("schedule").select(ROW_COLS).eq("org_id", orgId).gte("sched_date", back).lte("sched_date", to).order("id").range(a, b));
       fail("schedule", error);
-      return ((data || []) as SyncRow[]).filter((r) => (r.end_date || r.sched_date) >= from);
+      return data.filter((r) => (r.end_date || r.sched_date) >= from);
     },
     async rowsByIds(ids) {
       const out: SyncRow[] = [];

@@ -20,7 +20,7 @@ function fakeDb(state: { jobRooms: string; status?: string; draftsToday?: number
     let payload: Record<string, unknown> = {};
     const q: Record<string, unknown> = {};
     const chain = () => q;
-    for (const m of ["select", "eq", "gte", "like", "limit", "in", "order"]) q[m] = chain;
+    for (const m of ["select", "eq", "gte", "like", "limit", "in", "order", "range"]) q[m] = chain;
     q.update = (p: Record<string, unknown>) => { op = "update"; payload = p; return q; };
     const result = () => {
       if (op === "update") { updates.push(payload); return { error: null }; }

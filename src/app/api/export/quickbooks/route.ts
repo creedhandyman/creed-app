@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
 import { buildQuickBooksExport, localStampDate, type QbCustomer, type QbJob, type QbPayment, type QbReceipt } from "@/lib/export-quickbooks";
 import { orgToday } from "@/lib/booking-server";
+import { readAll } from "@/lib/big-reads";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +26,11 @@ export async function POST(req: NextRequest) {
   const sb = serviceClient();
   try {
     const [jobs, payments, receipts, customers, addresses] = await Promise.all([
-      sb.from("jobs").select("id, client, property, job_date, created_at, total, status, archived, rooms, customer_id").eq("org_id", orgId),
-      sb.from("payments").select("job_id, amount, kind, stripe_session_id, created_at").eq("org_id", orgId),
-      sb.from("receipts").select("job_id, note, amount, receipt_date, created_at").eq("org_id", orgId),
-      sb.from("customers").select("id, name, type, email, phone").eq("org_id", orgId),
-      sb.from("addresses").select("customer_id, street, city, state, zip, created_at").eq("org_id", orgId).order("created_at", { ascending: true }),
+      readAll((a, b) => sb.from("jobs").select("id, client, property, job_date, created_at, total, status, archived, rooms, customer_id").eq("org_id", orgId).order("id").range(a, b)),
+      readAll((a, b) => sb.from("payments").select("job_id, amount, kind, stripe_session_id, created_at").eq("org_id", orgId).order("id").range(a, b)),
+      readAll((a, b) => sb.from("receipts").select("job_id, note, amount, receipt_date, created_at").eq("org_id", orgId).order("id").range(a, b)),
+      readAll((a, b) => sb.from("customers").select("id, name, type, email, phone").eq("org_id", orgId).order("id").range(a, b)),
+      readAll((a, b) => sb.from("addresses").select("customer_id, street, city, state, zip, created_at").eq("org_id", orgId).order("created_at", { ascending: true }).order("id").range(a, b)),
     ]);
     // A missing payments table (migration not run) just means no ledger rows.
     for (const r of [jobs, receipts, customers]) if (r.error) throw new Error(r.error.message);

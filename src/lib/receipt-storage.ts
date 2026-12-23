@@ -10,6 +10,7 @@
 // tells them apart so both still render.
 import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/api";
+import { chunks } from "@/lib/big-reads";
 
 export const RECEIPTS_BUCKET = "receipts-private";
 
@@ -62,12 +63,17 @@ export async function uploadReceiptPrivate(
 export async function signReceiptPaths(paths: string[]): Promise<Record<string, string>> {
   const list = Array.from(new Set(paths.filter(isPrivatePath)));
   if (!list.length) return {};
-  const res = await apiFetch("/api/storage/sign", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paths: list }),
-  });
-  if (!res.ok) return {};
-  const { urls } = (await res.json()) as { urls?: Record<string, string> };
-  return urls || {};
+  const out: Record<string, string> = {};
+  // The server signs at most 200 per call.
+  for (const part of chunks(list)) {
+    const res = await apiFetch("/api/storage/sign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths: part }),
+    });
+    if (!res.ok) continue;
+    const { urls } = (await res.json()) as { urls?: Record<string, string> };
+    Object.assign(out, urls);
+  }
+  return out;
 }

@@ -56,6 +56,9 @@ These were bullets under "Conventions in the codebase"; the last one came from t
   receipts else charged. Financials' "Month" pill = CALENDAR month-to-date
   (not rolling 30d) so hub → Financials shows the same number. Never
   re-implement a profit figure inline — extend the snapshot.
+- **Reads that grow** (whole tables, long id lists): `lib/big-reads.ts`
+  `readAll` / `readByIds`. Never `.limit()` over 1,000 (Supabase stops there
+  silently) and never a bare `.in()` on a list that can pass a few hundred ids.
 - **One home per rule (deepening pass, 2026-10-28)** — call these, never
   re-inline them (each has a test in `src/__tests__`):
   - `lib/clock.ts` — OWNS the c_t_* clock keys (`readLocalClock` /

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner, serviceClient } from "@/lib/api-auth";
 import { isAudience } from "@/lib/campaigns";
+import { readAll } from "@/lib/big-reads";
 
 export const dynamic = "force-dynamic";
 
@@ -26,12 +27,12 @@ export async function GET(req: NextRequest) {
   const ids = campaigns.map((c: { id: string }) => c.id);
   const stats: Record<string, Record<string, number>> = {};
   if (ids.length) {
-    const { data: sends } = await sb
+    const { data: sends } = await readAll((a, b) => sb
       .from("campaign_sends")
       .select("campaign_id, status, opened_at, clicked_at, bounced_at, complained_at")
       .in("campaign_id", ids)
-      .limit(50000);
-    for (const s of (sends || []) as { campaign_id: string; status: string; opened_at: string | null; clicked_at: string | null; bounced_at: string | null; complained_at: string | null }[]) {
+      .order("id").range(a, b));
+    for (const s of sends as { campaign_id: string; status: string; opened_at: string | null; clicked_at: string | null; bounced_at: string | null; complained_at: string | null }[]) {
       const st = (stats[s.campaign_id] ||= { queued: 0, sending: 0, sent: 0, failed: 0, skipped: 0, opened: 0, clicked: 0, bounced: 0, complained: 0 });
       st[s.status] = (st[s.status] || 0) + 1;
       if (s.opened_at) st.opened++;

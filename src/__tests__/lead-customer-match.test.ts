@@ -21,7 +21,9 @@ function fakeDb(rows: Row[]) {
         eq: (col: string, v: string) => { out = out.filter((r) => (r as Record<string, unknown>)[col] === v); return q; },
         ilike: (col: string, v: string) => { out = out.filter((r) => String((r as Record<string, unknown>)[col] || "").toLowerCase() === v.toLowerCase()); return q; },
         not: (col: string) => { out = out.filter((r) => (r as Record<string, unknown>)[col] != null); return q; },
+        order: () => q,
         limit: async () => ({ data: out, error: null }),
+        range: async () => ({ data: out, error: null }),
       };
       return q;
     },

@@ -12,6 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "../api-auth";
 import { memoryLimit } from "../rate-limit";
 import { siteOrigin } from "../site-url";
+import { readAll } from "../big-reads";
 import { readBlob, tryReadBlob } from "../job-blob";
 import { readLaborRate } from "../quote-blob";
 import { orgToday } from "../booking-server";
@@ -363,10 +364,10 @@ type Handler = (ctx: AgentCtx, a: Record<string, unknown>) => Promise<{ result: 
 const fail = (status: number, error: string) => ({ result: { ok: false as const, status, error }, summary: "" });
 
 async function loadCustomers(ctx: AgentCtx): Promise<CustomerLike[]> {
-  const { data, error } = await ctx.supabase.from("customers").select("id, name, phone, email")
-    .eq("org_id", ctx.orgId).limit(10000);
+  const { data, error } = await readAll<CustomerLike>((a, b) => ctx.supabase.from("customers").select("id, name, phone, email")
+    .eq("org_id", ctx.orgId).order("id").range(a, b));
   if (error) throw new Error(error.message);
-  return (data || []) as CustomerLike[];
+  return data;
 }
 
 // ── The five tools ──────────────────────────────────────────────────────────
@@ -655,8 +656,8 @@ const getOpenSlots: Handler = async (ctx, a) => {
   const span = Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(now.date + "T00:00:00Z")) / 86400000);
   const busy = await loadBusyVisits(ctx.supabase, ctx.orgId, now.date, span);
   // Name the visits so a blocked day can say which one blocks it.
-  const { data: rows } = await ctx.supabase.from("schedule").select("sched_date, end_date, note, start_time, job")
-    .eq("org_id", ctx.orgId).gte("sched_date", addDays(from, -60)).lte("sched_date", to).limit(3000);
+  const { data: rows } = await readAll((a, b) => ctx.supabase.from("schedule").select("sched_date, end_date, note, start_time, job")
+    .eq("org_id", ctx.orgId).gte("sched_date", addDays(from, -60)).lte("sched_date", to).order("id").range(a, b));
   const labels = new Map<string, string>();
   for (const r of (rows || []) as { sched_date: string; end_date?: string | null; note?: string | null; job?: string | null }[]) {
     const k = `${r.sched_date}|${r.end_date || ""}|${parseSchedTime(r.note) || ""}`;

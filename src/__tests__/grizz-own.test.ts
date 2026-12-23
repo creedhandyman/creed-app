@@ -155,7 +155,7 @@ function fakeDb(tables: Record<string, Row[]>) {
     let row: Row = {};
     const rows = () => (tables[table] || []).filter((r) => Object.entries(where).every(([k, v]) => r[k] === v));
     const b: Record<string, unknown> = {};
-    for (const m of ["select", "gte", "lte", "is", "limit", "in", "order"]) b[m] = () => b;
+    for (const m of ["select", "gte", "lte", "is", "limit", "in", "order", "range"]) b[m] = () => b;
     b.eq = (k: string, v: unknown) => { where[k] = v; return b; };
     b.insert = (r: Row) => { op = "insert"; row = { id: `new-${++seq}`, ...r }; (tables[table] ||= []).push(row); writes.push({ table, op, row, where: {} }); return b; };
     b.update = (r: Row) => { op = "update"; row = r; return b; };

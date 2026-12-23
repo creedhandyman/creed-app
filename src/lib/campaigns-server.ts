@@ -17,24 +17,17 @@ import {
   type CampaignAudience,
   type Recipient,
 } from "./campaigns";
+import { readAll, type Read } from "./big-reads";
 import { sendEmail } from "./email";
 import { referralLink } from "./referrals";
 import { siteOrigin } from "./site-url";
 import { signUnsubscribeToken } from "./unsubscribe-token";
 
 /** Page through a table so a big customer list isn't cut at 1,000 rows. */
-async function all<T>(
-  q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-): Promise<T[]> {
-  const out: T[] = [];
-  const size = 1000;
-  for (let from = 0; ; from += size) {
-    const { data, error } = await q(from, from + size - 1);
-    if (error) throw new Error(error.message);
-    out.push(...(data || []));
-    if (!data || data.length < size) break;
-  }
-  return out;
+async function all<T>(q: (from: number, to: number) => Read<T>): Promise<T[]> {
+  const { data, error } = await readAll(q);
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 export async function loadRecipients(
@@ -43,16 +36,16 @@ export async function loadRecipients(
   audience: CampaignAudience,
 ): Promise<Recipient[]> {
   const customers = await all<AudienceCustomer>((a, b) =>
-    supabase.from("customers").select("id, type, name, email, email_unsubscribed_at").eq("org_id", orgId).order("created_at").range(a, b),
+    supabase.from("customers").select("id, type, name, email, email_unsubscribed_at").eq("org_id", orgId).order("created_at").order("id").range(a, b),
   );
   const jobs = audience === "lapsed"
     ? await all<AudienceJob>((a, b) =>
-        supabase.from("jobs").select("customer_id, status, job_date, created_at, archived").eq("org_id", orgId).range(a, b),
+        supabase.from("jobs").select("customer_id, status, job_date, created_at, archived").eq("org_id", orgId).order("id").range(a, b),
       )
     : [];
   const memberships = audience === "members"
     ? await all<AudienceMembership>((a, b) =>
-        supabase.from("customer_memberships").select("customer_id, status").eq("org_id", orgId).range(a, b),
+        supabase.from("customer_memberships").select("customer_id, status").eq("org_id", orgId).order("id").range(a, b),
       )
     : [];
   return pickRecipients({ audience, customers, jobs, memberships });

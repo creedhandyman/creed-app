@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { apiFetch } from "@/lib/api";
+import { voiceRecorder } from "@/lib/voice-recorder";
 import { t, getLang } from "@/lib/i18n";
 import { goWithIntent } from "@/lib/nav-intent";
 import { useGrizz } from "@/lib/grizz/client";
@@ -302,7 +303,7 @@ export default function GrizzChat({ onClose, setPage, openGuide, page, opsTab }:
     stopAllSpeech();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const r = new MediaRecorder(stream);
+      const r = voiceRecorder(stream);
       chunks.current = [];
       r.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
       r.onstop = async () => {
