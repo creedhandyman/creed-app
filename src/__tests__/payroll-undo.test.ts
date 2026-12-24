@@ -9,9 +9,9 @@ import { runPayrollForUser, settleStuckPay } from "@/lib/payroll-runner";
 
 type Row = Record<string, unknown>;
 const LOST = { message: "Load failed" };
-type Mode = "ok" | "fails" | "answer lost";
+type Mode = "ok" | "fails" | "answer lost" | "lands late";
 
-function fake(opts: { claim?: Mode; history?: Mode; undoFails?: number; silent?: boolean; readsFail?: number }) {
+function fake(opts: { claim?: Mode; history?: Mode; undoFails?: number; silent?: boolean; readsFail?: number; bonusFails?: number; bonusAnswerLost?: number }) {
   const entries: Row[] = [
     { id: "a", user_id: "u1", org_id: "o1", hours: 3, end_time: "12:00", start_time: "09:00", paid_at: null },
     { id: "b", user_id: "u1", org_id: "o1", hours: 1.5, end_time: "15:30", start_time: "14:00", paid_at: null },
@@ -24,10 +24,17 @@ function fake(opts: { claim?: Mode; history?: Mode; undoFails?: number; silent?:
     let op = "select"; let patch: Row = {}; const eq: Row = {}; let onlyUnpaid = false;
     const run = async () => {
       const o = f.opts;
-      if (table === "quest_payouts") { payouts.push(patch); return { error: null }; }
+      if (table === "quest_payouts") {
+        if (op === "select") return { data: payouts.filter((h) => Object.entries(eq).every(([k, v]) => h[k] === v)), error: null };
+        if ((o.bonusFails ?? 0) > 0) { o.bonusFails!--; return { error: LOST }; }
+        payouts.push(patch);
+        if ((o.bonusAnswerLost ?? 0) > 0) { o.bonusAnswerLost!--; return { error: LOST }; }
+        return { error: null };
+      }
       if (op === "select" && (o.readsFail ?? 0) > 0) { o.readsFail!--; return { data: null, error: LOST }; }
       if (table === "pay_history") {
         if (op === "select") return { data: history.filter((h) => Object.entries(eq).every(([k, v]) => h[k] === v)), error: null };
+        if (o.history === "lands late") { const row = { id: "late", ...patch }; setTimeout(() => history.push(row), 1200); return { data: null, error: LOST }; }
         if (o.history !== "fails") history.push({ id: "ph" + (history.length + 1), ...patch });
         return o.history && o.history !== "ok" ? { data: null, error: LOST } : { data: { id: "ph" + history.length }, error: null };
       }
@@ -157,4 +164,30 @@ test("the claim never got through: plain failure, nothing to fix", async () => {
   const r = await run(f);
   expect(r).toMatchObject({ ok: false });
   expect(r.stuck).toBeUndefined();
+});
+
+test("the pay record lands a moment AFTER the connection drops: still not paid twice", async () => {
+  const f = fake({ history: "lands late" });
+  expect(await run(f)).toMatchObject({ ok: true, payHistoryId: "late" });
+  expect(paid(f)).toEqual([true, true]);
+  expect(f.history).toHaveLength(1);
+});
+
+test("a bonus that was paid is marked as paid, even if the first tries drop", async () => {
+  const f = fake({ bonusFails: 2 });
+  const r = await run(f);
+  expect(r.ok).toBe(true);
+  expect(f.payouts).toHaveLength(1);
+  expect(r.unmarkedBonuses).toBeUndefined();
+});
+
+test("a bonus whose answer got lost isn't written twice", async () => {
+  const f = fake({ bonusAnswerLost: 1 });
+  await run(f);
+  expect(f.payouts).toHaveLength(1);
+});
+
+test("a paid bonus that can't be marked is named, or it would be offered and paid again", async () => {
+  const f = fake({ bonusFails: 99 });
+  expect(await run(f)).toMatchObject({ ok: true, unmarkedBonuses: ["K"] });
 });

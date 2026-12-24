@@ -46,8 +46,16 @@ async function finishRuns(runs: { run: StuckPay; error: string }[]): Promise<voi
       names("stuck") && t("payroll.stuckLeft"),
     ].filter(Boolean).join(" ");
     st.showToast(said, names("stuck") ? "error" : "success");
+    for (const [i, e] of ends.entries()) if (e.state === "paid") await warnUnmarked(left[i].run.userName, e.unmarkedBonuses);
     left = left.filter((_, i) => ends[i].state === "stuck");
   }
+}
+
+/** A bonus that was paid but couldn't be marked so is offered again: say so in
+ *  a box that stays until it's read. */
+async function warnUnmarked(who: string, names: string[] | undefined): Promise<void> {
+  if (!names?.length) return;
+  await useStore.getState().showConfirm(t("payroll.unmarkedTitle"), t("payroll.unmarkedBody").replace("{quest}", names.join(", ")).replace("{who}", who), { confirmLabel: t("payroll.gotIt") });
 }
 
 type PayRunError = { userName: string; error: string; stuck?: StuckPay };
@@ -289,6 +297,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
         `Pay processed: ${selUser.name} — $${result.totalPay.toFixed(2)}. Use Payment History to print / download / email.`,
         "success",
       );
+      await warnUnmarked(selUser.name, result.unmarkedBonuses);
       await loadAll();
     } finally {
       setProcessing(false);
