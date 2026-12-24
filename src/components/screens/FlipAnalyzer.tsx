@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n";
 import { Icon } from "../Icon";
 import TopBar from "@/components/TopBar";
 import FlipDashboard, { FlipComps } from "./FlipDashboard";
+import { usd } from "@/lib/money";
 
 interface Props {
   setPage: (p: string) => void;
@@ -56,7 +57,7 @@ const VERDICT_STYLE: Record<FlipVerdict | "empty", { c: string; tint: string; ic
   bad: { c: "var(--color-accent-red)", tint: "rgba(192,0,0,.13)", icon: "errorCircle", label: "flip.verdictBad" },
 };
 
-const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.round(Math.abs(n)).toLocaleString()}`;
+const money = (n: number) => `${n < 0 ? "−" : ""}${usd(Math.abs(n))}`;
 const draftKey = (uid?: string) => `c_flip_draft_${uid || "anon"}`;
 
 function readDraft(uid?: string): Draft {

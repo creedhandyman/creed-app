@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { runPayrollForUser, type RunPayrollResult, type StuckPay } from "@/lib/payroll-runner";
 import { notifyPayrollAlert } from "@/lib/notify-server";
 import { cronAuth } from "@/lib/cron-auth";
+import { usd } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -359,7 +360,7 @@ export async function GET(req: NextRequest) {
       let body: string;
       if (paid.length > 0) {
         title = "Auto payroll ran";
-        body = `Paid ${paid.length} crew · $${totalPayOrg.toFixed(2)}`
+        body = `Paid ${paid.length} crew · ${usd(totalPayOrg)}`
           + (userSkipped.length ? ` · ${userSkipped.length} skipped` : "")
           + (userErrors.length ? ` · ${userErrors.length} ERRORED — check Payroll` : "")
           + ".";

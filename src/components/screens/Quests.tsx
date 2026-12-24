@@ -8,6 +8,7 @@ import { Icon } from "../Icon";
 import TopBar from "@/components/TopBar";
 import { computeQuests, parseQuestConfig, isDismissedPayout, type QuestDef as Quest } from "@/lib/quests";
 import ShopQuestsManager from "../ShopQuestsManager";
+import { usd } from "@/lib/money";
 
 export default function Quests({ openOps }: { openOps?: (tab?: string) => void } = {}) {
   const user = useStore((s) => s.user)!;
@@ -72,17 +73,14 @@ export default function Quests({ openOps }: { openOps?: (tab?: string) => void }
 
   // Calculate total max bonus
   const allQuests2 = activeTiers.flatMap((tr) => tr.quests);
-  const maxPayout = allQuests2.reduce((s, q) => s + (parseInt(q.bonus.replace(/[^0-9]/g, "")) || 0), 0);
+  const maxPayout = allQuests2.reduce((s, q) => s + q.bonusAmount, 0);
 
   // Calculate total bonus earned
   const allQuests = tiers.flatMap((tr) => tr.quests);
   const completedCount = allQuests.filter((q) => q.progress >= q.goal).length;
   const bonusEarned = allQuests
     .filter((q) => q.progress >= q.goal)
-    .reduce((s, q) => {
-      const num = parseInt(q.bonus.replace(/[^0-9]/g, "")) || 0;
-      return s + num;
-    }, 0);
+    .reduce((s, q) => s + q.bonusAmount, 0);
 
   // ── Team leaderboard (battle-pass style). Ranked by actual quest
   // bonus dollars paid this cycle (quest_payouts), with 5★ as the
@@ -247,8 +245,8 @@ export default function Quests({ openOps }: { openOps?: (tab?: string) => void }
               </span>
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 8, margin: "9px 0 2px" }}>
-              <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 34, color: "#fff", lineHeight: 1 }}>${bonusEarned}</div>
-              <div style={{ fontSize: 13.5, color: "#c9a6ff" }}>{t("quest.ofMax").replace("{max}", maxPayout.toLocaleString())}</div>
+              <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 34, color: "#fff", lineHeight: 1 }}>{usd(bonusEarned)}</div>
+              <div style={{ fontSize: 13.5, color: "#c9a6ff" }}>{t("quest.ofMax").replace("{max}", usd(maxPayout))}</div>
             </div>
             <div style={{ display: "flex", gap: 3, marginTop: 11 }}>
               {allQuests.map((q, i) => (
@@ -320,7 +318,7 @@ export default function Quests({ openOps }: { openOps?: (tab?: string) => void }
 
           {/* Annual potential */}
           <div style={{ textAlign: "center", fontSize: 12, color: "var(--color-dim)", marginTop: 6 }}>
-            {t("quest.maxAnnual")} · <b style={{ fontFamily: "Oswald", color: "#f5b400", fontSize: 15 }}>${(maxPayout * 2).toLocaleString()}+</b>
+            {t("quest.maxAnnual")} · <b style={{ fontFamily: "Oswald", color: "#f5b400", fontSize: 15 }}>{usd(maxPayout * 2)}+</b>
           </div>
 
           {/* Owners/managers: make + manage the shop's own quests (renders
@@ -361,7 +359,7 @@ export default function Quests({ openOps }: { openOps?: (tab?: string) => void }
                         {m.initials}
                       </div>
                       <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 13 }}>{m.name.split(/\s+/)[0]}</div>
-                      <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 15, color: "#f5b400" }}>${m.earned.toLocaleString()}</div>
+                      <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 15, color: "#f5b400" }}>{usd(m.earned)}</div>
                       <div style={{ fontSize: 11, color: "var(--color-dim)" }}>{first ? t("quest.leader") : place === 2 ? t("quest.secondPlace") : t("quest.thirdPlace")}</div>
                     </div>
                   );
@@ -379,12 +377,12 @@ export default function Quests({ openOps }: { openOps?: (tab?: string) => void }
                       {m.quests} {m.quests === 1 ? t("quest.questSingular") : t("quest.questPlural")}{m.fiveStars ? ` · 5★ ×${m.fiveStars}` : ""}
                     </div>
                   </div>
-                  <span style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 15, color: "#f5b400" }}>${m.earned.toLocaleString()}</span>
+                  <span style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 15, color: "#f5b400" }}>{usd(m.earned)}</span>
                 </div>
               ))}
 
               <div style={{ textAlign: "center", fontSize: 12, color: "var(--color-dim)", marginTop: 4 }}>
-                {t("quest.teamCyclePayout")} · <b style={{ fontFamily: "Oswald", color: "#f5b400", fontSize: 15 }}>${teamTotal.toLocaleString()}</b>
+                {t("quest.teamCyclePayout")} · <b style={{ fontFamily: "Oswald", color: "#f5b400", fontSize: 15 }}>{usd(teamTotal)}</b>
               </div>
             </>
           )}
@@ -623,7 +621,7 @@ export default function Quests({ openOps }: { openOps?: (tab?: string) => void }
           })}
 
           <div style={{ textAlign: "center", fontSize: 12, color: "var(--color-dim)", marginTop: 4 }}>
-            Referral payout this cycle · <b style={{ fontFamily: "Oswald", color: "#f5b400", fontSize: 15 }}>${referralPayout.toLocaleString()}</b>
+            Referral payout this cycle · <b style={{ fontFamily: "Oswald", color: "#f5b400", fontSize: 15 }}>{usd(referralPayout)}</b>
           </div>
         </div>
       )}

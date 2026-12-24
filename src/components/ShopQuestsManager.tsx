@@ -8,6 +8,7 @@ import {
   type CustomQuest, type CustomQuestMetric,
 } from "@/lib/quests";
 import type { Organization } from "@/lib/types";
+import { usd } from "@/lib/money";
 
 /**
  * Owner/manager editor for the shop's own quests ("Shop Quests" tier on the
@@ -135,7 +136,7 @@ export default function ShopQuestsManager({ cycleStart }: { cycleStart: Date }) 
                 style={{ width: "auto", accentColor: "var(--color-violet)" }}
               />
               <div style={{ flex: 1, minWidth: 0, opacity: q.enabled === false ? 0.45 : 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>{q.name} <span style={{ color: "#ffd76b", fontFamily: "Oswald" }}>${q.bonus}</span></div>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{q.name} <span style={{ color: "#ffd76b", fontFamily: "Oswald" }}>{usd(q.bonus)}</span></div>
                 <div className="dim" style={{ fontSize: 12 }}>
                   {q.metric === "manual" ? "Marked by you" : `${m?.label}: ${q.goal} ${m?.unit}`}{q.desc ? ` · ${q.desc}` : ""}
                 </div>

@@ -21,6 +21,7 @@ import { dispatchNotifications } from "./notify-server";
 import { tryReadBlob } from "./job-blob";
 import { TIER_KEYS, TIER_NAME, itemInTier, shouldOfferTiers, visibleTiers, type TierKey } from "./tiers";
 import { customerRateFromHistory, normClient, type RateHistoryJob } from "./customer-rate";
+import { usd } from "@/lib/money";
 
 /** Most AI drafts per business per day — a public form can't run up the bill.
  *  Counts ATTEMPTS (the `leadDraftTry` stamp written before the AI call), not
@@ -272,7 +273,7 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
     const recipients = (admins || []).filter((p) => p.status !== "pending")
       .map((p) => ({ id: p.id, phone: p.phone, notify_sms: p.notify_sms, eventOptIn: p.notify_leads }));
     if (recipients.length) {
-      const money = `$${Math.round(total).toLocaleString("en-US")}`;
+      const money = usd(total);
       await dispatchNotifications(supabase, {
         orgId,
         type: "new_lead",

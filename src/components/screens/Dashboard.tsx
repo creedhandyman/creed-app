@@ -20,6 +20,7 @@ import { goWithIntent } from "@/lib/nav-intent";
 import { readLocalClock } from "@/lib/clock";
 import { unpaidFor, isUsersEntry } from "@/lib/pay";
 import { stopsForDay, techDayStops, fmtClock, localYmd, type DayStop } from "@/lib/day-plan";
+import { usd } from "@/lib/money";
 
 interface Props {
   setPage: (p: string) => void;
@@ -224,9 +225,9 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
             <OwnerDay setPage={setPage} openJob={openJob} openOps={openOps} />
             <div className="cd" style={{ display: "flex", padding: "13px 0" }}>
               {[
-                { k: "myCheck", l: t("dash.myCheck"), v: rateSet ? `$${checkPay.toFixed(0)}` : t("timer.noRate"), green: true, go: () => setPage("time") },
-                { k: "thisMonth", l: t("dash.thisMonth"), v: `$${earnedMonth.toLocaleString()}`, green: false, go: () => openOps?.("financials") },
-                { k: "pipeline", l: t("dash.pipeline"), v: pipeline >= 1000 ? `$${(pipeline / 1000).toFixed(1)}k` : `$${pipeline.toFixed(0)}`, green: false, go: () => goWithIntent(setPage, { page: "jobs", tab: "active" }) },
+                { k: "myCheck", l: t("dash.myCheck"), v: rateSet ? usd(checkPay) : t("timer.noRate"), green: true, go: () => setPage("time") },
+                { k: "thisMonth", l: t("dash.thisMonth"), v: usd(earnedMonth), green: false, go: () => openOps?.("financials") },
+                { k: "pipeline", l: t("dash.pipeline"), v: usd(pipeline), green: false, go: () => goWithIntent(setPage, { page: "jobs", tab: "active" }) },
               ].map((m, i) => (
                 // A button that keeps the plain cell look (global button styles reset).
                 <button key={m.k} onClick={m.go} style={{ flex: 1, textAlign: "center", borderTop: "none", borderRight: "none", borderBottom: "none", borderLeft: i ? "1px solid var(--color-border-dark)" : "none", background: "none", borderRadius: 0, padding: 0, color: "inherit", font: "inherit", textTransform: "none", letterSpacing: "normal", cursor: "pointer" }}>
@@ -244,7 +245,7 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div>
                   <div style={{ fontSize: 12, letterSpacing: ".15em", textTransform: "uppercase", color: "#3ee08f", fontWeight: 600 }}>{t("dash.nextCheck")}</div>
-                  <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 38, color: "#3ee08f", lineHeight: 1, marginTop: 4 }}>{rateSet ? <CountUp value={checkPay} prefix="$" /> : formatHours(checkHrs)}</div>
+                  <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 38, color: "#3ee08f", lineHeight: 1, marginTop: 4 }}>{rateSet ? <CountUp value={checkPay} format={usd} /> : formatHours(checkHrs)}</div>
                 </div>
                 <span style={{ fontSize: 12, fontWeight: 600, color: "#3ee08f", background: "rgba(0,204,102,.16)", padding: "4px 9px", borderRadius: 99, display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
                   <Icon name="trending" size={12} color="#3ee08f" /> {lastWeekPay > 0 ? (toBeat > 0 ? t("dash.keepGoing") : t("dash.aheadOfLastWeek")) : formatHours(checkHrs)}
@@ -252,7 +253,7 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
               </div>
               <div className="dim" style={{ fontSize: 13.5, marginTop: 6 }}>
                 {rateSet
-                  ? `${formatHours(checkHrs)} ${t("dash.unpaid")} · $${rate}/hr${lastPayDate ? ` · ${t("dash.since")} ${lastPayDate}` : ""}`
+                  ? `${formatHours(checkHrs)} ${t("dash.unpaid")} · ${usd(rate)}/hr${lastPayDate ? ` · ${t("dash.since")} ${lastPayDate}` : ""}`
                   : `${formatHours(checkHrs)} ${t("dash.unpaid")} · ${t("settings.rateNotSet")}`}
               </div>
               {/* This week vs last week — the come-back-tomorrow incentive */}
@@ -260,12 +261,12 @@ export default function Dashboard({ setPage, openSettings, openJob, openOps, ope
                 <div style={{ height: "100%", width: `${weekProgress}%`, background: "var(--color-success)", borderRadius: 5, boxShadow: darkMode ? "0 0 12px -1px var(--color-success)" : "none" }} />
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--color-dim)", marginTop: 5 }}>
-                <span>{t("dash.thisWeek")} {rateSet ? `$${weekPay.toFixed(0)}` : formatHours(weekHrs)}</span>
+                <span>{t("dash.thisWeek")} {rateSet ? usd(weekPay) : formatHours(weekHrs)}</span>
                 <span>
                   {lastWeekPay > 0
                     ? (toBeat > 0
                       ? (rateSet
-                        ? fill(t("dash.toBeatLastWeek"), { amt: toBeat.toFixed(0), last: lastWeekPay.toFixed(0) })
+                        ? fill(t("dash.toBeatLastWeek"), { amt: usd(toBeat), last: usd(lastWeekPay) })
                         : fill(t("dash.toBeatLastWeekHrs"), { amt: formatHours(Math.max(0, lastWeekHrs - weekHrs)), last: formatHours(lastWeekHrs) }))
                       : t("dash.beatLastWeek"))
                     : t("dash.buildStreak")}

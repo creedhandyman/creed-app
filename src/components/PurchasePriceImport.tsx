@@ -24,6 +24,7 @@ import {
 import { loadSpecTargets, loadStoredPrices, savePurchaseImport } from "@/lib/purchase-import-client";
 import { dataUriToImg, fileToBase64, imageCalls, imagesBody, photoToImg, type Img } from "@/lib/file-read";
 import { getOrgId } from "@/lib/supabase";
+import { usd } from "@/lib/money";
 
 const PDF_INLINE_MAX = 3_000_000;
 const CHUNK_CHARS = 40_000;
@@ -32,7 +33,7 @@ const MAX_SCAN_PAGES = 60;
 type Stage = "source" | "working" | "review";
 interface AiCall { body: Record<string, unknown>; label: string; source: string }
 
-const money = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `$${n.toFixed(2)}`);
+const money = (n: number | null | undefined) => (n === null || n === undefined ? "—" : usd(n));
 
 export default function PurchasePriceImport({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
   const showToast = useStore((s) => s.showToast);

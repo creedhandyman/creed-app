@@ -16,6 +16,7 @@ import { useStore } from "@/lib/store";
 import { Icon, type IconName } from "../Icon";
 import PropertySearch from "../PropertySearch";
 import type { CustomerType } from "@/lib/types";
+import { usd } from "@/lib/money";
 
 interface Props {
   setPage: (p: string) => void;
@@ -279,7 +280,7 @@ export default function Customers({ setPage, onSelect }: Props) {
             {c.revenue > 0 && (
               <div style={{ textAlign: "right", flex: "none" }}>
                 <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 13, color: "var(--color-money)" }}>
-                  ${c.revenue >= 1000 ? `${(c.revenue / 1000).toFixed(1)}k` : c.revenue.toFixed(0)}
+                  {usd(c.revenue)}
                 </div>
                 <div style={{ fontSize: 8, color: "var(--color-dim)" }}>lifetime</div>
               </div>

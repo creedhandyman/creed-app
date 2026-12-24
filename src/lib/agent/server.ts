@@ -33,6 +33,7 @@ import { isAccessToken } from "../oauth/core";
 import { applyAnswers, readAssumptions, readQuestions, type QuestionAnswer, type QuoteQuestion } from "../quote-questions";
 import { askQuoteQuestions } from "../quote-questions-server";
 import { kickOrgSync } from "../gcal/server";
+import { usd } from "@/lib/money";
 
 /** Tools whose writes change what Google Calendar shows (a visit, or a job field on its event). */
 export const GCAL_WRITE_TOOLS = new Set(["schedule_job", "update_job", "move_visit"]);
@@ -628,7 +629,7 @@ const draftQuote: Handler = async (ctx, a) => {
       quote_link: `${origin}/?job=${job.id}`,
       pdf_link: `${origin}/api/agent/draft-pdf?${draftPdfQuery(job.id)}`,
     } },
-    summary: ranAi ? `AI draft $${Math.round(totals.total)}` : `draft $${Math.round(totals.total)} (already drafted)`,
+    summary: ranAi ? `AI draft ${usd(totals.total)}` : `draft ${usd(totals.total)} (already drafted)`,
   };
 };
 

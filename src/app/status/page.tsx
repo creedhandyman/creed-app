@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon";
 import { openJobQuotePdf } from "@/lib/quote-pdf";
 import { itemInTier, tierDeltas, visibleTiers, TIER_KEYS, TIER_NAME, RECOMMENDED_TIER, type TierKey } from "@/lib/tiers";
 import { scopeFingerprint } from "@/lib/approval";
-import { payPlan, quotePayTotal } from "@/lib/pay-plan";
+import { payPlan, quotePayTotal, totalTag } from "@/lib/pay-plan";
 import { bankClearing } from "@/lib/invoice-reminder";
 import { TIP_PCTS, tipAllowed, tipCentsFor } from "@/lib/tips";
 import { cardConsentText } from "@/lib/payments/saved-card";
@@ -21,6 +21,7 @@ import { padPoint } from "@/lib/signature-pad";
 import { visitText, type CustomerVisit } from "@/lib/customer-visits";
 import StatusChangeOrders from "@/components/StatusChangeOrders";
 import { cardsOnline, usesDejavoo } from "@/lib/card-processor";
+import { usd } from "@/lib/money";
 
 const STATUS_STEPS = [
   { key: "quoted", label: "Quoted", icon: "📝" },
@@ -449,6 +450,7 @@ function StatusContent() {
   // Paid in full, including up front before the work is done (the job keeps
   // its status until it's completed, so status alone can't say "paid").
   const paidUp = job.status === "paid" || (effectiveTotal > 0 && paidToDate > 0 && effectiveTotal - paidToDate <= 0.009);
+  const tag = totalTag({ status: job.status, signed: !!job.client_signature, paidUp });
   const showPayCard = job.total > 0 && job.status !== "paid" && cardsOnline(org) && balanceDue > 0
     && (billing || !!job.client_signature);
   // Only surface the picker when the options actually differ in price — a
@@ -596,7 +598,7 @@ function StatusContent() {
                 {b.lines.map((ln, j) => (
                   <div className="wo" key={j} style={{ alignItems: "flex-start" }}>
                     <span style={{ flex: 1, color: "#cfd2da", lineHeight: 1.35 }}>{ln.detail}</span>
-                    <span style={{ fontFamily: "Oswald, sans-serif", marginLeft: 8, flexShrink: 0 }}>${ln.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span style={{ fontFamily: "Oswald, sans-serif", marginLeft: 8, flexShrink: 0 }}>{usd(ln.price)}</span>
                   </div>
                 ))}
               </div>
@@ -604,7 +606,7 @@ function StatusContent() {
               <div className="wo" key={i}>
                 <b style={{ color: "#7fb6ff", minWidth: 84, display: "inline-block", flexShrink: 0 }}>{b.name}</b>
                 <span style={{ flex: 1, color: "#cfd2da", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.blurb}</span>
-                <span style={{ fontFamily: "Oswald, sans-serif", marginLeft: 8, flexShrink: 0 }}>${Math.round(b.total).toLocaleString()}</span>
+                <span style={{ fontFamily: "Oswald, sans-serif", marginLeft: 8, flexShrink: 0 }}>{usd(b.total)}</span>
               </div>
             ))}
           </div>
@@ -645,7 +647,7 @@ function StatusContent() {
                       </div>
                     )}
                     <div style={{ fontFamily: "Oswald, sans-serif", fontSize: 13, textTransform: "uppercase", letterSpacing: ".04em", color: hue, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{TIER_NAME[key]}</div>
-                    <div style={{ fontFamily: "Oswald, sans-serif", fontSize: 20, fontWeight: 700, color: "#fff", marginTop: 4 }}>${Math.round(tierTotals[key]).toLocaleString()}</div>
+                    <div style={{ fontFamily: "Oswald, sans-serif", fontSize: 20, fontWeight: 700, color: "#fff", marginTop: 4 }}>{usd(tierTotals[key])}</div>
                     {count > 0 && <div style={{ fontSize: 11, color: "#8a8a99", marginTop: 2 }}>{count} item{count === 1 ? "" : "s"}</div>}
                     {locked ? (
                       isSel && <div style={{ fontSize: 11, color: hue, marginTop: 6 }}>✓ Accepted</div>
@@ -707,19 +709,19 @@ function StatusContent() {
         {job.total > 0 && (
           <div className="total">
             <div style={{ minWidth: 0 }}>
-              <div className="lbl" style={{ margin: 0, color: "#3ee08f" }}>{paidUp ? "Amount Paid" : showTierPicker ? `${TIER_NAME[job.client_signature && acceptedTier ? acceptedTier : selectedTier]} Option` : "Quote Total"}</div>
-              <div className="n">${effectiveTotal.toLocaleString()}</div>
+              <div className="lbl" style={{ margin: 0, color: "#3ee08f" }}>{!paidUp && showTierPicker ? `${TIER_NAME[job.client_signature && acceptedTier ? acceptedTier : selectedTier]} Option` : tag.label}</div>
+              <div className="n">{usd(effectiveTotal)}</div>
               {discount && (
                 <div style={{ fontSize: 13, color: "#3ee08f", marginTop: 3 }}>
                   ✓ {discount.label && discount.label.trim()
                     ? discount.label.trim()
                     : (discount.type === "percent"
                         ? `${discount.value}% discount applied`
-                        : `$${discount.value.toFixed(2)} discount applied`)}
+                        : `${usd(discount.value)} discount applied`)}
                 </div>
               )}
             </div>
-            <span className="chip" style={{ background: "rgba(0,204,102,.16)", color: "#3ee08f" }}>{paidUp ? "Paid" : "Quote"}</span>
+            <span className="chip" style={{ background: "rgba(0,204,102,.16)", color: "#3ee08f" }}>{tag.chip}</span>
           </div>
         )}
 
@@ -833,7 +835,7 @@ function StatusContent() {
                   />
                   <label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer", fontSize: 14, color: "#8a8a99", marginBottom: 11 }}>
                     <input type="checkbox" checked={authorized} onChange={(e) => setAuthorized(e.target.checked)} style={{ marginTop: 2, cursor: "pointer", flexShrink: 0, width: 18, height: 18, minHeight: 0, padding: 0 }} />
-                    <span>I authorize {org?.name || "this contractor"} to perform the {showTierPicker ? `${TIER_NAME[selectedTier]} option` : "work"} described above for ${effectiveTotal.toFixed(2)}.</span>
+                    <span>I authorize {org?.name || "this contractor"} to perform the {showTierPicker ? `${TIER_NAME[selectedTier]} option` : "work"} described above for {usd(effectiveTotal)}.</span>
                   </label>
                   <button className="btn glow-green" onClick={submitTypedSignature} disabled={!typedName.trim() || !authorized || submittingSig}>
                     <Icon name="check" size={17} /> {submittingSig ? "Saving…" : "Approve & Sign"}
@@ -883,7 +885,7 @@ function StatusContent() {
           <div className="card">
             <div className="lbl">Bank payment on its way</div>
             <p style={{ fontSize: 14, color: "#c9ccd6", lineHeight: 1.5, margin: 0 }}>
-              Your bank payment of <b>${clearing.toFixed(2)}</b> is clearing. Bank transfers take about 4 business days.
+              Your bank payment of <b>{usd(clearing)}</b> is clearing. Bank transfers take about 4 business days.
               {balanceDue > 0.009 ? " It's already taken off what you owe below." : " There's nothing more to pay right now."}
             </p>
           </div>
@@ -936,11 +938,11 @@ function StatusContent() {
               </>
             )}
             <button className="btn glow-gold" onClick={startDeposit} disabled={depositLoading || payAmount <= 0}>
-              <Icon name="pay" size={17} /> {depositLoading ? "Redirecting…" : `Pay $${(payAmount + tipAmount).toFixed(2)} now`}
+              <Icon name="pay" size={17} /> {depositLoading ? "Redirecting…" : `Pay ${usd(payAmount + tipAmount)} now`}
             </button>
             {tipAmount > 0 && (
               <p style={{ fontSize: 12, color: "#8a8a99", textAlign: "center", margin: "7px 0 0" }}>
-                Includes a ${tipAmount.toFixed(2)} tip. Thank you!
+                Includes a {usd(tipAmount)} tip. Thank you!
               </p>
             )}
             {org?.card_on_file_enabled && (
@@ -952,9 +954,9 @@ function StatusContent() {
             {billing && payError && <p style={{ fontSize: 13, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}
             <p style={{ fontSize: 12, color: "#666", textAlign: "center", margin: "9px 0 0" }}>
               {usesDejavoo(org) ? "Secure card checkout." : "Secure checkout via Stripe."}
-              {paidToDate > 0 && (billing ? ` $${paidToDate.toFixed(2)} already paid of $${effectiveTotal.toFixed(2)}.` : ` $${paidToDate.toFixed(2)} already paid.`)}
-              {clearing > 0 && ` $${clearing.toFixed(2)} bank payment clearing.`}
-              {remainingAfterPay > 0 && (billing ? ` Remaining $${remainingAfterPay.toFixed(2)} still due after this payment.` : ` Remaining $${remainingAfterPay.toFixed(2)} due on completion.`)}
+              {paidToDate > 0 && (billing ? ` ${usd(paidToDate)} already paid of ${usd(effectiveTotal)}.` : ` ${usd(paidToDate)} already paid.`)}
+              {clearing > 0 && ` ${usd(clearing)} bank payment clearing.`}
+              {remainingAfterPay > 0 && (billing ? ` Remaining ${usd(remainingAfterPay)} still due after this payment.` : ` Remaining ${usd(remainingAfterPay)} due on completion.`)}
             </p>
             {!billing && payError && <p style={{ fontSize: 13, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}
           </div>

@@ -14,6 +14,7 @@ import {
   balanceDue, invoiceChannel, invoiceReminderDue, MAX_INVOICE_REMINDERS, readBankPending,
   type InvoiceChannel, type InvoiceReminderJob,
 } from "@/lib/invoice-reminder";
+import { usd } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -150,8 +151,8 @@ async function handle(req: NextRequest): Promise<NextResponse> {
       type: "invoice_reminder",
       title: via === "owner" ? "Invoice reminder needed" : via === "sms" ? "Invoice reminder texted" : "Invoice reminder emailed",
       body: via === "owner"
-        ? `$${amount.toFixed(2)} is still due from ${who} for ${where}. It couldn't go out automatically (no text consent or email on file), so reach out yourself.`
-        : `${via === "sms" ? "Texted" : "Emailed"} ${who} about the $${amount.toFixed(2)} still due for ${where} (reminder ${ord}).`,
+        ? `${usd(amount)} is still due from ${who} for ${where}. It couldn't go out automatically (no text consent or email on file), so reach out yourself.`
+        : `${via === "sms" ? "Texted" : "Emailed"} ${who} about the ${usd(amount)} still due for ${where} (reminder ${ord}).`,
     });
   }
 

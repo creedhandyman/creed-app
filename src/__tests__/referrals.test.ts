@@ -38,7 +38,7 @@ describe("referral rules", () => {
       { status: "applied", reward_cents: 2500 },
       { status: "pending", reward_cents: 0 },
     ])).toBe(3500);
-    expect(fmtCents(2500)).toBe("$25");
+    expect(fmtCents(2500)).toBe("$25.00");
     expect(fmtCents(2550)).toBe("$25.50");
   });
 });

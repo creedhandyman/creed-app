@@ -2,6 +2,7 @@ import type { FlipDraw, FlipProject, Organization } from "./types";
 import type { FlipLine, ResaleData } from "./flip";
 import { drawFee } from "./flip";
 import { wrapPrint } from "./print-template";
+import { usd } from "@/lib/money";
 
 /* Flip Mode — a draw request for the lender: the loan, where this draw sits
    against the rehab holdback, the finished work and per-job progress behind
@@ -10,7 +11,7 @@ import { wrapPrint } from "./print-template";
 
 const esc = (s: unknown) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const money = (n: number) => `$${(Math.round(n * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number) => usd(Math.round(n * 100) / 100);
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const fmtDate = (ymd?: string) => (ymd ? new Date(`${ymd}T12:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "");
 

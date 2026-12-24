@@ -2,6 +2,7 @@ import type { FlipProject, Organization } from "./types";
 import type { ResaleData, ResalePhoto } from "./flip";
 import { compsArv } from "./flip";
 import { wrapPrint } from "./print-template";
+import { usd } from "@/lib/money";
 
 /* Flip Mode — the resale package: a one-page-ish sheet for the listing agent,
    buyers or an appraiser. What was done (finished work only, from the linked
@@ -21,7 +22,7 @@ export interface ResaleOptions {
 
 const esc = (s: unknown) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
+const money = (n: number) => usd(n);
 
 const PERMIT_LABEL: Record<string, string> = {
   needed: "Permit needed",
@@ -101,10 +102,10 @@ ${grid(data.renders)}`
     ? `<h2>Nearby Sales</h2>
 <table><thead><tr><th>Address</th><th>Status</th><th class="r">Price</th><th class="r">Sq ft</th><th class="r">$/sq ft</th></tr></thead><tbody>${comps
         .map(
-          (c) => `<tr><td>${esc(c.address || "—")}</td><td>${c.status === "pending" ? "Pending" : "Sold"}</td><td class="r">${c.price ? money(c.price) : "—"}</td><td class="r">${c.sqft ? Number(c.sqft).toLocaleString() : "—"}</td><td class="r">${c.price && c.sqft ? `$${Math.round(c.price / c.sqft)}` : "—"}</td></tr>`,
+          (c) => `<tr><td>${esc(c.address || "—")}</td><td>${c.status === "pending" ? "Pending" : "Sold"}</td><td class="r">${c.price ? money(c.price) : "—"}</td><td class="r">${c.sqft ? Number(c.sqft).toLocaleString() : "—"}</td><td class="r">${c.price && c.sqft ? usd(c.price / c.sqft) : "—"}</td></tr>`,
         )
         .join("")}</tbody></table>
-${est ? `<div style="font-size:12.5px;margin:8px 0 14px">Average <b>$${Math.round(est.ppsf)}/sq ft</b> across ${est.count} sale${est.count === 1 ? "" : "s"}${
+${est ? `<div style="font-size:12.5px;margin:8px 0 14px">Average <b>${usd(est.ppsf)}/sq ft</b> across ${est.count} sale${est.count === 1 ? "" : "s"}${
         est.arv > 0 ? ` &times; ${Number(p.sqft).toLocaleString()} sq ft = <b>${money(est.arv)}</b>` : ""
       }.</div>` : ""}`
     : "";

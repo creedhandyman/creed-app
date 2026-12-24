@@ -28,6 +28,7 @@ import {
   activeDejavoo, credsFromRow, hppToken, loadProcessorRow, type DejavooCreds,
 } from "./processor-creds";
 import { fulfillJobPayment, recordJobRefund, type RecordPaymentResult } from "./payment-fulfillment";
+import { usd } from "@/lib/money";
 
 /** The ledger key of a Dejavoo charge (payments.stripe_session_id). */
 export const ledgerKey = (ref: string) => `dv_${ref}`;
@@ -307,7 +308,7 @@ export async function refundDejavooPayment(
   if (left <= 0) return { ok: false, status: 400, error: "This payment is already fully refunded" };
   const want = p.amountCents == null ? left : Math.round(p.amountCents);
   if (!(want > 0)) return { ok: false, status: 400, error: "Enter an amount to refund" };
-  if (want > left) return { ok: false, status: 400, error: `At most $${(left / 100).toFixed(2)} can be refunded` };
+  if (want > left) return { ok: false, status: 400, error: `At most ${usd(left / 100)} can be refunded` };
 
   const creds = credsFromRow(await loadProcessorRow(supabase, p.orgId));
   if (!creds) return { ok: false, status: 400, error: "Dejavoo isn't set up (Ops → Settings → Payments)" };

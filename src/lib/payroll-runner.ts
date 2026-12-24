@@ -19,6 +19,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { wrapPrint } from "./print-template";
 import { isHex } from "./brand";
+import { usd } from "@/lib/money";
 
 export type StubJob = { job: string; hrs: number; amount: number };
 export type StubBonus = { name: string; amount: number };
@@ -51,12 +52,12 @@ export function buildStubHtml(s: StubInput): string {
     String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const jobRows = s.jobs
     .map((j) =>
-      `<tr><td>${esc(j.job)}</td><td class="r">${j.hrs.toFixed(2)}</td><td class="r">$${j.amount.toFixed(2)}</td></tr>`,
+      `<tr><td>${esc(j.job)}</td><td class="r">${j.hrs.toFixed(2)}</td><td class="r">${usd(j.amount)}</td></tr>`,
     )
     .join("");
   const bonusRows = s.bonuses
     .map((b) =>
-      `<tr><td><span style="color:#9d4edd;font-weight:600">★ ${esc(b.name)}</span></td><td class="r dim">Bonus</td><td class="r">$${b.amount.toFixed(2)}</td></tr>`,
+      `<tr><td><span style="color:#9d4edd;font-weight:600">★ ${esc(b.name)}</span></td><td class="r dim">Bonus</td><td class="r">${usd(b.amount)}</td></tr>`,
     )
     .join("");
 
@@ -72,7 +73,7 @@ export function buildStubHtml(s: StubInput): string {
   </div>
   <div class="box">
     <div class="label">Hourly Rate</div>
-    <div class="value">$${s.rate}/hr</div>
+    <div class="value">${usd(s.rate)}/hr</div>
   </div>
 </section>
 
@@ -96,12 +97,12 @@ export function buildStubHtml(s: StubInput): string {
     <span class="muted">Total Hours</span><span style="font-family:Oswald,sans-serif">${s.totalHrs.toFixed(2)}</span>
   </div>
   <div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0">
-    <span class="muted">Labor (${s.totalHrs.toFixed(2)} × $${s.rate}/hr)</span><span style="font-family:Oswald,sans-serif">$${s.laborPay.toFixed(2)}</span>
+    <span class="muted">Labor (${s.totalHrs.toFixed(2)} × ${usd(s.rate)}/hr)</span><span style="font-family:Oswald,sans-serif">${usd(s.laborPay)}</span>
   </div>
-  ${s.totalBonus > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:#9d4edd"><span>★ Quest Bonuses (${s.bonuses.length})</span><span style="font-family:Oswald,sans-serif">$${s.totalBonus.toFixed(2)}</span></div>` : ""}
+  ${s.totalBonus > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:#9d4edd"><span>★ Quest Bonuses (${s.bonuses.length})</span><span style="font-family:Oswald,sans-serif">${usd(s.totalBonus)}</span></div>` : ""}
   <div style="display:flex;justify-content:space-between;align-items:center;border-top:2px solid ${accent};margin-top:10px;padding-top:12px">
     <span style="font-family:Oswald,sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:${accent}">Net Pay</span>
-    <span style="font-family:Oswald,sans-serif;font-size:28px;font-weight:700;color:${accent}">$${s.totalPay.toFixed(2)}</span>
+    <span style="font-family:Oswald,sans-serif;font-size:28px;font-weight:700;color:${accent}">${usd(s.totalPay)}</span>
   </div>
 </section>
 

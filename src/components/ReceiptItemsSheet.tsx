@@ -15,8 +15,9 @@ import { storedItems } from "@/lib/receipt-lines";
 import { isPrivatePath, signReceiptPaths } from "@/lib/receipt-storage";
 import type { Receipt } from "@/lib/types";
 import { t } from "@/lib/i18n";
+import { usd } from "@/lib/money";
 
-const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toFixed(2)}`;
+const money = (n: number) => `${n < 0 ? "−" : ""}${usd(Math.abs(n))}`;
 
 export default function ReceiptItemsSheet({ receipt, onViewPhoto, onClose }: {
   receipt: Receipt;

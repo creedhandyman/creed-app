@@ -11,6 +11,7 @@ import TopBar from "@/components/TopBar";
 import { t } from "@/lib/i18n";
 import { goWithIntent } from "@/lib/nav-intent";
 import QuickBooksExportSheet from "@/components/QuickBooksExportSheet";
+import { usd } from "@/lib/money";
 
 type Range = "week" | "month" | "quarter" | "year" | "all";
 
@@ -95,17 +96,13 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
   const owedNow = jobs
     .filter((j) => j.status === "invoiced" && !j.archived)
     .reduce((s, j) => s + balanceDue(j), 0);
-  const roundMoney = (n: number) => Math.round(n).toLocaleString();
-  // The template carries the "$" right before {kept}: swap both together so a
-  // loss month reads "-$850", not "$-850". (Function replacer: a "$" in the
-  // replacement string would otherwise be read as a replace pattern.)
-  const keptRounded = Math.round(monthSnap.netProfit);
-  const keptMoney = (keptRounded < 0 ? "-$" : "$") + Math.abs(keptRounded).toLocaleString();
+  // Function replacers: a "$" in a plain replacement string can be read as a
+  // replace pattern.
   const headline = t("fin.headline")
     .replace("{month}", now.toLocaleDateString("en-US", { month: "long" }))
-    .replace("{earned}", roundMoney(monthSnap.completedRevenue))
-    .replace("${kept}", () => keptMoney)
-    .replace("{owed}", roundMoney(owedNow));
+    .replace("{earned}", () => usd(monthSnap.completedRevenue))
+    .replace("{kept}", () => usd(monthSnap.netProfit))
+    .replace("{owed}", () => usd(owedNow));
 
   // A/R card → Jobs, Billing tab filtered to unpaid (one-shot handoff Jobs
   // reads on mount).
@@ -135,7 +132,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
   // were accepted?". Denominator must be issuedQuotes, NOT rangeJobs (which
   // would include leads that haven't been quoted yet).
   const closeRate = issuedQuotes.length > 0 ? Math.round((accepted.length / issuedQuotes.length) * 100) : 0;
-  const avgJobSize = completed.length > 0 ? Math.round(completedRevenue / completed.length) : 0;
+  const avgJobSize = completed.length > 0 ? completedRevenue / completed.length : 0;
 
   // Revenue by trade
   const byTrade: Record<string, { revenue: number; jobs: number }> = {};
@@ -247,15 +244,14 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
       const netProfit = grossProfit - totalOpex;
       const netMargin = completedRevenue > 0 ? (netProfit / completedRevenue) * 100 : 0;
 
-      const fmt$ = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       const sectionRow = (label: string) =>
         `<tr><td colspan="2" style="background:#f0f4f8;color:#2E75B6;font-family:Oswald,sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-top:2px solid #2E75B6">${label}</td></tr>`;
       const lineRow = (label: string, amount: number, indent = false) =>
-        `<tr><td style="${indent ? "padding-left:24px;" : ""}padding:4px 10px">${label}</td><td style="text-align:right;padding:4px 10px;font-family:Oswald,sans-serif">${fmt$(amount)}</td></tr>`;
+        `<tr><td style="${indent ? "padding-left:24px;" : ""}padding:4px 10px">${label}</td><td style="text-align:right;padding:4px 10px;font-family:Oswald,sans-serif">${usd(amount)}</td></tr>`;
       const subtotalRow = (label: string, amount: number) =>
-        `<tr style="font-weight:600;border-top:1px solid #ddd"><td style="padding:6px 10px">${label}</td><td style="text-align:right;padding:6px 10px;font-family:Oswald,sans-serif">${fmt$(amount)}</td></tr>`;
+        `<tr style="font-weight:600;border-top:1px solid #ddd"><td style="padding:6px 10px">${label}</td><td style="text-align:right;padding:6px 10px;font-family:Oswald,sans-serif">${usd(amount)}</td></tr>`;
       const totalRow = (label: string, amount: number, color: string) =>
-        `<tr style="font-weight:700;font-size:14px;border-top:2px solid ${color}"><td style="padding:8px 10px;color:${color}">${label}</td><td style="text-align:right;padding:8px 10px;font-family:Oswald,sans-serif;color:${color}">${fmt$(amount)}</td></tr>`;
+        `<tr style="font-weight:700;font-size:14px;border-top:2px solid ${color}"><td style="padding:8px 10px;color:${color}">${label}</td><td style="text-align:right;padding:8px 10px;font-family:Oswald,sans-serif;color:${color}">${usd(amount)}</td></tr>`;
       const marginRow = (label: string, pct: number) =>
         `<tr><td style="padding:4px 10px;color:#666">${label}</td><td style="text-align:right;padding:4px 10px;font-family:Oswald,sans-serif;color:#666">${pct.toFixed(1)}%</td></tr>`;
 
@@ -283,7 +279,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
     ${totalRow("Gross Profit", grossProfit, "#2E75B6")}
     ${marginRow("Gross Margin", grossMargin)}
     ${sectionRow("Operating Expenses")}
-    ${lineRow(`Mileage (${totalMiles.toFixed(1)} mi × $${IRS_RATE.toFixed(2)})`, mileageExpense, true)}
+    ${lineRow(`Mileage (${totalMiles.toFixed(1)} mi × ${usd(IRS_RATE)})`, mileageExpense, true)}
     ${subtotalRow("Total Operating Expenses", totalOpex)}
     ${totalRow("Net Profit", netProfit, netProfit >= 0 ? "#00cc66" : "#C00000")}
     ${marginRow("Net Margin", netMargin)}
@@ -296,13 +292,13 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
     <tr><td>Jobs in period</td><td style="text-align:right;font-family:Oswald,sans-serif">${rangeJobs.length}</td></tr>
     <tr><td>Jobs completed</td><td style="text-align:right;font-family:Oswald,sans-serif">${completed.length}</td></tr>
     <tr><td>Jobs paid</td><td style="text-align:right;font-family:Oswald,sans-serif">${paid.length}</td></tr>
-    <tr><td>Average job size</td><td style="text-align:right;font-family:Oswald,sans-serif">${fmt$(avgJobSize)}</td></tr>
+    <tr><td>Average job size</td><td style="text-align:right;font-family:Oswald,sans-serif">${usd(avgJobSize)}</td></tr>
     <tr><td>Close rate</td><td style="text-align:right;font-family:Oswald,sans-serif">${closeRate}%</td></tr>
   </table>
 </section>
 
 <div style="margin-top:24px;padding-top:12px;border-top:1px solid #ddd;font-size:11px;color:#888">
-  Generated ${today}. Cash-basis: revenue is from jobs marked complete/invoiced/paid in the period; direct labor reflects ALL crew hours logged in the period (including hours on jobs not yet finished). ${actualMaterialsSpent > 0 ? "Material costs reflect actual receipt data for the period." : "Material costs reflect amounts charged to clients (no receipt data for this period)."} Mileage at the IRS standard rate of $${IRS_RATE.toFixed(2)}/mi.${crewCostOnActive > 0 ? ` Of $${fmt$(crewCost).slice(1)} total labor, $${fmt$(crewCostOnActive).slice(1)} is on still-active jobs.` : ""}
+  Generated ${today}. Cash-basis: revenue is from jobs marked complete/invoiced/paid in the period; direct labor reflects ALL crew hours logged in the period (including hours on jobs not yet finished). ${actualMaterialsSpent > 0 ? "Material costs reflect actual receipt data for the period." : "Material costs reflect amounts charged to clients (no receipt data for this period)."} Mileage at the IRS standard rate of ${usd(IRS_RATE)}/mi.${crewCostOnActive > 0 ? ` Of ${usd(crewCost)} total labor, ${usd(crewCostOnActive)} is on still-active jobs.` : ""}
 </div>
 `;
 
@@ -410,9 +406,9 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
 
       {/* P&L stat cards (mock: Revenue / Crew cost / Net profit / Margin) */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9, marginBottom: 13 }}>
-        {statCard("Revenue", `$${completedRevenue.toLocaleString()}`, "var(--color-success)", `${completed.length} jobs`)}
-        {statCard("Crew cost", `$${Math.round(crewCost).toLocaleString()}`, "var(--color-accent-red)", `${rangeEntries.length} entries`)}
-        {statCard("Net profit", `$${Math.round(profit).toLocaleString()}`, profit >= 0 ? "var(--color-success)" : "var(--color-accent-red)", "after materials")}
+        {statCard("Revenue", usd(completedRevenue), "var(--color-success)", `${completed.length} jobs`)}
+        {statCard("Crew cost", usd(crewCost), "var(--color-accent-red)", `${rangeEntries.length} entries`)}
+        {statCard("Net profit", usd(profit), profit >= 0 ? "var(--color-success)" : "var(--color-accent-red)", "after materials")}
         {statCard("Margin", `${completedRevenue > 0 ? Math.round((profit / completedRevenue) * 100) : 0}%`, "var(--color-primary)", "of revenue")}
       </div>
 
@@ -437,7 +433,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
             </h4>
             <div style={{ display: "flex", height: 16, borderRadius: 8, overflow: "hidden", marginBottom: 10 }}>
               {data.map((p) => (
-                <div key={p.key} title={`${p.label}: $${p.total.toLocaleString()}`} style={{ width: `${(p.total / total) * 100}%`, background: p.color }} />
+                <div key={p.key} title={`${p.label}: ${usd(p.total)}`} style={{ width: `${(p.total / total) * 100}%`, background: p.color }} />
               ))}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 14px" }}>
@@ -445,7 +441,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
                 <div key={p.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, minWidth: 108 }}>
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: p.color }} />
                   {p.label}
-                  <span style={{ marginLeft: "auto", fontFamily: "Oswald", fontWeight: 600, color: "var(--color-dim)" }}>${p.total.toLocaleString()}</span>
+                  <span style={{ marginLeft: "auto", fontFamily: "Oswald", fontWeight: 600, color: "var(--color-dim)" }}>{usd(p.total)}</span>
                 </div>
               ))}
             </div>
@@ -492,34 +488,34 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
           <div style={{ fontSize: 15, lineHeight: 2 }}>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span>Revenue (jobs completed)</span>
-              <span style={{ fontFamily: "Oswald", color: "var(--color-success)" }}>${completedRevenue.toLocaleString()}</span>
+              <span style={{ fontFamily: "Oswald", color: "var(--color-success)" }}>{usd(completedRevenue)}</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span className="dim">&nbsp;&nbsp;Labor charged</span>
-              <span style={{ fontFamily: "Oswald", color: "var(--color-primary)" }}>${totalLaborCharged.toLocaleString()}</span>
+              <span style={{ fontFamily: "Oswald", color: "var(--color-primary)" }}>{usd(totalLaborCharged)}</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span className="dim">&nbsp;&nbsp;Materials charged</span>
-              <span style={{ fontFamily: "Oswald", color: "var(--color-warning)" }}>${totalMaterials.toLocaleString()}</span>
+              <span style={{ fontFamily: "Oswald", color: "var(--color-warning)" }}>{usd(totalMaterials)}</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${border}`, paddingTop: 4, marginTop: 4 }}>
               <span className="dim">
                 {actualMaterialsSpent > 0 ? `Materials (actual, ${periodReceipts.length} receipts)` : "Materials (charged proxy)"}
               </span>
-              <span style={{ fontFamily: "Oswald", color: "var(--color-accent-red)" }}>-${materialsForProfit.toLocaleString()}</span>
+              <span style={{ fontFamily: "Oswald", color: "var(--color-accent-red)" }}>-{usd(materialsForProfit)}</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span className="dim">Crew pay (on completed jobs)</span>
-              <span style={{ fontFamily: "Oswald", color: "var(--color-accent-red)" }}>-${crewCostOnCompleted.toLocaleString()}</span>
+              <span style={{ fontFamily: "Oswald", color: "var(--color-accent-red)" }}>-{usd(crewCostOnCompleted)}</span>
             </div>
             {crewCostOnActive > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", paddingLeft: 12, fontSize: 13 }}>
-                <span className="dim">↳ Plus ${crewCostOnActive.toLocaleString()} on active jobs (work-in-progress, not yet booked)</span>
+                <span className="dim">↳ Plus {usd(crewCostOnActive)} on active jobs (work-in-progress, not yet booked)</span>
               </div>
             )}
             {(crewCostPaid > 0 || crewCostOwed > 0) && (
               <div style={{ display: "flex", justifyContent: "space-between", paddingLeft: 12, fontSize: 13 }}>
-                <span className="dim">↳ Of ${crewCost.toLocaleString()} total: paid ${crewCostPaid.toLocaleString()} · owed ${crewCostOwed.toLocaleString()}</span>
+                <span className="dim">↳ Of {usd(crewCost)} total: paid {usd(crewCostPaid)} · owed {usd(crewCostOwed)}</span>
                 <span className="dim" style={{ fontFamily: "Oswald" }}>
                   {crewCostOwed > 0 ? `${Math.round((crewCostOwed / crewCost) * 100)}% unpaid` : "all paid"}
                 </span>
@@ -527,7 +523,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
             )}
             <div style={{ display: "flex", justifyContent: "space-between", borderTop: `2px solid var(--color-primary)`, paddingTop: 6, marginTop: 6 }}>
               <span style={{ fontWeight: 700, fontSize: 16 }}>Net Profit</span>
-              <span style={{ fontFamily: "Oswald", fontSize: 20, color: profit > 0 ? "var(--color-success)" : "var(--color-accent-red)" }}>${Math.round(profit).toLocaleString()}</span>
+              <span style={{ fontFamily: "Oswald", fontSize: 20, color: profit > 0 ? "var(--color-success)" : "var(--color-accent-red)" }}>{usd(profit)}</span>
             </div>
           </div>
           <div className="dim" style={{ fontSize: 14, marginTop: 6 }}>
@@ -582,14 +578,14 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
                 A/R Aging — Outstanding Invoices
               </h4>
               <span style={{ fontFamily: "Oswald", fontSize: 16, color: "var(--color-warning)" }}>
-                ${grandTotal.toLocaleString()}
+                {usd(grandTotal)}
               </span>
             </div>
             {buckets.map((b) => (
               <div key={b.label} style={{ marginBottom: 6 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 2 }}>
                   <span>{b.label} <span className="dim">({b.count})</span></span>
-                  <span style={{ fontFamily: "Oswald", color: b.color }}>${b.total.toLocaleString()}</span>
+                  <span style={{ fontFamily: "Oswald", color: b.color }}>{usd(b.total)}</span>
                 </div>
                 <div style={{ height: 6, borderRadius: 3, background: border }}>
                   <div style={{ height: "100%", borderRadius: 3, background: b.color, width: `${grandTotal > 0 ? (b.total / grandTotal) * 100 : 0}%`, transition: "width .3s" }} />
@@ -598,7 +594,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
             ))}
             {overdueTotal > 0 && (
               <div className="dim" style={{ fontSize: 13, marginTop: 6, color: "var(--color-warning)" }}>
-                ${overdueTotal.toLocaleString()} past due — worth a follow-up.
+                {usd(overdueTotal)} past due — worth a follow-up.
               </div>
             )}
             <div className="dim" style={{ fontSize: 13, marginTop: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
@@ -650,7 +646,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
             <div key={trade} style={{ marginBottom: 8 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 2 }}>
                 <span>{trade} ({data.jobs})</span>
-                <span style={{ fontFamily: "Oswald", color: "var(--color-warning)" }}>${data.revenue.toLocaleString()}</span>
+                <span style={{ fontFamily: "Oswald", color: "var(--color-warning)" }}>{usd(data.revenue)}</span>
               </div>
               <div style={{ height: 8, borderRadius: 4, background: border }}>
                 <div style={{ height: "100%", borderRadius: 4, background: "var(--color-warning)", width: `${(data.revenue / maxTradeRevenue) * 100}%` }} />
@@ -672,7 +668,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
                 <span style={{ fontWeight: 600 }}>{name}</span>
                 <span>
                   <span style={{ fontFamily: "Oswald", color: "var(--color-primary)" }}>{formatHours(data.hours)}</span>
-                  <span className="dim" style={{ marginLeft: 6 }}>${data.pay.toFixed(0)}</span>
+                  <span className="dim" style={{ marginLeft: 6 }}>{usd(data.pay)}</span>
                 </span>
               </div>
             ))
@@ -687,7 +683,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
             clientEntries.map((c) => (
               <div key={c.name + c.jobs} className="sep" style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
                 <span>{c.name} ({c.jobs})</span>
-                <span style={{ fontFamily: "Oswald", color: "var(--color-success)" }}>${c.revenue.toLocaleString()}</span>
+                <span style={{ fontFamily: "Oswald", color: "var(--color-success)" }}>{usd(c.revenue)}</span>
               </div>
             ))
           )}
@@ -698,7 +694,7 @@ export default function Financials({ setPage, embedded }: { setPage: (p: string)
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))", gap: 8 }}>
         {statCard("Total Customers", customers.length, "var(--color-primary)")}
         {statCard("Avg Rating", avgRating, "var(--color-highlight)", `${reviews.length} reviews`)}
-        {statCard("Quote Value", `$${totalQuoteValue.toLocaleString()}`, "#888", "all quotes")}
+        {statCard("Quote Value", usd(totalQuoteValue), "#888", "all quotes")}
       </div>
       </>)}
     </div>

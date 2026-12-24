@@ -21,6 +21,7 @@ import {
   addChangeOrder, canChangeOrder, cleanCoInput, coAmountText, coApprovalText, editChangeOrder, readChangeOrders,
   sendChangeOrder, CO_MAX_PER_JOB, type ChangeOrder, type CoAction, type CoStatus, type CoVia,
 } from "@/lib/change-orders";
+import { usd } from "@/lib/money";
 
 type JobLike = { id: string; status: string; client?: string | null; rooms?: unknown };
 
@@ -143,7 +144,7 @@ export default function ChangeOrders({ job, isAdmin, userName, onSend }: {
               <span className="dim" style={{ fontWeight: 400 }}>
                 {c.status === "approved" && coApprovalText(c) ? ` ${coApprovalText(c).replace(/^Approved /, "")}` : ""}
                 {c.status === "draft" && c.created_by ? ` · ${c.created_by}` : ""}
-                {isAdmin && (c.hours || c.materials) ? ` · ${[c.hours ? `${c.hours} h` : "", c.materials ? `$${c.materials} ${t("co.matShort")}` : ""].filter(Boolean).join(", ")}` : ""}
+                {isAdmin && (c.hours || c.materials) ? ` · ${[c.hours ? `${c.hours} h` : "", c.materials ? `${usd(c.materials)} ${t("co.matShort")}` : ""].filter(Boolean).join(", ")}` : ""}
               </span>
             </div>
             {isAdmin && c.status !== "void" && c.status !== "declined" && (

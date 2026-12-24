@@ -11,6 +11,7 @@ import { useStore } from "@/lib/store";
 import { apiFetch } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { Icon } from "./Icon";
+import { usd } from "@/lib/money";
 
 interface DvPayment {
   referenceId: string;
@@ -24,7 +25,7 @@ interface DvPayment {
   sandbox: boolean;
 }
 
-const money = (n: number) => `$${n.toFixed(2)}`;
+const money = (n: number) => usd(n);
 
 export default function DejavooPayments({ jobId, onChanged }: { jobId: string; onChanged?: () => void }) {
   const toast = useStore((s) => s.showToast);

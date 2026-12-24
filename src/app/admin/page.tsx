@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { usd } from "@/lib/money";
 
 interface AdminData {
   totalOrgs: number;
@@ -123,9 +124,9 @@ export default function AdminPage() {
 
       {/* Revenue stats */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 20 }}>
-        {statCard("Quote Value", `$${data.totalQuoteValue.toLocaleString()}`, "#2E75B6", "all quotes")}
-        {statCard("Paid Revenue", `$${data.totalRevenue.toLocaleString()}`, "#00cc66", "completed jobs")}
-        {statCard("Platform Fees", `$${data.platformFees.toFixed(2)}`, "#ff8800", "collected · 0.5%")}
+        {statCard("Quote Value", usd(data.totalQuoteValue), "#2E75B6", "all quotes")}
+        {statCard("Paid Revenue", usd(data.totalRevenue), "#00cc66", "completed jobs")}
+        {statCard("Platform Fees", usd(data.platformFees), "#ff8800", "collected · 0.5%")}
         {statCard("Subscriptions", data.activeSubscriptions, "#00cc66", `${data.trialOrgs} on trial`)}
       </div>
 
@@ -185,7 +186,7 @@ export default function AdminPage() {
                   <td style={{ padding: "6px 8px", color: "#2E75B6", fontFamily: "Oswald" }}>{o.users}</td>
                   <td style={{ padding: "6px 8px", color: "#ff8800", fontFamily: "Oswald" }}>{o.jobs}</td>
                   <td style={{ padding: "6px 8px", color: "#ffcc00", fontFamily: "Oswald" }}>{o.reviews}</td>
-                  <td style={{ padding: "6px 8px", color: "#00cc66", fontFamily: "Oswald" }}>${o.revenue.toLocaleString()}</td>
+                  <td style={{ padding: "6px 8px", color: "#00cc66", fontFamily: "Oswald" }}>{usd(o.revenue)}</td>
                   <td style={{ padding: "6px 8px" }}>
                     <span style={{ fontSize: 13, padding: "2px 6px", borderRadius: 4, background: statusColor(o.status) + "22", color: statusColor(o.status) }}>{o.status}</span>
                   </td>

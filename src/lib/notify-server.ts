@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import webpush from "web-push";
 import { normalizePhone, sendSms } from "@/lib/sms";
 import { ordinal } from "@/lib/quote-followup";
+import { usd } from "@/lib/money";
 
 /**
  * Server-only notification helpers. Shared by /api/notify (job assigned)
@@ -277,7 +278,7 @@ export async function notifyJobPaid(
       .filter((r) => r.id !== p.excludeUserId);
     if (!recipients.length) return;
 
-    const amt = `$${(Number(p.paidNow) || 0).toFixed(2)}`;
+    const amt = usd(Number(p.paidNow) || 0);
     const balance = Math.max(0, (Number(p.total) || 0) - (Number(p.amountPaid) || 0));
     const title = p.fullyPaid ? "Paid in full" : "Payment received";
     // Overpaid (two checkout pages both paid, cash logged mid-checkout): say
@@ -286,12 +287,12 @@ export async function notifyJobPaid(
     const back = Number(p.refunded) || 0;
     const overNote = over > 0.009
       ? back > 0.009
-        ? ` Overpaid by $${over.toFixed(2)}; $${back.toFixed(2)} was refunded to the customer automatically.`
-        : ` Overpaid by $${over.toFixed(2)}; please refund the extra in Stripe.`
+        ? ` Overpaid by ${usd(over)}; ${usd(back)} was refunded to the customer automatically.`
+        : ` Overpaid by ${usd(over)}; please refund the extra in Stripe.`
       : "";
     const body = (p.fullyPaid
       ? `${amt} for ${property}${who} — paid in full.`
-      : `${amt} for ${property}${who} · balance $${balance.toFixed(2)}.`) + overNote;
+      : `${amt} for ${property}${who} · balance ${usd(balance)}.`) + overNote;
 
     // Idempotency backstop for the degraded / transient case the call-site
     // !alreadyRecorded gate can't cover (see the function doc). Both fulfillment
@@ -347,7 +348,7 @@ export async function notifyQuoteApproved(
     if (!recipients.length) return;
     const who = p.client || "Your customer";
     const what = p.property || "their job";
-    const amt = `$${(Number(p.total) || 0).toFixed(2)}`;
+    const amt = usd(Number(p.total) || 0);
     const co = p.changeOrder;
     const title = co ? (co.declined ? "Change order declined" : "Change order approved") : "Quote approved";
     const body = co
@@ -385,7 +386,7 @@ export async function notifyQuoteViewed(
     if (!recipients.length) return;
     const who = p.client || "Your customer";
     const what = p.property || "their quote";
-    const amt = Number(p.total) > 0 ? ` (${`$${Number(p.total).toFixed(2)}`})` : "";
+    const amt = Number(p.total) > 0 ? ` (${usd(Number(p.total))})` : "";
     const again = p.viewCount > 1 ? ` again (${ordinal(p.viewCount)} time)` : "";
     const title = p.viewCount > 1 ? "Quote opened again" : "Quote opened";
     const body = `${who} opened ${what}${amt}${again}. Good time to follow up.`;

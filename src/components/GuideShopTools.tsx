@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { Icon } from "./Icon";
 import ShopItemSheet, { type ShopDraft } from "./ShopItemSheet";
 import { orderShopList, type GuideShopItem } from "@/lib/guide-shop";
+import { usd } from "@/lib/money";
 
 /**
  * The Guide's Shopping list + Tools checklist — ONE component shared by Work
@@ -117,10 +118,10 @@ export default function GuideShopTools({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           <h4 style={{ fontSize: 15, color: "var(--color-warning)", display: "inline-flex", alignItems: "center", gap: 6 }}>
             <Icon name="cart" size={14} color="var(--color-warning)" />
-            {t("wv.shoppingList")} (${shopTotal.toFixed(0)})
+            {t("wv.shoppingList")} ({usd(shopTotal)})
           </h4>
           <span className="dim" style={{ fontSize: 13, fontFamily: "Oswald", letterSpacing: ".06em" }}>
-            ${shopRemaining.toFixed(0)} left
+            {usd(shopRemaining)} left
           </span>
         </div>
         {allShop.length === 0 && (
@@ -155,7 +156,7 @@ export default function GuideShopTools({
                   </span>
                 </span>
                 <span onClick={() => setShopSheet({ item: s })} style={{ color: done ? "#888" : "var(--color-success)", fontFamily: "Oswald", cursor: "pointer", flexShrink: 0, marginLeft: 8 }}>
-                  ${(s.c || 0).toFixed(0)}
+                  {usd(s.c || 0)}
                 </span>
               </div>
             </div>

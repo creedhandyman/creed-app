@@ -12,6 +12,7 @@ import { apiFetch } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { TIER_NAME, type TierKey } from "@/lib/tiers";
 import { readBlob } from "@/lib/job-blob";
+import { usd } from "@/lib/money";
 
 type Job = { id: string; client?: string | null; property?: string | null; total?: number | null; rooms?: unknown };
 type Via = "in_person" | "phone" | "paper";
@@ -88,7 +89,7 @@ export default function RecordApprovalSheet({ job, onClose }: { job: Job; onClos
       if (!res.ok) { useStore.getState().showToast(data.error || "Couldn't record the approval", "error"); setBusy(false); return; }
       await useStore.getState().loadAll();
       useStore.getState().showToast(
-        `Approved${tier ? ` — ${optName(tier)} $${Math.round(tt![tier]).toLocaleString()}` : ""}. Job moved to Accepted.`,
+        `Approved${tier ? ` — ${optName(tier)} ${usd(tt![tier])}` : ""}. Job moved to Accepted.`,
         "success",
       );
       onClose();
@@ -124,14 +125,14 @@ export default function RecordApprovalSheet({ job, onClose }: { job: Job; onClos
               {(["base", "better", "best"] as TierKey[]).map((k) => (
                 <button key={k} type="button" onClick={() => setTier(k)} style={{ ...chip(tier === k, HUE[k]), textAlign: "center", padding: "10px 6px" }}>
                   <div style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", color: HUE[k], fontWeight: 700 }}>{optName(k)}</div>
-                  <div style={{ fontFamily: "Oswald", fontSize: 18, fontWeight: 700 }}>${Math.round(tt![k]).toLocaleString()}</div>
+                  <div style={{ fontFamily: "Oswald", fontSize: 18, fontWeight: 700 }}>{usd(tt![k])}</div>
                 </button>
               ))}
             </div>
           </>
         )}
         {!tiered && (
-          <div style={{ fontSize: 14, marginBottom: 14 }}>Quote total: <b>${Math.round(Number(job.total) || 0).toLocaleString()}</b></div>
+          <div style={{ fontSize: 14, marginBottom: 14 }}>Quote total: <b>{usd(Number(job.total) || 0)}</b></div>
         )}
 
         <div className="dim" style={{ fontSize: 12, marginBottom: 6 }}>How they approved</div>
@@ -167,7 +168,7 @@ export default function RecordApprovalSheet({ job, onClose }: { job: Job; onClos
         )}
 
         <button className="bg" disabled={busy} onClick={save} style={{ width: "100%", padding: 12, fontFamily: "Oswald", fontSize: 16 }}>
-          {busy ? "Saving…" : tiered && tier ? `Approve ${optName(tier)} — $${Math.round(tt![tier]).toLocaleString()}` : "Record approval"}
+          {busy ? "Saving…" : tiered && tier ? `Approve ${optName(tier)} — ${usd(tt![tier])}` : "Record approval"}
         </button>
       </div>
     </div>

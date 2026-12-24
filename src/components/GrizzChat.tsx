@@ -16,6 +16,7 @@ import { MAX_USER_CHARS, actionDates, displayItems, parseReply, type ActionState
 import { Icon } from "./Icon";
 import Grizz, { GrizzFace } from "./Grizz";
 import AiNote from "./AiNote";
+import { usd } from "@/lib/money";
 
 interface Props {
   onClose: () => void;
@@ -160,7 +161,7 @@ function ActionCard({ name, input, state, job, week, jobId, choice, working, loc
     rows.push([t("grizzChat.act.coWork"), str(input.title, 140)]);
     rows.push([t("grizzChat.act.coPrice"), Number.isFinite(amt) && amt !== 0 ? coAmountText(amt) : t("grizzChat.act.coNoPrice")]);
     if (Number(input.hours) > 0) rows.push([t("grizzChat.act.coHours"), String(Number(input.hours))]);
-    if (Number(input.materials) > 0) rows.push([t("grizzChat.act.coMat"), `$${Number(input.materials).toFixed(2)}`]);
+    if (Number(input.materials) > 0) rows.push([t("grizzChat.act.coMat"), usd(Number(input.materials))]);
     if (str(input.note)) rows.push([t("grizzChat.act.note"), str(input.note, 1000)]);
   } else if (name === "plan_week") {
     title = t("grizzChat.act.week"); icon = "schedule";

@@ -8,6 +8,7 @@ import { formatHours } from "@/lib/dates";
 import { Icon } from "./Icon";
 import { inviteLink } from "@/lib/signup-helpers";
 import { isDismissedPayout } from "@/lib/quests";
+import { usd } from "@/lib/money";
 
 /**
  * Team Stats — supersets the old TeamSettings panel. Keeps every admin
@@ -349,7 +350,7 @@ export default function TeamStats() {
                     if (!await db.patch("profiles", m.id, { status: "active", rate })) return;
                     await loadAll();
                     useStore.getState().showToast(
-                      t("team.approvedRateToast").replace("{name}", first).replace("{rate}", rate % 1 ? rate.toFixed(2) : String(rate)),
+                      t("team.approvedRateToast").replace("{name}", first).replace("{rate}", usd(rate)),
                       "success",
                     );
                   }}
@@ -386,7 +387,7 @@ export default function TeamStats() {
         const headPad = 16 + photoSize + 12;
         const stat6 = [
           { v: formatHours(stats.totalHours), l: t("team.lifetimeHrs"), c: "#eaf0fb" },
-          { v: stats.totalEarned >= 1000 ? `$${(stats.totalEarned / 1000).toFixed(1)}k` : `$${Math.round(stats.totalEarned)}`, l: t("team.earned"), c: "var(--color-money)" },
+          { v: usd(stats.totalEarned), l: t("team.earned"), c: "var(--color-money)" },
           { v: String(stats.jobsWorked), l: t("team.jobs"), c: "#eaf0fb" },
           { v: stats.avgRating > 0 ? `${stats.avgRating.toFixed(1)}★` : "—", l: t("team.avgRating"), c: "#f5b400" },
           { v: String(stats.questsWon), l: t("team.questsWon"), c: "#c9a6ff" },
@@ -437,7 +438,7 @@ export default function TeamStats() {
                   {u.name}
                 </div>
                 <div style={{ fontSize: 10, color: "#8cc0ff", marginTop: 1, textTransform: "capitalize" }}>
-                  {u.role}{u.emp_num ? ` · #${u.emp_num}` : ""}{(isOwner || u.id === user.id) ? ` · $${u.rate}/hr` : ""}
+                  {u.role}{u.emp_num ? ` · #${u.emp_num}` : ""}{(isOwner || u.id === user.id) ? ` · ${usd(u.rate)}/hr` : ""}
                 </div>
                 <div style={{ fontSize: 9.5, color: "var(--color-dim)", marginTop: 3 }}>
                   {u.start_date ? `Since ${new Date(u.start_date).toLocaleDateString("en-US", { month: "short", year: "numeric" })} · ` : ""}{stats.tenureLabel} on team

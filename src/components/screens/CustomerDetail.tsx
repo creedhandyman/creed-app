@@ -26,6 +26,7 @@ import TextsCard from "../TextsCard";
 import CustomerMarketingCard from "../CustomerMarketingCard";
 import TextConsentCard from "../TextConsentCard";
 import MaterialSpecCard from "../MaterialSpecCard";
+import { usd } from "@/lib/money";
 
 interface Props {
   customerId: string;
@@ -701,7 +702,7 @@ export default function CustomerDetail({ customerId, onBack, embedded, onOpenJob
               <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{plan?.name || "Service plan"}</div>
-                  <div className="dim" style={{ fontSize: 12, marginTop: 2 }}>{plan ? `$${Number(plan.price).toFixed(2)} · ${INTERVAL_LABEL[plan.interval]}` : ""}</div>
+                  <div className="dim" style={{ fontSize: 12, marginTop: 2 }}>{plan ? `${usd(Number(plan.price))} · ${INTERVAL_LABEL[plan.interval]}` : ""}</div>
                   <div style={{ fontSize: 11.5, marginTop: 3, display: "flex", gap: 10, flexWrap: "wrap", color: "var(--color-dim)" }}>
                     {m.next_bill_at && <span>Next bill {fmtDate(m.next_bill_at)}</span>}
                     {m.next_visit_at && <span>Next visit {fmtDate(m.next_visit_at)}</span>}
@@ -725,7 +726,7 @@ export default function CustomerDetail({ customerId, onBack, embedded, onOpenJob
             {activePlans.map((p) => (
               <button key={p.id} className="bo" style={{ width: "100%", display: "flex", justifyContent: "space-between", marginBottom: 6, padding: "9px 12px" }} disabled={membershipBusy} onClick={() => enroll(p.id)}>
                 <span>{p.name}</span>
-                <span style={{ fontFamily: "Oswald" }}>${Number(p.price).toFixed(2)}</span>
+                <span style={{ fontFamily: "Oswald" }}>{usd(Number(p.price))}</span>
               </button>
             ))}
             <button className="bo" style={{ fontSize: 12.5, padding: "4px 10px", width: "auto" }} onClick={() => setEnrollOpen(false)}>Close</button>
@@ -748,7 +749,7 @@ export default function CustomerDetail({ customerId, onBack, embedded, onOpenJob
           </h4>
           {totalRevenue > 0 && (
             <span className="dim" style={{ fontSize: 13 }}>
-              ${paidRevenue.toFixed(0)} paid · ${totalRevenue.toFixed(0)} total
+              {usd(paidRevenue)} paid · {usd(totalRevenue)} total
             </span>
           )}
         </div>
@@ -797,7 +798,7 @@ export default function CustomerDetail({ customerId, onBack, embedded, onOpenJob
                   <span className="dim" style={{ marginLeft: 8 }}>{fmtDate(j.job_date) || fmtDate(j.created_at)}</span>
                   {j.total > 0 && (
                     <span style={{ marginLeft: 8, color: "var(--color-success)", fontFamily: "Oswald" }}>
-                      ${j.total.toFixed(0)}
+                      {usd(j.total)}
                     </span>
                   )}
                   {onOpenJob && (

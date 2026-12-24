@@ -29,6 +29,7 @@ import { parseEntryDate, formatHours } from "./dates";
 import { readBlob } from "./job-blob";
 import { visitSnap } from "./schedule-notify";
 import { readChangeOrders, coAmountText, coApprovalText } from "./change-orders";
+import { usd } from "@/lib/money";
 
 export type TimelineKind =
   | "created" | "quote_sent" | "quote_viewed" | "quote_followup" | "approved"
@@ -74,7 +75,7 @@ const ms = (iso?: string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const dayMs = (raw?: string | null): number | null => parseEntryDate(raw)?.getTime() ?? null;
-const money = (n: unknown) => `$${(Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: unknown) => `${usd(Math.round((Number(n) || 0) * 100) / 100)}`;
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 /** When a job photo was taken: the 13-digit number its file name starts with. */

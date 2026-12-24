@@ -42,6 +42,7 @@ import JobNotesBox from "../JobNotesBox";
 import LocationSharingNote from "../LocationSharingNote";
 import { readBlob, tryReadBlob, woKey } from "@/lib/job-blob";
 import { cardsOnline } from "@/lib/card-processor";
+import { usd } from "@/lib/money";
 
 function fmt(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -268,7 +269,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
   });
   const hrsToday = closedToday.reduce((sum, e) => sum + (e.hours || 0), 0);
   const nextCheck = unpaidFor(user, timeEntries);
-  const nextCheckAmt = nextCheck.rateSet ? Math.round(nextCheck.pay).toLocaleString("en-US") : "";
+  const nextCheckAmt = nextCheck.rateSet ? usd(nextCheck.pay) : "";
 
   // Clock in: create an in-progress time_entries row so admins can see who's
   // clocked in right now (same pattern Timer.tsx uses). When the caller knows
@@ -490,7 +491,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
     const itemSummary = items
       .filter((it) => it?.name)
       .slice(0, 5)
-      .map((it) => `${it.name}${it.price ? ` $${Number(it.price).toFixed(2)}` : ""}`)
+      .map((it) => `${it.name}${it.price ? ` ${usd(Number(it.price))}` : ""}`)
       .join(", ");
     const more = items.length > 5 ? ` (+${items.length - 5} more)` : "";
     const newNote = vendor
@@ -843,7 +844,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                 <Icon name="send" size={16} color="var(--color-success)" /> {t("wv.invoiceStepTitle")}
               </h4>
               <p className="dim" style={{ fontSize: 13.5, marginBottom: 8 }}>
-                {t("wv.invoiceStepSub").replace("{amt}", balanceOf(step.job).due.toFixed(2))}
+                {t("wv.invoiceStepSub").replace("{amt}", usd(balanceOf(step.job).due))}
               </p>
               <div className="dim" style={{ fontSize: 12, marginBottom: 5 }}>
                 {step.phone ? t("jobs.sendToEdit").replace("{phone}", step.phone) : t("jobs.noPhoneOnFile")}
@@ -1037,7 +1038,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                   {propCount[j.property] > 1 && <span title="Multiple jobs at this address" style={{ width: 6, height: 6, borderRadius: 3, background: "#ff4d8d", flexShrink: 0 }} />}
                 </div>
                 <div className="dim" style={{ fontSize: 13.5, marginTop: 2, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                  <span>{j.client} · ${(j.total || 0).toFixed(0)}</span>
+                  <span>{j.client} · {usd(j.total || 0)}</span>
                   <span style={{ fontSize: 12, padding: "1px 6px", borderRadius: 99, background: statusColor(j.status) + "22", color: statusColor(j.status), fontFamily: "Oswald", letterSpacing: ".06em", textTransform: "uppercase" }}>{j.status}</span>
                   <span style={{ fontFamily: "Oswald", fontSize: 13 }}>#{j.id.slice(-6).toUpperCase()}</span>
                 </div>
@@ -1319,7 +1320,7 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                           <span className="dim">{w.room}</span>
                           {matTotal > 0 && (
                             <span style={{ color: "var(--color-warning)", fontFamily: "Oswald" }}>
-                              ${matTotal.toFixed(0)} mat
+                              {usd(matTotal)} mat
                             </span>
                           )}
                           {conditionLabel && (
@@ -1360,13 +1361,13 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
                         {enriched.materials.length > 0 && (
                           <div style={{ marginBottom: 10 }}>
                             <div className="sl" style={{ fontSize: 12, marginBottom: 4 }}>
-                              {t("wv.materials")} ({matTotal > 0 ? `$${matTotal.toFixed(0)}` : "—"})
+                              {t("wv.materials")} ({matTotal > 0 ? usd(matTotal) : "—"})
                             </div>
                             {enriched.materials.map((m, mi) => (
                               <div key={mi} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "2px 0" }}>
                                 <span>{m.n}</span>
                                 <span style={{ color: "var(--color-success)", fontFamily: "Oswald", flexShrink: 0, marginLeft: 8 }}>
-                                  ${(m.c || 0).toFixed(0)}
+                                  {usd(m.c || 0)}
                                 </span>
                               </div>
                             ))}

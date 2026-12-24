@@ -12,6 +12,7 @@ import { computeQuests, parseQuestConfig } from "@/lib/quests";
 import { isStaleOpenEntry } from "@/lib/shift";
 import { payRate, isUsersEntry } from "@/lib/pay";
 import type { PayHistory } from "@/lib/types";
+import { usd } from "@/lib/money";
 
 /** Trigger a browser download of an HTML string as a .html file. Used by
  *  the per-entry Download button so the employee can save the stub
@@ -160,7 +161,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
     if (dismissing.current) return;
     const ok = await useStore.getState().showConfirm(
       t("payroll.dismissBonusTitle"),
-      t("payroll.dismissBonusBody").replace("{name}", selUser.name || "").replace("{amount}", String(q.bonus)).replace("{quest}", q.name),
+      t("payroll.dismissBonusBody").replace("{name}", selUser.name || "").replace("{amount}", usd(q.bonus)).replace("{quest}", q.name),
       { confirmLabel: t("payroll.dismissBonus"), danger: true },
     );
     if (!ok) return;
@@ -195,7 +196,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
     useStore.setState({ payHistory: prev.map((h) => (h.id === p.id ? { ...h, ...patch } : h)) });
     const ok = await db.patch("pay_history", String(p.id), patch);
     if (ok === false) useStore.setState({ payHistory: prev });
-    else if (method) useStore.getState().showToast(`${p.name || "Stub"} marked paid · $${(p.amount || 0).toFixed(2)}`, "success");
+    else if (method) useStore.getState().showToast(`${p.name || "Stub"} marked paid · ${usd(p.amount || 0)}`, "success");
   };
   const unpaidRecentStubs = (userId: string) => {
     const cutoff = Date.now() - 30 * 86400000;
@@ -246,7 +247,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
       // Confirmation step
       const confirmed = await useStore.getState().showConfirm(
         "Process Payment",
-        `${selUser.name} — ${totalHrs.toFixed(1)} hrs × $${selRate}/hr = $${totalPay.toFixed(2)}${approvedQuests.length ? ` (includes $${totalBonus} approved bonus)` : ""}. Save pay stub?`
+        `${selUser.name} — ${totalHrs.toFixed(1)} hrs × ${usd(selRate)}/hr = ${usd(totalPay)}${approvedQuests.length ? ` (includes ${usd(totalBonus)} approved bonus)` : ""}. Save pay stub?`
       );
       if (!confirmed) return;
 
@@ -294,7 +295,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
       // Bernard hit cases where the auto-fire mailto stomped on his
       // workflow and the stub print only happened once.
       useStore.getState().showToast(
-        `Pay processed: ${selUser.name} — $${result.totalPay.toFixed(2)}. Use Payment History to print / download / email.`,
+        `Pay processed: ${selUser.name} — ${usd(result.totalPay)}. Use Payment History to print / download / email.`,
         "success",
       );
       await warnUnmarked(selUser.name, result.unmarkedBonuses);
@@ -324,13 +325,13 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
       `Here's a preview of your upcoming pay:`,
       ``,
       `Hours: ${stub.totalHrs.toFixed(1)}`,
-      `Rate: $${stub.rate}/hr`,
-      `Labor: $${stub.laborPay.toFixed(2)}`,
-      ...(stub.totalBonus > 0 ? [`Bonuses: $${stub.totalBonus.toFixed(2)}`] : []),
-      `Total: $${stub.totalPay.toFixed(2)}`,
+      `Rate: ${usd(stub.rate)}/hr`,
+      `Labor: ${usd(stub.laborPay)}`,
+      ...(stub.totalBonus > 0 ? [`Bonuses: ${usd(stub.totalBonus)}`] : []),
+      `Total: ${usd(stub.totalPay)}`,
       ``,
       `Job breakdown:`,
-      ...stub.jobs.map((j) => `  ${j.job}: ${j.hrs.toFixed(1)}h → $${j.amount.toFixed(2)}`),
+      ...stub.jobs.map((j) => `  ${j.job}: ${j.hrs.toFixed(1)}h → ${usd(j.amount)}`),
       ``,
       `This is a preview only — your final pay stub will be available in the app once processed.`,
       ``,
@@ -421,7 +422,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
     const date = Number.isFinite(ms)
       ? new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" })
       : last.pay_date;
-    return t("payroll.lastRun").replace("{date}", date).replace("{amt}", Math.round(amt).toLocaleString());
+    return t("payroll.lastRun").replace("{date}", date).replace("{amt}", usd(amt));
   })();
 
   // Process All — pays everyone with a rate for their unpaid base hours via
@@ -433,7 +434,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
     const n = empRows.filter((r) => r.hasRate).length;
     const ok = await useStore.getState().showConfirm(
       "Process all payroll",
-      `Pay ${n} crew with a rate for all unpaid hours — $${processAllTotal.toFixed(2)} total. Quest bonuses aren't included (approve those per person). Safe to run; already-paid hours are never paid twice.${onClockNote ? " " + onClockNote : ""}`,
+      `Pay ${n} crew with a rate for all unpaid hours — ${usd(processAllTotal)} total. Quest bonuses aren't included (approve those per person). Safe to run; already-paid hours are never paid twice.${onClockNote ? " " + onClockNote : ""}`,
     );
     if (!ok) return;
     setProcessingAll(true);
@@ -450,7 +451,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
       const mine = (j.fired || []).find((f: { id: string }) => f.id === org?.id);
       if (mine) {
         const paidTotal = mine.paid.reduce((s: number, p: { totalPay: number }) => s + p.totalPay, 0);
-        const parts = [`Paid ${mine.paid.length} ($${paidTotal.toFixed(2)})`];
+        const parts = [`Paid ${mine.paid.length} (${usd(paidTotal)})`];
         if (mine.skipped.length) {
           const reasons = Array.from(new Set(mine.skipped.map((s: { reason: string }) => s.reason))).join(", ");
           parts.push(`${mine.skipped.length} skipped (${reasons})`);
@@ -481,7 +482,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
           <div className="cd sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("payroll.markPaidTitle")}>
             <h4 style={{ fontSize: 17, marginBottom: 4 }}>{t("payroll.markPaidTitle")}</h4>
             <div className="dim" style={{ fontSize: 14, marginBottom: 12 }}>
-              {markStub.name} · {markStub.pay_date} · <b style={{ color: "var(--color-success)" }}>${(markStub.amount || 0).toFixed(2)}</b>
+              {markStub.name} · {markStub.pay_date} · <b style={{ color: "var(--color-success)" }}>{usd(markStub.amount || 0)}</b>
             </div>
             <div className="dim" style={{ fontSize: 13, marginBottom: 8 }}>{t("payroll.paidHow")}</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -531,7 +532,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
             {[
               { l: "Staff", v: String(profiles.length) },
               { l: "Unpaid hrs", v: formatHours(teamUnpaidHours) },
-              { l: "Cycle total", v: "$" + Math.round(teamCycleTotal).toLocaleString(), c: "var(--color-money)" },
+              { l: "Cycle total", v: usd(teamCycleTotal), c: "var(--color-money)" },
             ].map((s) => (
               <div key={s.l} style={{ flex: 1, textAlign: "center" }}>
                 <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--color-dim)" }}>{s.l}</div>
@@ -568,12 +569,12 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
                   <span style={{ width: 30, height: 30, borderRadius: "50%", background: avatarBg, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Oswald", fontWeight: 600, fontSize: 11, color: avatarFg, flex: "none" }}>{r.initials}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 12.5, fontWeight: 600 }}>{r.name}</div>
-                    <div style={{ fontSize: 11, color: "var(--color-dim)" }}>{formatHours(r.hrs)} · ${r.rate}/hr</div>
+                    <div style={{ fontSize: 11, color: "var(--color-dim)" }}>{formatHours(r.hrs)} · {usd(r.rate)}/hr</div>
                     {/* Bonus waiting on review — tapping the row (this chip
                         included) opens their approval list below. */}
                     {bonus > 0 && (
                       <span style={{ fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 99, marginTop: 3, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(245,180,0,.16)", color: "#f5b400" }}>
-                        <Icon name="trophy" size={11} color="#f5b400" /> {t("payroll.bonusToReview").replace("{amt}", Math.round(bonus).toLocaleString())}
+                        <Icon name="trophy" size={11} color="#f5b400" /> {t("payroll.bonusToReview").replace("{amt}", usd(bonus))}
                       </span>
                     )}
                     {(() => {
@@ -583,13 +584,13 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
                       const amt = owed.reduce((s2, h) => s2 + (h.amount || 0), 0);
                       return (
                         <span style={{ fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 99, marginTop: 3, marginLeft: bonus > 0 ? 4 : 0, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(46,139,255,.16)", color: "#6fb0ff" }}>
-                          <Icon name="money" size={11} color="#6fb0ff" /> {t("payroll.stubsToPay").replace("{n}", String(owed.length)).replace("{amt}", Math.round(amt).toLocaleString())}
+                          <Icon name="money" size={11} color="#6fb0ff" /> {t("payroll.stubsToPay").replace("{n}", String(owed.length)).replace("{amt}", usd(amt))}
                         </span>
                       );
                     })()}
                   </div>
                   <div style={{ textAlign: "right" }}>
-                    <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 14 }}>${Math.round(r.amount).toLocaleString()}</div>
+                    <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 14 }}>{usd(r.amount)}</div>
                     <span style={{ fontSize: 11, fontWeight: 700, padding: "1px 6px", borderRadius: 99, marginTop: 3, display: "inline-block", background: r.hasRate ? "rgba(0,204,102,.16)" : "rgba(255,136,0,.16)", color: r.hasRate ? "#3ee08f" : "#ffb15e" }}>{r.hasRate ? "Ready" : "No rate"}</span>
                   </div>
                 </button>
@@ -616,7 +617,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
             className="bg"
             style={{ width: "100%", marginTop: 4, marginBottom: 14, fontSize: 14, fontFamily: "Oswald", fontWeight: 600, letterSpacing: ".4px", padding: 13, borderRadius: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, opacity: processingAll || processAllTotal <= 0 ? 0.5 : 1 }}
           >
-            <Icon name="money" size={16} /> {processingAll ? "Processing…" : `Process all · $${Math.round(processAllTotal).toLocaleString()}`}
+            <Icon name="money" size={16} /> {processingAll ? "Processing…" : `Process all · ${usd(processAllTotal)}`}
           </button>
         </>
       )}
@@ -625,7 +626,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
           approval, by-job breakdown, and per-person Process Pay. */}
       <PayrollSection
         title="Current Pay"
-        subtitle={`${selUser.name} · ${formatHours(totalHrs)} · $${totalPay.toFixed(2)}`}
+        subtitle={`${selUser.name} · ${formatHours(totalHrs)} · ${usd(totalPay)}`}
         storageKey="payroll.main.collapsed"
         defaultCollapsed={false}
       >
@@ -638,17 +639,17 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
         </div>
         <div className="cd" style={{ textAlign: "center" }}>
           <div className="sl">Rate</div>
-          <div className="sv">{selRate > 0 ? `$${selRate}/hr` : t("timer.noRate")}</div>
+          <div className="sv">{selRate > 0 ? `${usd(selRate)}/hr` : t("timer.noRate")}</div>
         </div>
         {totalBonus > 0 && (
           <div className="cd statusstrip" style={{ textAlign: "center", ["--c" as any]: "var(--color-warning)" }}>
             <div className="sl">Bonus</div>
-            <div className="sv" style={{ color: "var(--color-warning)" }}>${totalBonus}</div>
+            <div className="sv" style={{ color: "var(--color-warning)" }}>{usd(totalBonus)}</div>
           </div>
         )}
         <div className="cd" style={{ textAlign: "center" }}>
           <div className="sl">Total</div>
-          <div className="sv" style={{ color: "var(--color-success)" }}>${totalPay.toFixed(2)}</div>
+          <div className="sv" style={{ color: "var(--color-success)" }}>{usd(totalPay)}</div>
         </div>
       </div>
 
@@ -691,7 +692,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
                     <span className="dim" style={{ marginLeft: 6, fontSize: 12, fontFamily: "Oswald" }}>PENDING</span>
                   </span>
                 )}
-                <span style={{ color: approved ? "var(--color-success)" : "#888", fontFamily: "Oswald" }}>${q.bonus}</span>
+                <span style={{ color: approved ? "var(--color-success)" : "#888", fontFamily: "Oswald" }}>{usd(q.bonus)}</span>
                 {isOwner && (
                   <button
                     className="iconbtn"
@@ -762,7 +763,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
               <span>
                 {formatHours(hrs)} →{" "}
                 <span style={{ color: "var(--color-success)" }}>
-                  ${(hrs * selRate).toFixed(2)}
+                  {usd(hrs * selRate)}
                 </span>
               </span>
             </div>
@@ -849,11 +850,11 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
                 `Your pay stub for ${p.pay_date}:`,
                 ``,
                 `Hours: ${stubInput.totalHrs.toFixed(1)}`,
-                `Rate: $${stubInput.rate}/hr`,
-                `Total: $${stubInput.totalPay.toFixed(2)}`,
+                `Rate: ${usd(stubInput.rate)}/hr`,
+                `Total: ${usd(stubInput.totalPay)}`,
                 ``,
-                ...stubInput.jobs.map((j) => `  ${j.job}: ${j.hrs.toFixed(1)}h → $${j.amount.toFixed(2)}`),
-                ...(stubInput.bonuses.length ? ["", "Bonuses:", ...stubInput.bonuses.map((b) => `  ★ ${b.name}: $${b.amount.toFixed(2)}`)] : []),
+                ...stubInput.jobs.map((j) => `  ${j.job}: ${j.hrs.toFixed(1)}h → ${usd(j.amount)}`),
+                ...(stubInput.bonuses.length ? ["", "Bonuses:", ...stubInput.bonuses.map((b) => `  ★ ${b.name}: ${usd(b.amount)}`)] : []),
                 ``,
                 `The full stub is saved in the app — you can also re-print or download it any time.`,
                 ``,
@@ -879,7 +880,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
                   <span>{p.pay_date}</span>
                   <span>{formatHours(p.hours || 0)} · {p.entries || 0} entries</span>
                   <span style={{ color: "var(--color-success)", fontFamily: "Oswald" }}>
-                    ${(p.amount || 0).toFixed(2)}
+                    {usd(p.amount || 0)}
                   </span>
                   {p.paid_at ? (
                     <button
@@ -926,7 +927,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
                         >
                           <span style={{ color: "var(--color-primary)" }}>{d.job}</span>
                           <span>
-                            {formatHours(d.hrs)} → <span style={{ color: "var(--color-success)" }}>${d.amount.toFixed(2)}</span>
+                            {formatHours(d.hrs)} → <span style={{ color: "var(--color-success)" }}>{usd(d.amount)}</span>
                           </span>
                         </div>
                       ))
@@ -939,7 +940,7 @@ export default function Payroll({ embedded }: { embedded?: boolean }) {
                         {bonusDetails.map((b, bi) => (
                           <div key={bi} style={{ display: "flex", justifyContent: "space-between", fontSize: 15, padding: "1px 0" }}>
                             <span>{b.name}</span>
-                            <span style={{ color: "var(--color-success)" }}>${b.amount.toFixed(2)}</span>
+                            <span style={{ color: "var(--color-success)" }}>{usd(b.amount)}</span>
                           </div>
                         ))}
                       </>
@@ -1088,7 +1089,7 @@ function AutoPayrollPanel() {
         toast("Ran, but your org wasn't processed — make sure Auto Payroll is enabled and saved.", "warning");
       } else {
         const paidTotal = mine.paid.reduce((s: number, p: { totalPay: number }) => s + p.totalPay, 0);
-        const parts = [`Paid ${mine.paid.length} ($${paidTotal.toFixed(2)})`];
+        const parts = [`Paid ${mine.paid.length} (${usd(paidTotal)})`];
         if (mine.skipped.length) {
           const reasons = Array.from(
             new Set(mine.skipped.map((s: { reason: string }) => s.reason)),

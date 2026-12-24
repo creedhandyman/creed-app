@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { Icon } from "./Icon";
 import { coAmountText, readChangeOrders, type ChangeOrder } from "@/lib/change-orders";
+import { usd } from "@/lib/money";
 
 export default function StatusChangeOrders({ jobId, token, rooms, orgName, defaultName, total }: {
   jobId: string;
@@ -68,8 +69,8 @@ export default function StatusChangeOrders({ jobId, token, rooms, orgName, defau
           {c.note && <div style={{ fontSize: 15, color: "#b6b6c4", lineHeight: 1.45, marginTop: 5, overflowWrap: "anywhere" }}>{c.note}</div>}
           <div style={{ fontSize: 14.5, color: "#8a8a99", lineHeight: 1.45, margin: "9px 0" }}>
             {c.amount < 0
-              ? `Approving takes this off your job. Your new total would be $${(total + c.amount).toFixed(2)}.`
-              : `${orgName} won't do this extra work until you approve it. Your new total would be $${(total + c.amount).toFixed(2)}.`}
+              ? `Approving takes this off your job. Your new total would be ${usd(total + c.amount)}.`
+              : `${orgName} won't do this extra work until you approve it. Your new total would be ${usd(total + c.amount)}.`}
           </div>
           <input
             className="in"

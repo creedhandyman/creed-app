@@ -3,13 +3,14 @@ import { MAX_BIDS, subsSummary } from "@/lib/flip";
 import type { FlipBid, FlipPermitStatus, FlipSub } from "@/lib/types";
 import { t } from "@/lib/i18n";
 import { Icon } from "../Icon";
+import { usd } from "@/lib/money";
 
 /* Flip Mode — subcontracted trades on one flip (persisted on
    flip_projects.subs, JSONB). Per trade: its permit and up to 3 bids; picking
    a bid hires that sub, and what's been paid to them counts as real rehab
    spend on the dashboard (subsSummary in src/lib/flip.ts). */
 
-const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
+const money = (n: number) => usd(n);
 const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const numVal = (v: string) => (v === "" ? undefined : Number(v));
 

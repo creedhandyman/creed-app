@@ -11,6 +11,7 @@ import Icon from "./Icon";
 import { t } from "@/lib/i18n";
 import { formatHours } from "@/lib/dates";
 import type { JobMargin, Meter, MeterState } from "@/lib/job-margin";
+import { usd } from "@/lib/money";
 
 const COLOR: Record<MeterState, string> = {
   none: "var(--color-dim)",
@@ -18,7 +19,6 @@ const COLOR: Record<MeterState, string> = {
   warn: "var(--color-warning)",
   over: "var(--color-accent-red)",
 };
-const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const hrs = (n: number) => `${Math.round(n * 10) / 10}`;
 
 function Bar({ m, height }: { m: Meter; height: number }) {

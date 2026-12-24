@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { t } from "@/lib/i18n";
 import { smsHref } from "@/lib/job-send";
 import { TIER_NAME, type SendTierKey } from "@/lib/tiers";
+import { usd } from "@/lib/money";
 
 /**
  * Bottom sheet for sending something to a customer from the owner's own
@@ -40,8 +41,8 @@ export function tierSendOptions(
     ? { key: c.key, label: t("send.allTiers"), message: msgFor(allLine) }
     : {
         key: c.key,
-        label: `${t("send.tierOnly").replace("{name}", TIER_NAME[c.key])} · $${Math.round(c.total ?? 0).toLocaleString()}`,
-        message: msgFor(`Total: $${(c.total ?? 0).toFixed(2)}`),
+        label: `${t("send.tierOnly").replace("{name}", TIER_NAME[c.key])} · ${usd(c.total ?? 0)}`,
+        message: msgFor(`Total: ${usd(c.total ?? 0)}`),
       });
 }
 

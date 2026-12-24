@@ -10,6 +10,7 @@ import { JOIN_CODE_KEY, PROMO_CODE_KEY } from "@/lib/signup-helpers";
 import { applyPromoCode } from "@/lib/promo-codes";
 import { getLang, setLang, t } from "@/lib/i18n";
 import { pixelEvent } from "@/lib/meta-pixel";
+import { usd } from "@/lib/money";
 
 /**
  * Fast onboarding led by Grizz, the handyman-bear mascot. Owners: 1 business
@@ -352,7 +353,7 @@ export default function Onboarding() {
                   <input
                     value={rateDraft}
                     onChange={(e) => setRateDraft(e.target.value.replace(/[^0-9.]/g, ""))}
-                    placeholder={t("ob.ratePh").replace("{rate}", String(trade.defaultRate)).replace("{trade}", tradeName(selectedTrade).toLowerCase())}
+                    placeholder={t("ob.ratePh").replace("{rate}", usd(trade.defaultRate)).replace("{trade}", tradeName(selectedTrade).toLowerCase())}
                     inputMode="decimal"
                   />
                   <div style={{ fontSize: 11.5, color: "#8b8b99", marginTop: 4 }}>
@@ -365,7 +366,7 @@ export default function Onboarding() {
                     <Icon name="sparkle" size={13} color="#7fb6ff" /> {t("ob.setUp")}
                   </div>
                   <div className="ob-chips">
-                    <span className="ob-chip">{t("ob.rate")} <b>${parseFloat(rateDraft) > 0 ? parseFloat(rateDraft) : trade.defaultRate}/hr</b></span>
+                    <span className="ob-chip">{t("ob.rate")} <b>{usd(parseFloat(rateDraft) > 0 ? parseFloat(rateDraft) : trade.defaultRate)}/hr</b></span>
                     <span className="ob-chip">{t("ob.units")} <b>{tradeUnits(selectedTrade)}</b></span>
                     <span className="ob-chip">{t("ob.checklist").replace("{trade}", tradeName(selectedTrade))} <b>✓</b></span>
                   </div>

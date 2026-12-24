@@ -10,6 +10,7 @@
  * app, from the sender's own number, with the number and the text filled in.
  */
 import { bankClearing } from "./invoice-reminder";
+import { usd } from "@/lib/money";
 
 /** An `sms:` link that opens the phone's Messages app with the number and the
  *  text filled in. "?&body=" is the form that prefills the body on BOTH iOS
@@ -51,10 +52,10 @@ export function invoiceText(
   const prop = job.property || "your property";
   const lines = [`Hi ${name}! Here's your invoice from ${o.orgName || "us"} for ${prop}.`, ""];
   const after = [
-    ...(paid > 0 ? [`the $${paid.toFixed(2)} you already paid`] : []),
-    ...(clearing > 0 ? [`your $${clearing.toFixed(2)} bank payment, which is still clearing`] : []),
+    ...(paid > 0 ? [`the ${usd(paid)} you already paid`] : []),
+    ...(clearing > 0 ? [`your ${usd(clearing)} bank payment, which is still clearing`] : []),
   ];
-  lines.push(after.length ? `Balance due: $${due.toFixed(2)} (after ${after.join(" and ")})` : `Total due: $${due.toFixed(2)}`);
+  lines.push(after.length ? `Balance due: ${usd(due)} (after ${after.join(" and ")})` : `Total due: ${usd(due)}`);
   if (o.url) lines.push("", o.payOnline ? `View & pay online: ${o.url}` : `View your invoice: ${o.url}`);
   return lines.join("\n");
 }

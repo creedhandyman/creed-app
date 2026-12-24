@@ -21,6 +21,7 @@ import { pickReceiptPhotos } from "@/lib/image";
 import CameraModal from "./CameraModal";
 import { storedItems } from "@/lib/receipt-lines";
 import { t } from "@/lib/i18n";
+import { usd } from "@/lib/money";
 
 type Item = ReceiptItem;
 type Page = { path: string; url: string };
@@ -66,7 +67,7 @@ export default function ReceiptScanSheet({ job, initialFiles, onClose }: {
       if (scan.date) setRdate(scan.date);
       const expected = scanMismatch(scan);
       if (expected !== null) {
-        setMathWarn(`${t("jobs.receiptMathWarn")} ($${expected.toFixed(2)} vs $${scan.total.toFixed(2)})`);
+        setMathWarn(`${t("jobs.receiptMathWarn")} (${usd(expected)} vs ${usd(scan.total)})`);
       }
       const n = receiptNote(scan);
       if (n) setNote(scan.total < 0 ? `Refund — ${n}` : n);
@@ -219,7 +220,7 @@ export default function ReceiptScanSheet({ job, initialFiles, onClose }: {
                 <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {it.qty && it.qty > 1 ? `${it.qty} × ` : ""}{it.name || "Item"}
                 </span>
-                <span style={{ flexShrink: 0, fontFamily: "Oswald" }}>{typeof it.price === "number" ? `$${it.price.toFixed(2)}` : "—"}</span>
+                <span style={{ flexShrink: 0, fontFamily: "Oswald" }}>{typeof it.price === "number" ? usd(it.price) : "—"}</span>
               </div>
             ))}
           </div>
@@ -239,7 +240,7 @@ export default function ReceiptScanSheet({ job, initialFiles, onClose }: {
         </div>
 
         <button className="bg" onClick={save} disabled={busy} style={{ width: "100%", padding: 12, marginTop: 12, fontFamily: "Oswald", fontSize: 16 }}>
-          {saving ? "Saving…" : scanning ? t("jobs.scanningShort") : parseFloat(amount) < 0 ? `Save refund · −$${Math.abs(parseFloat(amount)).toFixed(2)}` : `Save receipt${parseFloat(amount) > 0 ? ` · $${parseFloat(amount).toFixed(2)}` : ""}`}
+          {saving ? "Saving…" : scanning ? t("jobs.scanningShort") : parseFloat(amount) < 0 ? `Save refund · −${usd(Math.abs(parseFloat(amount)))}` : `Save receipt${parseFloat(amount) > 0 ? ` · ${usd(parseFloat(amount))}` : ""}`}
         </button>
       </div>
     </div>

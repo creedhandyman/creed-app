@@ -16,6 +16,7 @@ import type { TimeEntry } from "@/lib/types";
 import { Icon, type IconName } from "./Icon";
 import { MaterialRunSheet } from "./MaterialRunSheet";
 import { materialRun } from "@/lib/material-run";
+import { usd } from "@/lib/money";
 
 /**
  * Home's day cards — what's today, who's out, what needs me, and the end-of-
@@ -373,15 +374,15 @@ export function OwnerDay({ setPage, openJob, openOps }: {
       { key: "toSchedule", n: phase === "wrap" ? 0 : toSchedule.length, c: "#ff9f43", icon: "schedule", text: toScheduleText, go: goDispatch },
     ].filter((r) => r.n > 0);
 
-    const sum = (list: typeof jobs) => Math.round(list.reduce((s, j) => s + balanceDue(j), 0));
+    const sum = (list: typeof jobs) => list.reduce((s, j) => s + balanceDue(j), 0);
     const nudgeN = waiting.filter((j) => needsNudge(j, now)).length;
     const invoiceAmt = sum(toInvoice);
     const unpaidAmt = sum(unpaid);
     const tiles: { k: Exclude<NeedKey, "lead">; n: number; l: string; c: string; sub: string }[] = [
       { k: "toSend", n: toSend.length, l: t("dash.toSend"), c: "#ff5b5b", sub: "" },
       { k: "waiting", n: waiting.length, l: t("dash.waitingOnCustomer"), c: "#ff9f43", sub: nudgeN ? fill(t("day.needNudge"), { n: nudgeN }) : "" },
-      { k: "toInvoice", n: toInvoice.length, l: t("dash.toInvoice"), c: "#2e8bff", sub: invoiceAmt > 0 ? fill(t("day.amtDue"), { amt: invoiceAmt.toLocaleString() }) : "" },
-      { k: "unpaid", n: unpaid.length, l: t("dash.unpaid"), c: "#7b54f0", sub: unpaidAmt > 0 ? fill(t("day.amtDue"), { amt: unpaidAmt.toLocaleString() }) : "" },
+      { k: "toInvoice", n: toInvoice.length, l: t("dash.toInvoice"), c: "#2e8bff", sub: invoiceAmt > 0 ? fill(t("day.amtDue"), { amt: usd(invoiceAmt) }) : "" },
+      { k: "unpaid", n: unpaid.length, l: t("dash.unpaid"), c: "#7b54f0", sub: unpaidAmt > 0 ? fill(t("day.amtDue"), { amt: usd(unpaidAmt) }) : "" },
     ];
 
     needsYou = (

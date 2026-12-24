@@ -16,6 +16,7 @@ import {
   groupTemplates, templateCategories, templateStats, parseTemplateRooms, moveTemplate,
   nextSortOrder, categoryOf, canonCategory, OTHER_CATEGORY, type ServiceTemplate,
 } from "@/lib/service-templates";
+import { usd } from "@/lib/money";
 
 const VIOLET = "var(--color-violet)";
 
@@ -144,7 +145,7 @@ export default function ServiceTemplates({ templates, reload, onPick, onEditLine
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 15.5, letterSpacing: ".3px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tpl.name}</div>
                   <div className="dim" style={{ fontSize: 12.5, marginTop: 1 }}>
-                    {s.items} item{s.items === 1 ? "" : "s"}{s.hrs > 0 ? ` · ${s.hrs}h labor` : ""}{s.mat > 0 ? ` · $${Math.round(s.mat)} materials` : ""}
+                    {s.items} item{s.items === 1 ? "" : "s"}{s.hrs > 0 ? ` · ${s.hrs}h labor` : ""}{s.mat > 0 ? ` · ${usd(s.mat)} materials` : ""}
                   </div>
                 </div>
                 {organize && inCat && (

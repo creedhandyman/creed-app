@@ -10,6 +10,7 @@ import { Icon } from "../Icon";
 import TopBar from "@/components/TopBar";
 import CountUp from "@/components/CountUp";
 import { groupTripsByDay, dayLabel, legStartTimes, clockOf, formatClock, clockMinutes, matchLoggedLegs, type LegStart, type TripDay } from "@/lib/mileage-days";
+import { usd } from "@/lib/money";
 
 interface MileageEntry {
   id: string;
@@ -610,7 +611,7 @@ export default function Mileage(_props: Props) {
       byMonth[key].push(e);
     });
 
-    const totalDeduction = (totalMiles * IRS_RATE).toFixed(2);
+    const totalDeduction = totalMiles * IRS_RATE;
 
     const esc = (v: string) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const tripDays = groupTripsByDay(entries, org?.address, true);
@@ -625,7 +626,7 @@ export default function Mileage(_props: Props) {
         return `<tr${multi && i > 0 ? ' class="leg"' : ""}><td>${i === 0 ? dayLabel(day.date, true) : ""}</td><td style="white-space:nowrap">${starts[i] ? `${starts[i]!.estimated ? "~" : ""}${starts[i]!.time}` : "—"}</td><td>${multi ? `${i + 1}. ` : ""}${esc(leg.from || "—")}</td><td>${leg.toBase ? "Back to shop — " : ""}${esc(e.job)}</td><td style="text-align:right">${odo}</td><td style="text-align:right;font-weight:600">${Number(e.total_miles || 0).toFixed(1)}</td></tr>`;
       }).join("");
       const subtotal = multi
-        ? `<tr class="daytot"><td></td><td></td><td colspan="3">${dayLabel(day.date)} — ${day.legs.length} trips · $${(day.miles * IRS_RATE).toFixed(2)}</td><td style="text-align:right">${day.miles.toFixed(1)}</td></tr>`
+        ? `<tr class="daytot"><td></td><td></td><td colspan="3">${dayLabel(day.date)} — ${day.legs.length} trips · ${usd(day.miles * IRS_RATE)}</td><td style="text-align:right">${day.miles.toFixed(1)}</td></tr>`
         : "";
       return legRows + subtotal;
     }).join("");
@@ -634,7 +635,7 @@ export default function Mileage(_props: Props) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([month, trips]) => {
         const mi = trips.reduce((s, t) => s + t.total_miles, 0);
-        return `<tr><td>${month}</td><td style="text-align:right">${trips.length}</td><td style="text-align:right">${mi.toFixed(1)}</td><td style="text-align:right;color:#2E75B6;font-weight:600">$${(mi * IRS_RATE).toFixed(2)}</td></tr>`;
+        return `<tr><td>${month}</td><td style="text-align:right">${trips.length}</td><td style="text-align:right">${mi.toFixed(1)}</td><td style="text-align:right;color:#2E75B6;font-weight:600">${usd(mi * IRS_RATE)}</td></tr>`;
       }).join("");
 
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Mileage Log — ${orgName}</title>
@@ -669,7 +670,7 @@ tr.daytot td{background:#f0f4f8;font-weight:600;color:#2E75B6;border-bottom:2px 
   <div><div class="num">${totalMiles.toFixed(1)}</div><div class="lbl">Total Miles</div></div>
   <div><div class="num">${entries.length}</div><div class="lbl">Total Trips</div></div>
   <div><div class="num">${tripDays.length}</div><div class="lbl">Days Driven</div></div>
-  <div><div class="num" style="color:#00cc66">$${totalDeduction}</div><div class="lbl">Tax Deduction (@ $${IRS_RATE}/mi)</div></div>
+  <div><div class="num" style="color:#00cc66">${usd(totalDeduction)}</div><div class="lbl">Tax Deduction (@ ${usd(IRS_RATE)}/mi)</div></div>
 </div>
 
 <h2>Monthly Summary</h2>
@@ -680,7 +681,7 @@ tr.daytot td{background:#f0f4f8;font-weight:600;color:#2E75B6;border-bottom:2px 
 
 <div style="font-size:12px;color:#666;margin-top:12px;padding:10px;background:#f5f7fa;border-radius:6px">
   ${anyEstimate ? "Times marked ~ are estimated from that day's clock-ins and clock-outs. " : ""}"From" is the previous stop that day (the first trip starts at the business address when one is set).<br/>
-  <b>IRS Standard Mileage Rate:</b> $${IRS_RATE}/mile (2025). This report is for record-keeping purposes. Consult your tax professional for deduction eligibility.
+  <b>IRS Standard Mileage Rate:</b> ${usd(IRS_RATE)}/mile (2025). This report is for record-keeping purposes. Consult your tax professional for deduction eligibility.
 </div>
 
 <div class="sig-row">
@@ -947,7 +948,7 @@ tr.daytot td{background:#f0f4f8;font-weight:600;color:#2E75B6;border-bottom:2px 
                   <b style={{ fontSize: 14.5, flex: 1 }}>{dayLabel(day.date)}</b>
                   {multi && <span className="dim" style={{ fontSize: 12.5 }}>{day.legs.length} trips</span>}
                   <span style={{ fontFamily: "Oswald", color: "var(--color-success)", fontSize: 15 }}>{day.miles.toFixed(1)} mi</span>
-                  <span className="dim" style={{ fontSize: 12.5, minWidth: 48, textAlign: "right" }}>${(day.miles * IRS_RATE).toFixed(2)}</span>
+                  <span className="dim" style={{ fontSize: 12.5, minWidth: 48, textAlign: "right" }}>{usd(day.miles * IRS_RATE)}</span>
                 </div>
                 {day.legs.map((leg, i) => {
                   const e = leg.trip;

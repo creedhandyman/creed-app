@@ -5,6 +5,7 @@ import { priceCascade, rateForRoom, billedMaterial, quoteSections } from "./pric
 import { itemInTier, itemTiers, tierMembershipLabel, TIER_NAME, TIER_NAMES, type TierKey } from "./tiers";
 import { approvalState, approvalPhrase, type QuoteApproval } from "./approval";
 import { estimateDays, planningCrew } from "./job-duration";
+import { usd } from "@/lib/money";
 
 interface ExportOptions {
   property: string;
@@ -208,7 +209,7 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
         ? discount.label.trim()
         : (discount.type === "percent"
             ? `Discount (${discount.value}%)`
-            : `Discount ($${discount.value.toFixed(2)} off)`))
+            : `Discount (${usd(discount.value)} off)`))
     : "";
 
   const taxMode = resolveTaxMode(opts.taxMode);
@@ -286,7 +287,7 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
   const tierColTotals = tierCols.map((c) => c.total);
   const tierMin = showTiers ? Math.min(...tierColTotals) : grandTotal;
   const tierMax = showTiers ? Math.max(...tierColTotals) : grandTotal;
-  const tierRange = tierMin === tierMax ? `$${tierMax.toFixed(0)}` : `$${tierMin.toFixed(0)}–$${tierMax.toFixed(0)}`;
+  const tierRange = tierMin === tierMax ? usd(tierMax) : `${usd(tierMin)}–${usd(tierMax)}`;
 
   // Customer approval (see approvalState in approval.ts). `signed` = approved
   // AND the items printed below are the ones they signed → their signature
@@ -371,7 +372,7 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
       }
       return `<div class="tier-box" style="border:${picked ? 3 : 2}px solid ${hue};border-radius:10px;padding:12px;${acceptedIdx >= 0 && !picked ? "opacity:.55;" : ""}">
       <div style="font-family:Oswald,sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:${hue};font-weight:700">${esc(col.name)}${picked ? ` <span style="font-size:10px;background:${hue};color:#fff;border-radius:4px;padding:1px 6px;margin-left:4px;letter-spacing:.08em">✓ Selected</span>` : acceptedIdx < 0 && idx === 1 ? ` <span style="font-size:10px;background:${hue};color:#fff;border-radius:4px;padding:1px 6px;margin-left:4px;letter-spacing:.08em">Recommended</span>` : ""}</div>
-      <div style="font-family:Oswald,sans-serif;font-size:24px;font-weight:700;color:${hue};margin:4px 0 2px">$${col.total.toFixed(0)}</div>
+      <div style="font-family:Oswald,sans-serif;font-size:24px;font-weight:700;color:${hue};margin:4px 0 2px">${usd(col.total)}</div>
       <div style="font-size:11px;color:#666">${col.items.length} line item${col.items.length === 1 ? "" : "s"}</div>
       ${itemsList}
     </div>`;
@@ -529,7 +530,7 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
       const specHtml = m.spec
         ? ` <span style="display:inline-block;font-size:9.5px;font-weight:700;color:#1f5fa8;border:1px solid #1f5fa8;border-radius:4px;padding:0 4px;margin-left:3px;white-space:nowrap">client spec</span>`
         : "";
-      matRows += `<tr><td>${esc(m.n)}${specHtml}</td><td class="r">${m.qty}</td><td class="r">$${m.unitPrice.toFixed(2)}</td><td class="r">$${m.total.toFixed(2)}</td><td class="dim">${esc(m.notes.join(", "))}${tagHtml(m.tag)}</td></tr>`;
+      matRows += `<tr><td>${esc(m.n)}${specHtml}</td><td class="r">${m.qty}</td><td class="r">${usd(m.unitPrice)}</td><td class="r">${usd(m.total)}</td><td class="dim">${esc(m.notes.join(", "))}${tagHtml(m.tag)}</td></tr>`;
     });
     // Items with no billable materials never reach matMap, so their scope
     // used to be invisible on the printed quote — a verification-only
@@ -559,7 +560,7 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
       // One row per line: the work and its price (labor + billed materials).
       const rows = cat.items.map((it) => {
         const price = lineCost(cat.name, it);
-        return `<tr><td>${esc(it.detail || "")}${tagHtml(tagOf(it))}</td><td class="r" style="white-space:nowrap">$${price.toFixed(2)}</td></tr>`;
+        return `<tr><td>${esc(it.detail || "")}${tagHtml(tagOf(it))}</td><td class="r" style="white-space:nowrap">${usd(price)}</td></tr>`;
       }).join("");
       const secTotal = cat.items.reduce((s, it) => s + lineCost(cat.name, it), 0);
       breakdownHtml += `
@@ -570,10 +571,10 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
         <tbody>${rows}</tbody>
       </table>
       <div class="box" style="background:#f5f7fa;border-radius:6px;padding:6px 12px;font-size:12px;margin-top:4px;color:${accent};font-weight:600">
-        <b>${showTiers && !perOption ? "All lines" : "Section Total"}: $${secTotal.toFixed(2)}</b>
+        <b>${showTiers && !perOption ? "All lines" : "Section Total"}: ${usd(secTotal)}</b>
         ${showTiers && !perOption ? `<div style="margin-top:3px;font-weight:600">${tierCols.map((c, i) => {
           const o = optCat(i, cat.name.trim().toLowerCase());
-          return `${esc(c.name)}: ${o.count ? `$${o.total.toFixed(2)}` : "not included"}`;
+          return `${esc(c.name)}: ${o.count ? usd(o.total) : "not included"}`;
         }).join(" &nbsp;·&nbsp; ")}</div>` : ""}
       </div>
     </div>`;
@@ -588,12 +589,12 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
         <tbody>${matRows || '<tr><td colspan="5" class="dim">Labor only</td></tr>'}</tbody>
       </table>
       <div class="box" style="background:#f5f7fa;border-radius:6px;padding:6px 12px;font-size:12px;margin-top:4px;color:${accent};font-weight:600">
-        Labor (${clockHrs}h × ${crewSize} crew = ${shownHrs.toFixed(1)} man-hrs @ $${sectionRate}/hr): $${sectionLabor.toFixed(2)}
-        &nbsp;·&nbsp; Material: $${(perOption ? optMat : sectionMat).toFixed(2)}${matNote ? ` (${matNote})` : ""}
-        &nbsp;·&nbsp; <b>${showTiers && !perOption ? "All lines" : "Section Total"}: $${(sectionLabor + (perOption ? optMat : sectionMat)).toFixed(2)}</b>
+        Labor (${clockHrs}h × ${crewSize} crew = ${shownHrs.toFixed(1)} man-hrs @ ${usd(sectionRate)}/hr): ${usd(sectionLabor)}
+        &nbsp;·&nbsp; Material: ${usd(perOption ? optMat : sectionMat)}${matNote ? ` (${matNote})` : ""}
+        &nbsp;·&nbsp; <b>${showTiers && !perOption ? "All lines" : "Section Total"}: ${usd(sectionLabor + (perOption ? optMat : sectionMat))}</b>
         ${showTiers && !perOption ? `<div style="margin-top:3px;font-weight:600">${tierCols.map((c, i) => {
           const o = optCat(i, cat.name.trim().toLowerCase());
-          return `${esc(c.name)}: ${o.count ? `$${o.total.toFixed(2)}` : "not included"}`;
+          return `${esc(c.name)}: ${o.count ? usd(o.total) : "not included"}`;
         }).join(" &nbsp;·&nbsp; ")}</div>` : ""}
       </div>
     </div>`;
@@ -621,7 +622,7 @@ export function buildQuotePdfHtml(opts: ExportOptions): string {
           const col = tierCols[acceptedIdx];
           const cats = pick((it) => itemInTier(it, tierKeys[acceptedIdx]));
           return `
-<h2 style="color:${optHue(acceptedIdx)};border-color:${optHue(acceptedIdx)}">${esc(col.name)} — Breakdown &amp; Costs <span style="float:right">$${col.total.toFixed(2)}</span></h2>
+<h2 style="color:${optHue(acceptedIdx)};border-color:${optHue(acceptedIdx)}">${esc(col.name)} — Breakdown &amp; Costs <span style="float:right">${usd(col.total)}</span></h2>
 <div class="dim" style="font-size:12px;margin:-4px 0 10px">The approved option's work. The option total also includes any minimum charge, trip fee, discount and tax.</div>
 ${cats.length ? buildBreakdown(cats, true) : `<div class="dim">No work in this option.</div>`}`;
         })()
@@ -631,7 +632,7 @@ ${cats.length ? buildBreakdown(cats, true) : `<div class="dim">No work in this o
           const shared = pick(inAll);
           const sharedSum = sumCats(shared);
           const sharedHtml = shared.length ? `
-<h2>Work in Every Option — Breakdown &amp; Costs <span style="float:right">$${sharedSum.toFixed(2)}</span></h2>
+<h2>Work in Every Option — Breakdown &amp; Costs <span style="float:right">${usd(sharedSum)}</span></h2>
 <div class="dim" style="font-size:12px;margin:-4px 0 10px">Included no matter which option you choose. Each option below adds its own work to this.</div>
 ${buildBreakdown(shared, true)}` : "";
           const optionsHtml = tierCols.map((col, idx) => {
@@ -640,14 +641,14 @@ ${buildBreakdown(shared, true)}` : "";
             const adj = Math.round((col.total - sharedSum - extraSum) * 100) / 100;
             const hue = optHue(idx);
             const math = [
-              shared.length ? `Shared work $${sharedSum.toFixed(2)}` : "",
-              `${esc(col.name)} work $${extraSum.toFixed(2)}`,
-              Math.abs(adj) >= 0.01 ? `charges, discount &amp; tax ${adj < 0 ? "−" : ""}$${Math.abs(adj).toFixed(2)}` : "",
+              shared.length ? `Shared work ${usd(sharedSum)}` : "",
+              `${esc(col.name)} work ${usd(extraSum)}`,
+              Math.abs(adj) >= 0.01 ? `charges, discount &amp; tax ${adj < 0 ? "−" : ""}${usd(Math.abs(adj))}` : "",
             ].filter(Boolean).join(" + ").replace("+ charges, discount &amp; tax −", "− charges, discount &amp; tax ");
             return `
 <div class="tier-section" style="margin-top:22px">
-  <h2 style="color:${hue};border-color:${hue}">${esc(col.name)} — What This Option Adds <span style="float:right">$${col.total.toFixed(2)}</span></h2>
-  <div style="font-size:12px;margin:-4px 0 10px;color:${hue};font-weight:600">${math} = <b>$${col.total.toFixed(2)}</b></div>
+  <h2 style="color:${hue};border-color:${hue}">${esc(col.name)} — What This Option Adds <span style="float:right">${usd(col.total)}</span></h2>
+  <div style="font-size:12px;margin:-4px 0 10px;color:${hue};font-weight:600">${math} = <b>${usd(col.total)}</b></div>
   ${extra.length ? buildBreakdown(extra, true) : `<div class="dim" style="margin-bottom:12px">No work beyond the shared scope — this option is the work in every option.</div>`}
 </div>`;
           }).join("");
@@ -724,12 +725,12 @@ ${showTiers ? (() => {
     </tr>
   </thead>
   <tbody>
-    ${catRows.map((r) => `<tr><td>${esc(r.name)}</td>${r.per.map((o, i) => cell(o.count ? `$${o.total.toFixed(2)}` : "—", i)).join("")}</tr>`).join("")}
+    ${catRows.map((r) => `<tr><td>${esc(r.name)}</td>${r.per.map((o, i) => cell(o.count ? usd(o.total) : "—", i)).join("")}</tr>`).join("")}
     ${flat ? "" : `<tr class="dim"><td>Labor hours</td>${cols.map((_, i) => cell(optHrs(i).toFixed(1), i)).join("")}</tr>`}
-    ${adj.some((a) => Math.abs(a) >= 0.01) ? `<tr class="dim"><td>${adjParts.length ? adjParts.join(", ").replace(/^./, (m) => m.toUpperCase()) : "Adjustments"}</td>${adj.map((a, i) => cell(`${a < 0 ? "-" : ""}$${Math.abs(a).toFixed(2)}`, i)).join("")}</tr>` : ""}
+    ${adj.some((a) => Math.abs(a) >= 0.01) ? `<tr class="dim"><td>${adjParts.length ? adjParts.join(", ").replace(/^./, (m) => m.toUpperCase()) : "Adjustments"}</td>${adj.map((a, i) => cell(`${a < 0 ? "-" : ""}${usd(Math.abs(a))}`, i)).join("")}</tr>` : ""}
     <tr style="font-weight:700;background:#f0f4f8;border-top:2px solid ${accent};color:${accent}">
       <td>OPTION TOTAL</td>
-      ${cols.map((c, i) => cell(`$${c.total.toFixed(2)}`, i)).join("")}
+      ${cols.map((c, i) => cell(usd(c.total), i)).join("")}
     </tr>
   </tbody>
 </table>
@@ -744,24 +745,24 @@ ${showTiers ? (() => {
     </tr>
   </thead>
   <tbody>
-    ${summaryRows.map((r) => `<tr><td>${esc(r.name)}</td><td class="r">${r.itemCount}</td><td class="r">$${r.total.toFixed(2)}</td></tr>`).join("")}
-    ${minRow ? `<tr style="color:#666;font-style:italic"><td>Minimum service charge</td><td class="r">—</td><td class="r">$${minRow.labor.toFixed(2)}</td></tr>` : ""}
+    ${summaryRows.map((r) => `<tr><td>${esc(r.name)}</td><td class="r">${r.itemCount}</td><td class="r">${usd(r.total)}</td></tr>`).join("")}
+    ${minRow ? `<tr style="color:#666;font-style:italic"><td>Minimum service charge</td><td class="r">—</td><td class="r">${usd(minRow.labor)}</td></tr>` : ""}
     <tr style="font-weight:700;background:#f0f4f8;border-top:2px solid ${accent};color:${accent}">
       <td>SUBTOTAL</td>
       <td class="r">${summaryRows.reduce((s, r) => s + r.itemCount, 0)}</td>
-      <td class="r">$${subtotal.toFixed(2)}</td>
+      <td class="r">${usd(subtotal)}</td>
     </tr>
   </tbody>
 </table>
 
 ${(tripFee > 0 || taxPct > 0 || discount) ? `
 <table style="width:auto;margin-left:auto;font-size:12px;margin-bottom:14px">
-  ${tripFee > 0 ? `<tr><td class="dim">Trip Fee</td><td class="r" style="padding-left:24px">$${tripFee.toFixed(2)}</td></tr>` : ""}
-  ${discount ? `<tr style="color:#C00000"><td>${esc(discountLabel)}</td><td class="r" style="padding-left:24px">-$${discountAmount.toFixed(2)}</td></tr>` : ""}
-  ${taxPct > 0 && taxMode !== "none" ? `<tr><td class="dim">${esc(taxLabel)}</td><td class="r" style="padding-left:24px">$${taxAmount.toFixed(2)}</td></tr>` : ""}
+  ${tripFee > 0 ? `<tr><td class="dim">Trip Fee</td><td class="r" style="padding-left:24px">${usd(tripFee)}</td></tr>` : ""}
+  ${discount ? `<tr style="color:#C00000"><td>${esc(discountLabel)}</td><td class="r" style="padding-left:24px">-${usd(discountAmount)}</td></tr>` : ""}
+  ${taxPct > 0 && taxMode !== "none" ? `<tr><td class="dim">${esc(taxLabel)}</td><td class="r" style="padding-left:24px">${usd(taxAmount)}</td></tr>` : ""}
   <tr style="font-weight:700;font-size:16px;color:${accent};font-family:Oswald,sans-serif">
     <td>GRAND TOTAL</td>
-    <td class="r" style="padding-left:24px">$${grandTotal.toFixed(2)}</td>
+    <td class="r" style="padding-left:24px">${usd(grandTotal)}</td>
   </tr>
 </table>
 ` : ""}` : `<h2>Estimate Summary</h2>
@@ -779,16 +780,16 @@ ${(tripFee > 0 || taxPct > 0 || discount) ? `
     ${summaryRows
       .map(
         (r) =>
-          `<tr><td>${esc(r.name)}</td><td class="r">${r.hrs.toFixed(1)}</td><td class="r">$${r.labor.toFixed(2)}</td><td class="r">$${r.mat.toFixed(2)}</td><td class="r">$${r.total.toFixed(2)}</td></tr>`,
+          `<tr><td>${esc(r.name)}</td><td class="r">${r.hrs.toFixed(1)}</td><td class="r">${usd(r.labor)}</td><td class="r">${usd(r.mat)}</td><td class="r">${usd(r.total)}</td></tr>`,
       )
       .join("")}
-    ${minRow ? `<tr style="color:#666;font-style:italic"><td>Minimum service charge</td><td class="r">${minRow.hrs.toFixed(1)}</td><td class="r">$${minRow.labor.toFixed(2)}</td><td class="r">—</td><td class="r">$${minRow.labor.toFixed(2)}</td></tr>` : ""}
+    ${minRow ? `<tr style="color:#666;font-style:italic"><td>Minimum service charge</td><td class="r">${minRow.hrs.toFixed(1)}</td><td class="r">${usd(minRow.labor)}</td><td class="r">—</td><td class="r">${usd(minRow.labor)}</td></tr>` : ""}
     <tr style="font-weight:700;background:#f0f4f8;border-top:2px solid ${accent};color:${accent}">
       <td>${showTiers ? "ALL QUOTED WORK (reference)" : "SUBTOTAL"}</td>
       <td class="r">${totalHrs.toFixed(1)}</td>
-      <td class="r">$${totalLabor.toFixed(2)}</td>
-      <td class="r">$${totalMat.toFixed(2)}</td>
-      <td class="r">$${subtotal.toFixed(2)}</td>
+      <td class="r">${usd(totalLabor)}</td>
+      <td class="r">${usd(totalMat)}</td>
+      <td class="r">${usd(subtotal)}</td>
     </tr>
   </tbody>
 </table>
@@ -797,12 +798,12 @@ ${(markupPct > 0 || materialTaxPct > 0 || taxPct > 0 || tripFee > 0 || discount)
 <table style="width:auto;margin-left:auto;font-size:12px;margin-bottom:14px">
   ${materialTaxPct > 0 ? `<tr><td class="dim">Sales tax on materials (${materialTaxPct}%)</td><td class="r" style="padding-left:24px">Included in materials</td></tr>` : ""}
   ${markupPct > 0 ? `<tr><td class="dim">Material Markup (${markupPct}%)</td><td class="r" style="padding-left:24px">Included in materials</td></tr>` : ""}
-  ${tripFee > 0 ? `<tr><td class="dim">Trip Fee</td><td class="r" style="padding-left:24px">$${tripFee.toFixed(2)}</td></tr>` : ""}
-  ${discount ? `<tr style="color:#C00000"><td>${esc(discountLabel)}</td><td class="r" style="padding-left:24px">-$${discountAmount.toFixed(2)}</td></tr>` : ""}
-  ${taxPct > 0 && taxMode !== "none" ? `<tr><td class="dim">${esc(taxLabel)}</td><td class="r" style="padding-left:24px">$${taxAmount.toFixed(2)}</td></tr>` : ""}
+  ${tripFee > 0 ? `<tr><td class="dim">Trip Fee</td><td class="r" style="padding-left:24px">${usd(tripFee)}</td></tr>` : ""}
+  ${discount ? `<tr style="color:#C00000"><td>${esc(discountLabel)}</td><td class="r" style="padding-left:24px">-${usd(discountAmount)}</td></tr>` : ""}
+  ${taxPct > 0 && taxMode !== "none" ? `<tr><td class="dim">${esc(taxLabel)}</td><td class="r" style="padding-left:24px">${usd(taxAmount)}</td></tr>` : ""}
   <tr style="font-weight:700;font-size:16px;color:${accent};font-family:Oswald,sans-serif">
     <td>${showTiers ? (acceptedIdx >= 0 ? "APPROVED OPTION" : "OPTIONS") : "GRAND TOTAL"}</td>
-    <td class="r" style="padding-left:24px">${showTiers ? (acceptedIdx >= 0 && approvedAmount !== null ? `$${approvedAmount.toFixed(2)}` : tierRange) : `$${grandTotal.toFixed(2)}`}</td>
+    <td class="r" style="padding-left:24px">${showTiers ? (acceptedIdx >= 0 && approvedAmount !== null ? usd(approvedAmount) : tierRange) : usd(grandTotal)}</td>
   </tr>
 </table>
 ` : ""}`}
@@ -875,8 +876,8 @@ ${assumptions.length ? `<h2>This Price Assumes</h2>
       const catRates = categories.map((c) => ({ n: c.name, r: roomRate(c.name) }));
       const mixed = catRates.some((c) => c.r !== rate);
       return mixed
-        ? `Labor rates by trade: <b>${catRates.map((c) => `${esc(c.n)} $${c.r}/hr`).join(" · ")}</b>. Man-hours = clock hours × crew size (2-man crew tasks billed at 2× clock time).`
-        : `Labor rate: <b>$${rate}.00/man-hour</b>. Man-hours = clock hours × crew size (2-man crew tasks billed at 2× clock time).`;
+        ? `Labor rates by trade: <b>${catRates.map((c) => `${esc(c.n)} ${usd(c.r)}/hr`).join(" · ")}</b>. Man-hours = clock hours × crew size (2-man crew tasks billed at 2× clock time).`
+        : `Labor rate: <b>${usd(rate)}/man-hour</b>. Man-hours = clock hours × crew size (2-man crew tasks billed at 2× clock time).`;
     })()}</li>`}
     ${minRow ? (flat
       ? `<li><b>Minimum service charge applied.</b> Small jobs carry a minimum charge to cover trip time and overhead.</li>`
@@ -893,13 +894,13 @@ ${assumptions.length ? `<h2>This Price Assumes</h2>
   ${signed ? `
   <h3 style="font-family:Oswald,sans-serif;font-size:16px;color:#1b7a3d;text-transform:uppercase;margin:0 0 8px;letter-spacing:.08em">✓ Estimate Approved</h3>
   ${acceptedIdx >= 0 ? `<div style="font-size:13px;color:#444;font-weight:600">Selected option: ${esc(tierCols[acceptedIdx].name)}</div>` : ""}
-  <div style="font-family:Oswald,sans-serif;font-size:32px;font-weight:700;color:${accent};margin:8px 0">${approvedAmount !== null ? `$${approvedAmount.toFixed(2)}` : tierRange}</div>
-  ${approvedAmount !== null && pricedNow !== null && Math.abs(approvedAmount - pricedNow) >= 1 ? `<div style="font-size:11px;color:#888;margin-top:-4px">Approved amount · line items as priced today: $${pricedNow.toFixed(2)}</div>` : ""}
+  <div style="font-family:Oswald,sans-serif;font-size:32px;font-weight:700;color:${accent};margin:8px 0">${approvedAmount !== null ? usd(approvedAmount) : tierRange}</div>
+  ${approvedAmount !== null && pricedNow !== null && Math.abs(approvedAmount - pricedNow) >= 1 ? `<div style="font-size:11px;color:#888;margin-top:-4px">Approved amount · line items as priced today: ${usd(pricedNow)}</div>` : ""}
   <div style="font-size:12px;color:#444;line-height:1.9">
     <div>${how(signed)}${signerName(signed) ? ` — <b>${esc(signerName(signed))}</b>` : ""}${signedWhen(signed).long ? ` on ${esc(signedWhen(signed).long)}` : ""}${recordedBy(signed)}</div>
     ${statusUrl ? `<div>🔗 <b>View online:</b> <a href="${esc(statusUrl)}" style="color:${accent}">${esc(statusUrl)}</a></div>` : ""}` : `
   <h3 style="font-family:Oswald,sans-serif;font-size:16px;color:${accent};text-transform:uppercase;margin:0 0 8px;letter-spacing:.08em">${revisedAfter ? "Revised Estimate" : unverified ? "Estimate Approved" : showTiers ? "Choose Your Option" : "Accept This Estimate"}</h3>
-  <div style="font-family:Oswald,sans-serif;font-size:32px;font-weight:700;color:${accent};margin:8px 0">${showTiers ? tierRange : `$${grandTotal.toFixed(2)}`}</div>
+  <div style="font-family:Oswald,sans-serif;font-size:32px;font-weight:700;color:${accent};margin:8px 0">${showTiers ? tierRange : usd(grandTotal)}</div>
   <div style="font-size:12px;color:#444;line-height:1.9">
     ${unverified ? `<div>${how(unverified)}${signedWhen(unverified).long ? ` on ${esc(signedWhen(unverified).long)}` : ""}</div>` : ""}
     ${statusUrl ? `<div>🔗 <b>${approval ? "View online" : "View &amp; approve online"}:</b> <a href="${esc(statusUrl)}" style="color:${accent}">${esc(statusUrl)}</a></div>` : ""}

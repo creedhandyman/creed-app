@@ -11,6 +11,8 @@
  *   on its way and not to pay again.
  * - A tip is thanked separately and never counted toward the invoice.
  */
+import { usd } from "./money";
+
 export interface SuccessCopyInput {
   /** The verify call failed. notPaid = Stripe says the session isn't paid. */
   error?: { notPaid: boolean } | null;
@@ -34,7 +36,7 @@ export interface SuccessCopy {
   icon: string;
 }
 
-const money = (n?: number) => `$${(Number(n) || 0).toFixed(2)}`;
+const money = (n?: number) => usd(Number(n) || 0);
 
 /** Job statuses where the work is finished, matching the /status page's billing view. */
 export function isWorkDone(status?: string | null): boolean {

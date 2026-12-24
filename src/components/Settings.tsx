@@ -21,6 +21,7 @@ import { SUPPORT_EMAIL } from "@/lib/platform-admin";
 import { apiFetch } from "@/lib/api";
 import CalendarSubscribe from "./CalendarSubscribe";
 import SettingsCategories from "./SettingsCategories";
+import { usd } from "@/lib/money";
 
 interface Props {
   onClose: () => void;
@@ -133,7 +134,7 @@ export default function Settings({ onClose }: Props) {
         </div>
         <div className="drow"><span className="l">{t("settings.email")}</span><span className="v" style={{ fontSize: 12.5 }}>{user.email || "—"}</span></div>
         <div className="drow"><span className="l">{t("settings.roleEmp")}</span><span className="v">{roleLabel || "—"}{user.emp_num ? ` · ${user.emp_num}` : ""}</span></div>
-        <div className="drow"><span className="l">Rate · started</span><span className="v">{user.rate ? `$${user.rate}/hr` : t("settings.rateNotSet")}{startYear ? ` · ${startYear}` : ""}</span></div>
+        <div className="drow"><span className="l">Rate · started</span><span className="v">{user.rate ? `${usd(user.rate)}/hr` : t("settings.rateNotSet")}{startYear ? ` · ${startYear}` : ""}</span></div>
       </div>
   );
 

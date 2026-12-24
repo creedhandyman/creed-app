@@ -19,6 +19,7 @@ import {
 import { specDisplayName, type SpecItem } from "@/lib/material-spec";
 import { companionsToText, fileSizeLabel, readSpecFiles, textToCompanions } from "@/lib/spec-import";
 import type { Customer } from "@/lib/types";
+import { usd } from "@/lib/money";
 
 const fmtDate = (s?: string) => {
   const d = s ? new Date(s) : null;
@@ -232,7 +233,7 @@ function SpecEditor({ spec, onClose, onImport, onDeleted, showConfirm }: {
                 <span className="dim" style={{ display: "block", fontSize: 12 }}>{[it.category, it.store].filter(Boolean).join(" · ")}</span>
               </span>
               <span style={{ fontFamily: "Oswald", fontSize: 14, flexShrink: 0, color: it.unit_price == null ? "var(--color-warning)" : undefined }}>
-                {it.unit_price == null ? t("spec.noPrice") : `$${it.unit_price.toFixed(2)}${it.unit ? `/${it.unit}` : ""}`}
+                {it.unit_price == null ? t("spec.noPrice") : `${usd(it.unit_price)}${it.unit ? `/${it.unit}` : ""}`}
               </span>
             </button>
           ))

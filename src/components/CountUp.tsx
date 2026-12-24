@@ -12,6 +12,8 @@ interface Props {
   prefix?: string;
   suffix?: string;
   decimals?: number;
+  /** Shows the number this way instead (money: lib/money.ts usd). */
+  format?: (n: number) => string;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -21,7 +23,7 @@ const prefersReduced = () =>
   !!window.matchMedia &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function CountUp({ value, duration = 1100, prefix = "", suffix = "", decimals = 0, className, style }: Props) {
+export default function CountUp({ value, duration = 1100, prefix = "", suffix = "", decimals = 0, format, className, style }: Props) {
   const [display, setDisplay] = useState(0);
   const displayRef = useRef(0);
   const rafRef = useRef<number | null>(null);
@@ -48,7 +50,7 @@ export default function CountUp({ value, duration = 1100, prefix = "", suffix = 
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [value, duration]);
 
-  const text =
+  const text = format ? format(display) :
     prefix +
     display.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) +
     suffix;

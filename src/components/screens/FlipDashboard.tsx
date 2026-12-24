@@ -13,6 +13,7 @@ import { t } from "@/lib/i18n";
 import { Icon } from "../Icon";
 import FlipSubs from "./FlipSubs";
 import FlipDraws from "./FlipDraws";
+import { usd } from "@/lib/money";
 
 /* Flip Mode — Phase 2 project dashboard for ONE saved flip: budget vs actual,
    the holding-cost clock and projected profit with actual spend swapped in.
@@ -20,7 +21,7 @@ import FlipDraws from "./FlipDraws";
    over data the app already has — receipts + time entries on the jobs linked
    to this flip (jobs.flip_project_id). Nothing here is stored. */
 
-const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.round(Math.abs(n)).toLocaleString()}`;
+const money = (n: number) => `${n < 0 ? "−" : ""}${usd(Math.abs(n))}`;
 const fill = (n: string, vars: Record<string, string | number>) =>
   Object.entries(vars).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), n);
 
@@ -354,7 +355,7 @@ export function FlipComps({ comps, sqft, onChange, onUseArv }: {
             </label>
             <div className="ipill" style={{ justifyContent: "center" }}>
               <span>{t("flip.perSqft")}</span>
-              <div className="ipv" style={{ color: "var(--color-dim)" }}>{c.price && c.sqft ? `$${Math.round(c.price / c.sqft)}` : "—"}</div>
+              <div className="ipv" style={{ color: "var(--color-dim)" }}>{c.price && c.sqft ? usd(c.price / c.sqft) : "—"}</div>
             </div>
           </div>
         </div>
@@ -362,7 +363,7 @@ export function FlipComps({ comps, sqft, onChange, onUseArv }: {
       {est && (
         <div className="drow" style={{ borderTop: "1px solid var(--color-border-dark-2)" }}>
           <span className="l">
-            {fill(t("flip.compsSay"), { n: est.count, p: `$${Math.round(est.ppsf)}` })}
+            {fill(t("flip.compsSay"), { n: est.count, p: usd(est.ppsf) })}
             {est.arv > 0 && <> → <b style={{ color: "inherit" }}>{money(est.arv)}</b></>}
           </span>
           {est.arv > 0 ? (

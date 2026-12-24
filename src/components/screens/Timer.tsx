@@ -13,6 +13,7 @@ import { LONG_SHIFT_MS, entryStartMs, isStaleOpenEntry } from "@/lib/shift";
 import { useFinishTime } from "../FinishTimeModal";
 import LocationSharingNote from "../LocationSharingNote";
 import { FINISHED, parseSchedTime } from "@/lib/day-plan";
+import { usd } from "@/lib/money";
 
 // Decimal hours (the stored unit) <-> hours+minutes fields, so all time
 // entry/editing happens in "Xh Ym" while the DB keeps decimals.
@@ -514,10 +515,10 @@ export default function Timer({ setPage }: Props) {
       {/* Next check (unpaid × rate) — same number the dashboard shows */}
       <div className="cd mb" style={{ background: "rgba(0,204,102,.08)", border: "1px solid rgba(0,204,102,.32)", borderRadius: 13, padding: "10px 12px" }}>
         <div style={{ fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", color: "#3ee08f", fontWeight: 600 }}>{t("dash.nextCheck")}</div>
-        <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 22, color: "#3ee08f", lineHeight: 1.2 }}>{rateSet ? `$${checkPay.toFixed(0)}` : formatHours(checkHrs)}</div>
+        <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 22, color: "#3ee08f", lineHeight: 1.2 }}>{rateSet ? usd(checkPay) : formatHours(checkHrs)}</div>
         <div style={{ fontSize: 12, color: "var(--color-dim)" }}>
           {rateSet
-            ? t("timer.unpaidAt").replace("{hrs}", formatHours(checkHrs)).replace("{rate}", String(rate))
+            ? t("timer.unpaidAt").replace("{hrs}", formatHours(checkHrs)).replace("{rate}", usd(rate))
             : `${formatHours(checkHrs)} ${t("dash.unpaid")} · ${t("settings.rateNotSet")}`}
         </div>
       </div>
@@ -599,7 +600,7 @@ export default function Timer({ setPage }: Props) {
             >
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} ({(p.rate || 0) > 0 ? `$${p.rate}/hr` : t("timer.noRate")})
+                  {p.name} ({(p.rate || 0) > 0 ? `${usd(p.rate)}/hr` : t("timer.noRate")})
                 </option>
               ))}
             </select>
@@ -704,7 +705,7 @@ export default function Timer({ setPage }: Props) {
                   await saveTimeEntry(e.id, { hours: roundHours(newHrs), amount: entryAmount(newHrs, owner) }, "patch");
                 }}
               />
-              <span style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 14.5, color: "var(--color-success)", minWidth: 42, textAlign: "right" }}>${(e.amount || 0).toFixed(0)}</span>
+              <span style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 14.5, color: "var(--color-success)", minWidth: 42, textAlign: "right" }}>{usd(e.amount || 0)}</span>
               <button
                 aria-label={t("common.delete")}
                 onClick={async () => {
@@ -878,7 +879,7 @@ export default function Timer({ setPage }: Props) {
                     <div className="dim" style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {isActive ? (<><Icon name="mapPin" size={11} color="var(--color-dim)" /> {activeEntry!.job || t("timer.general")}</>)
                         : lastOut ? (<><Icon name="time" size={11} color="var(--color-dim)" /> {t("timer.lastOut").replace("{time}", lastOut).replace("{hrs}", formatHours(todayHrs))}</>)
-                        : `${p.role} · ${(p.rate || 0) > 0 ? `$${p.rate}/hr` : t("timer.noRate")}`}
+                        : `${p.role} · ${(p.rate || 0) > 0 ? `${usd(p.rate)}/hr` : t("timer.noRate")}`}
                     </div>
                   </div>
                   <div style={{ textAlign: "right", flexShrink: 0 }}>

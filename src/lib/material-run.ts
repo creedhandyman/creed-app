@@ -10,6 +10,7 @@ import { makeGuide } from "./parser";
 import { readWorkRooms } from "./quote-blob";
 import { orderShopList, type GuideShopItem } from "./guide-shop";
 import { tryReadBlob } from "./job-blob";
+import { usd } from "@/lib/money";
 
 export interface RunJob { id: string; property?: string | null; rooms?: unknown }
 export interface RunLine {
@@ -78,6 +79,6 @@ export function runText(run: MaterialRun, title: string): string {
     if (l.trade !== trade) { trade = l.trade; out.push("", trade.toUpperCase()); }
     out.push(`[ ] ${l.qty !== 1 ? `${l.qty} × ` : ""}${l.n}${l.jobs.length > 1 ? ` (${l.jobs.length} jobs)` : ""}`);
   }
-  if (run.total > 0) out.push("", `About $${Math.round(run.total)}`);
+  if (run.total > 0) out.push("", `About ${usd(run.total)}`);
   return out.join("\n");
 }

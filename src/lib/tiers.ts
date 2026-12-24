@@ -10,6 +10,8 @@
 // a line appears in. Legacy items (only `tier`, no `tiers`) fall back to the
 // cumulative interpretation so pre-membership quotes render identically.
 
+import { usd } from "./money";
+
 export type TierKey = "base" | "better" | "best";
 export const TIER_KEYS: readonly TierKey[] = ["base", "better", "best"];
 const RANK: Record<TierKey, number> = { base: 0, better: 1, best: 2 };
@@ -175,7 +177,7 @@ export function tierPriceLine(
   only?: readonly TierKey[],
 ): string | null {
   if (!tt) return null;
-  const fmt = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = (n: number) => usd(n);
   const parts: string[] = [];
   let prev: number | null = null;
   for (const k of TIER_KEYS) {

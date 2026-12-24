@@ -34,6 +34,7 @@
  *    phone, paper), who signed, and who recorded it.
  */
 import { tryReadBlob } from "./job-blob";
+import { usd } from "@/lib/money";
 
 export type CoStatus = "draft" | "sent" | "approved" | "declined" | "void";
 export type CoVia = "online" | "in_person" | "phone" | "paper";
@@ -271,7 +272,7 @@ export function customerChangeOrders<T>(raw: T): T {
 
 /** "+$240.00" / "−$60.00 credit". */
 export function coAmountText(amount: number): string {
-  const abs = `$${Math.abs(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const abs = usd(Math.abs(amount));
   return amount < 0 ? `−${abs} credit` : `+${abs}`;
 }
 

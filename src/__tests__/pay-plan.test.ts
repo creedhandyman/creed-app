@@ -78,3 +78,23 @@ describe("quotePayTotal", () => {
     expect(quotePayTotal({ status: "quoted", signed: false, total: 300, tierTotal: null })).toBe(300);
   });
 });
+
+import { totalTag } from "@/lib/pay-plan";
+
+describe("totalTag (the words around the customer's total)", () => {
+  const at = (status: string, signed = false, paidUp = false) => totalTag({ status, signed, paidUp });
+  it("is a quote only until it's approved", () => {
+    expect(at("quoted")).toEqual({ label: "Quote Total", chip: "Quote" });
+    expect(at("accepted", true)).toEqual({ label: "Approved Total", chip: "Approved" });
+    // Signed, but the status hasn't moved yet.
+    expect(at("quoted", true).chip).toBe("Approved");
+    // Approved by phone or on paper: no signature on file.
+    expect(at("scheduled").chip).toBe("Approved");
+    expect(at("active").chip).toBe("Approved");
+  });
+  it("becomes the job total, then the invoice, then paid", () => {
+    expect(at("complete", true)).toEqual({ label: "Job Total", chip: "Complete" });
+    expect(at("invoiced", true)).toEqual({ label: "Invoice Total", chip: "Invoice" });
+    expect(at("accepted", true, true)).toEqual({ label: "Amount Paid", chip: "Paid" });
+  });
+});

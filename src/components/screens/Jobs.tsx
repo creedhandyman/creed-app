@@ -70,6 +70,7 @@ import { readDiscount, readSentTier, flatPricingFor } from "@/lib/quote-blob";
 import SendSheet, { tierSendOptions, type SendRecipient, type SendTierOption } from "../SendSheet";
 import { cardsOnline, stripeExtras } from "@/lib/card-processor";
 import DejavooPayments from "../DejavooPayments";
+import { usd } from "@/lib/money";
 
 /** A send-menu recipient plus who they are (only the client counts as "sent"). */
 type StripRecipient = SendRecipient & { pick: MessagePick };
@@ -625,7 +626,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
       await loadAll();
     }
     setBulkPaid(null);
-    const done = t("jobs.bulkPaidDone").replace("{n}", String(ok)).replace("{amt}", recorded.toFixed(2));
+    const done = t("jobs.bulkPaidDone").replace("{n}", String(ok)).replace("{amt}", usd(recorded));
     // One toast slot — a failure line rides along with the summary rather
     // than replacing it.
     if (failed > 0) useStore.getState().showToast(`${done} · ${t("jobs.bulkPaidSomeFailed").replace("{n}", String(failed))}`, "warning");
@@ -741,7 +742,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
         // Three tiers: list Essential / Complete / Premium (same wording as
         // QuoteForge's Send). Once a tier was picked (acceptedTier), total IS
         // that price.
-        let totalLine = `Total: $${(job.total || 0).toFixed(2)}`;
+        let totalLine = `Total: ${usd(job.total || 0)}`;
         const quoteMsg = (line: string) => `Hi ${name}! Here's your quote from ${orgName} for ${prop}:\n\n${line}\n\nView details & approve: ${url}`;
         {
           // Malformed rooms → readBlob's {} → plain total.
@@ -846,7 +847,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
     const card = savedCardLabel(cust.card_brand, cust.card_last4);
     const ok = await useStore.getState().showConfirm(
       t("jobs.chargeCardTitle"),
-      t("jobs.chargeCardBody").replace("{amt}", amount.toFixed(2)).replace("{name}", cust.name || "").replace("{card}", card),
+      t("jobs.chargeCardBody").replace("{amt}", usd(amount)).replace("{name}", cust.name || "").replace("{card}", card),
       { confirmLabel: t("jobs.chargeCard").replace("{card}", card) },
     );
     if (!ok) return;
@@ -859,7 +860,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.ok) {
-        useStore.getState().showToast(t("jobs.chargeCardDone").replace("{amt}", Number(data.paidNow || amount).toFixed(2)), "success");
+        useStore.getState().showToast(t("jobs.chargeCardDone").replace("{amt}", usd(Number(data.paidNow || amount))), "success");
       } else {
         useStore.getState().showToast(data?.error || t("jobs.failedCreatePayment"), "error");
       }
@@ -921,7 +922,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
       if (!res.ok) { toast(data.error || t("jobs.recordFailed"), "error"); setRecordPay((r) => (r ? { ...r, busy: false } : r)); return; }
       setRecordPay(null);
       await loadAll();
-      toast(data.fullyPaid ? t(data.settled === false ? "jobs.paidUpFront" : "jobs.paidInFull") : t("jobs.paymentRecordedBalance").replace("{due}", Number(data.balance || 0).toFixed(2)), "success");
+      toast(data.fullyPaid ? t(data.settled === false ? "jobs.paidUpFront" : "jobs.paidInFull") : t("jobs.paymentRecordedBalance").replace("{due}", usd(Number(data.balance || 0))), "success");
     } catch {
       toast(t("jobs.recordFailed"), "error");
       setRecordPay((r) => (r ? { ...r, busy: false } : r));
@@ -1025,7 +1026,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
           ? discParsed.label.trim()
           : (discParsed.type === "percent"
               ? `Discount (${discParsed.value}%)`
-              : `Discount ($${discParsed.value.toFixed(2)} off)`))
+              : `Discount (${usd(discParsed.value)} off)`))
       : "";
     const grand = j.total || 0;
     // Trip fee shows on its own line when set; the remaining gap (tax + any
@@ -1040,10 +1041,10 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
       feeAmt = Math.round((grand - subtotal + discountAmount) * 100) / 100;
     }
     const totalsRows =
-      `<tr><td>Subtotal</td><td class="r" style="width:120px">$${subtotal.toFixed(2)}</td></tr>` +
-      (showTrip ? `<tr><td>Trip Fee</td><td class="r">$${tripFee.toFixed(2)}</td></tr>` : "") +
-      (discountAmount > 0 ? `<tr style="color:#C00000"><td>${escapeHtml(discountLabel)}</td><td class="r">-$${discountAmount.toFixed(2)}</td></tr>` : "") +
-      (feeAmt > 0.005 ? `<tr><td>${feeLabel}</td><td class="r">$${feeAmt.toFixed(2)}</td></tr>` : "");
+      `<tr><td>Subtotal</td><td class="r" style="width:120px">${usd(subtotal)}</td></tr>` +
+      (showTrip ? `<tr><td>Trip Fee</td><td class="r">${usd(tripFee)}</td></tr>` : "") +
+      (discountAmount > 0 ? `<tr style="color:#C00000"><td>${escapeHtml(discountLabel)}</td><td class="r">-${usd(discountAmount)}</td></tr>` : "") +
+      (feeAmt > 0.005 ? `<tr><td>${feeLabel}</td><td class="r">${usd(feeAmt)}</td></tr>` : "");
 
     // What the work was (the job summary), not a generic "Property repairs".
     const workLine = invoiceWorkLine(readBlob(j.rooms), j.property);
@@ -1100,16 +1101,16 @@ ${pics.map((p) => `  <figure style="margin:0;break-inside:avoid;page-break-insid
     <tr>
       <td><b>${escapeHtml(workLine.title)}</b><br/><span class="dim" style="font-size:11px">${workLine.fromJob ? escapeHtml(j.property) + " · " : ""}Per accepted estimate, work completed ${escapeHtml(j.job_date || "")}</span></td>
       ${flatInv ? "" : `<td class="r">${Math.max(0, (j.total_hrs || 0) - invCo.hrs).toFixed(1)}</td>
-      <td class="r">$${Math.max(0, (j.total_labor || 0) - invCo.labor).toFixed(2)}</td>
-      <td class="r">$${Math.max(0, (j.total_mat || 0) - invCo.mat).toFixed(2)}</td>`}
-      <td class="r">$${(subtotal - invCo.amount).toFixed(2)}</td>
+      <td class="r">${usd(Math.max(0, (j.total_labor || 0) - invCo.labor))}</td>
+      <td class="r">${usd(Math.max(0, (j.total_mat || 0) - invCo.mat))}</td>`}
+      <td class="r">${usd(subtotal - invCo.amount)}</td>
     </tr>
     ${invCos.map((c) => `<tr>
       <td><b>Change order #${c.n}: ${escapeHtml(c.title)}</b>${c.note ? `<br/><span class="dim" style="font-size:11px">${escapeHtml(c.note)}</span>` : ""}</td>
       ${flatInv ? "" : `<td class="r">${c.hours ? c.hours.toFixed(1) : ""}</td>
-      <td class="r">${c.amount < 0 ? "-" : ""}$${Math.abs(c.amount - (c.materials || 0)).toFixed(2)}</td>
-      <td class="r">$${(c.materials || 0).toFixed(2)}</td>`}
-      <td class="r">${c.amount < 0 ? "-" : ""}$${Math.abs(c.amount).toFixed(2)}</td>
+      <td class="r">${c.amount < 0 ? "-" : ""}${usd(Math.abs(c.amount - (c.materials || 0)))}</td>
+      <td class="r">${usd(c.materials || 0)}</td>`}
+      <td class="r">${c.amount < 0 ? "-" : ""}${usd(Math.abs(c.amount))}</td>
     </tr>`).join("")}
   </tbody>
 </table>
@@ -1124,9 +1125,9 @@ ${pics.map((p) => `  <figure style="margin:0;break-inside:avoid;page-break-insid
   <div>
     <div style="font-family:Oswald,sans-serif;font-size:11px;text-transform:uppercase;color:#888;letter-spacing:.12em">${paidSoFar > 0 || clearingNow > 0 ? "Balance Due" : "Total Amount Due"}</div>
     <div style="font-size:11px;color:#666;margin-top:2px">Reference: ${invoiceNum}</div>
-    ${paidSoFar > 0 || clearingNow > 0 ? `<div style="font-size:11.5px;color:#444;margin-top:6px">Invoice total $${(j.total || 0).toFixed(2)}${paidSoFar > 0 ? ` · Paid $${paidSoFar.toFixed(2)}` : ""}${clearingNow > 0 ? ` · Bank payment clearing $${clearingNow.toFixed(2)}` : ""}</div>` : ""}
+    ${paidSoFar > 0 || clearingNow > 0 ? `<div style="font-size:11.5px;color:#444;margin-top:6px">Invoice total ${usd(j.total || 0)}${paidSoFar > 0 ? ` · Paid ${usd(paidSoFar)}` : ""}${clearingNow > 0 ? ` · Bank payment clearing ${usd(clearingNow)}` : ""}</div>` : ""}
   </div>
-  <div style="font-family:Oswald,sans-serif;font-size:34px;color:#2E75B6;font-weight:700">$${balanceDueNow.toFixed(2)}</div>
+  <div style="font-family:Oswald,sans-serif;font-size:34px;color:#2E75B6;font-weight:700">${usd(balanceDueNow)}</div>
 </section>
 
 ${invoicePhotosHtml}
@@ -1177,7 +1178,7 @@ ${invoicePhotosHtml}
         if (!onEditJob) return null;
         const draft = leadDraftTotal(dj.rooms);
         return draft !== null
-          ? { label: t("jobs.reviewDraft").replace("{amt}", `$${Math.round(draft).toLocaleString()}`), icon: "sparkle", onClick: () => onEditJob(dj.id) }
+          ? { label: t("jobs.reviewDraft").replace("{amt}", usd(draft)), icon: "sparkle", onClick: () => onEditJob(dj.id) }
           : { label: t("jobs.buildQuote"), icon: "quote", onClick: () => onEditJob(dj.id) };
       }
       // Quoted: SEND is the next step (editing stays one tap away in Work /
@@ -1307,7 +1308,7 @@ ${invoicePhotosHtml}
                 {statusLabel(dj.status || "quoted")}
               </button>
               <div style={{ textAlign: "right" }}>
-                <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 24, color: "var(--color-money)" }}>${(dj.total || 0).toFixed(0)}</div>
+                <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 24, color: "var(--color-money)" }}>{usd(dj.total || 0)}</div>
                 {/* A deposit is in but the job isn't paid off — say what's left. */}
                 {((dj.amount_paid || 0) > 0 || balanceOf(dj).clearing > 0) && dj.status !== "paid" && (() => {
                   const { paid, clearing, due } = balanceOf(dj);
@@ -1322,8 +1323,8 @@ ${invoicePhotosHtml}
                   return (
                     <div className="dim" style={{ fontSize: 12, marginTop: -2 }}>
                       {clearing > 0
-                        ? t("jobs.clearingDue").replace("{amt}", clearing.toFixed(2)).replace("{due}", due.toFixed(2))
-                        : t("jobs.paidDue").replace("{paid}", paid.toFixed(2)).replace("{due}", due.toFixed(2))}
+                        ? t("jobs.clearingDue").replace("{amt}", usd(clearing)).replace("{due}", usd(due))
+                        : t("jobs.paidDue").replace("{paid}", usd(paid)).replace("{due}", usd(due))}
                     </div>
                   );
                 })()}
@@ -1702,7 +1703,7 @@ ${invoicePhotosHtml}
               <span className="v" style={{ fontFamily: "Oswald", fontSize: 16, color: "var(--color-money)" }}>
                 {(() => {
                   const m = jobMoney(dj);
-                  return m.state === "none" ? t("jobs.noQuoteYet") : m.state === "draft" ? `$${m.total.toFixed(0)} · ${t("jobs.draftTag")}` : `$${m.total.toFixed(0)}`;
+                  return m.state === "none" ? t("jobs.noQuoteYet") : m.state === "draft" ? `${usd(m.total)} · ${t("jobs.draftTag")}` : usd(m.total);
                 })()}
                 {onEditJob && (
                   <button onClick={() => onEditJob(dj.id)} title={t("jobs.editQuote")} style={{ background: "transparent", border: "none", color: "var(--color-primary)", cursor: "pointer", padding: 0, marginLeft: 6, display: "inline-flex", alignItems: "center" }}>
@@ -1720,18 +1721,18 @@ ${invoicePhotosHtml}
                   {paid > 0 && (
                     <div className="drow">
                       <span className="l" style={{ textTransform: "capitalize" }}>{t("jobs.alreadyPaid")}</span>
-                      <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: "var(--color-money)" }}>${paid.toFixed(2)}</span>
+                      <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: "var(--color-money)" }}>{usd(paid)}</span>
                     </div>
                   )}
                   {clearing > 0 && (
                     <div className="drow">
                       <span className="l">{t("jobs.bankClearing")}</span>
-                      <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: "var(--color-money)" }}>${clearing.toFixed(2)}</span>
+                      <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: "var(--color-money)" }}>{usd(clearing)}</span>
                     </div>
                   )}
                   <div className="drow">
                     <span className="l" style={{ textTransform: "capitalize" }}>{t("jobs.balanceDue")}</span>
-                    <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: due > 0 ? "var(--color-warning)" : "var(--color-money)" }}>${due.toFixed(2)}</span>
+                    <span className="v" style={{ fontFamily: "Oswald", fontSize: 15, color: due > 0 ? "var(--color-warning)" : "var(--color-money)" }}>{usd(due)}</span>
                   </div>
                 </>
               );
@@ -1750,11 +1751,11 @@ ${invoicePhotosHtml}
                 <div style={{ display: "flex", gap: 6, paddingTop: 8 }}>
                   <div style={{ flex: 1, textAlign: "center", padding: 6, borderRadius: 6, background: darkMode ? "#1a1a28" : "#f5f5f8" }}>
                     <div className="sl">{t("qf.labor")}</div>
-                    <div style={{ fontFamily: "Oswald", color: "var(--color-primary)", fontSize: 16 }}>{money.labor === null ? "—" : `$${money.labor.toFixed(0)}`}</div>
+                    <div style={{ fontFamily: "Oswald", color: "var(--color-primary)", fontSize: 16 }}>{money.labor === null ? "—" : usd(money.labor)}</div>
                   </div>
                   <div style={{ flex: 1, textAlign: "center", padding: 6, borderRadius: 6, background: darkMode ? "#1a1a28" : "#f5f5f8" }}>
                     <div className="sl">{t("qf.materials")}</div>
-                    <div style={{ fontFamily: "Oswald", color: "var(--color-warning)", fontSize: 16 }}>{money.mat === null ? "—" : `$${money.mat.toFixed(0)}`}</div>
+                    <div style={{ fontFamily: "Oswald", color: "var(--color-warning)", fontSize: 16 }}>{money.mat === null ? "—" : usd(money.mat)}</div>
                   </div>
                   <div style={{ flex: 1, textAlign: "center", padding: 6, borderRadius: 6, background: darkMode ? "#1a1a28" : "#f5f5f8" }}>
                     <div className="sl">{t("common.hours")}</div>
@@ -2166,7 +2167,7 @@ ${invoicePhotosHtml}
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="receipt" size={13} /> {t("jobs.receipts")}</span>
                 {sjReceipts.length > 0 && (
                   <span style={{ color: "var(--color-success)", fontFamily: "Oswald", fontSize: 14 }}>
-                    ${sjReceipts.reduce((s, r) => s + (r.amount || 0), 0).toFixed(2)} total
+                    {usd(sjReceipts.reduce((s, r) => s + (r.amount || 0), 0))} total
                   </span>
                 )}
               </div>
@@ -2191,7 +2192,7 @@ ${invoicePhotosHtml}
                       </span>
                     </span>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-                      <span style={{ color: "var(--color-success)", fontFamily: "Oswald", fontSize: 15 }}>${(r.amount || 0).toFixed(2)}</span>
+                      <span style={{ color: "var(--color-success)", fontFamily: "Oswald", fontSize: 15 }}>{usd(r.amount || 0)}</span>
                       <button
                         onClick={async () => { if (await useStore.getState().showConfirm(t("jobs.deleteReceiptTitle"), t("jobs.deleteReceiptBody"))) { await db.del("receipts", r.id); loadAll(); } }}
                         style={{ background: "none", border: "none", color: "var(--color-accent-red)", fontSize: 15, cursor: "pointer", padding: 0 }}
@@ -2322,13 +2323,13 @@ ${invoicePhotosHtml}
               <div>
                 <div className="sl">{t("dash.toInvoice")}</div>
                 <div style={{ fontSize: 22, fontFamily: "Oswald", fontWeight: 700, color: "var(--color-warning)" }}>
-                  ${Math.round(jobs.filter((j) => !j.archived && j.status === "complete").reduce((s, j) => s + (j.total || 0), 0)).toLocaleString()}
+                  {usd(jobs.filter((j) => !j.archived && j.status === "complete").reduce((s, j) => s + (j.total || 0), 0))}
                 </div>
               </div>
               <div>
                 <div className="sl">{t("jobs.awaitingPayment")}</div>
                 <div style={{ fontSize: 22, fontFamily: "Oswald", fontWeight: 700, color: statusColor("invoiced") }}>
-                  ${Math.round(jobs.filter((j) => !j.archived && j.status === "invoiced").reduce((s, j) => s + balanceOf(j).due, 0)).toLocaleString()}
+                  {usd(jobs.filter((j) => !j.archived && j.status === "invoiced").reduce((s, j) => s + balanceOf(j).due, 0))}
                 </div>
               </div>
             </div>
@@ -2507,7 +2508,7 @@ ${invoicePhotosHtml}
               case "lead": {
                 // The server already drafted a quote from the request.
                 const draft = leadDraftTotal(j.rooms);
-                if (draft !== null) return { icon: "sparkle", text: t("jobs.hintDraftReady").replace("{amt}", `$${Math.round(draft).toLocaleString()}`) };
+                if (draft !== null) return { icon: "sparkle", text: t("jobs.hintDraftReady").replace("{amt}", usd(draft)) };
                 // The request itself shows as the card's summary line.
                 return { icon: "quote", text: t("jobs.hintNewLead") };
               }
@@ -2586,7 +2587,7 @@ ${invoicePhotosHtml}
                     </div>
                   ) : (
                     <div style={{ fontFamily: "Oswald", fontWeight: 700, fontSize: 20, whiteSpace: "nowrap", color: "var(--color-money)" }}>
-                      ${(j.total || 0).toFixed(0)}
+                      {usd(j.total || 0)}
                     </div>
                   )}
                 </div>
@@ -2778,7 +2779,7 @@ ${invoicePhotosHtml}
             <div onClick={(e) => e.stopPropagation()} className="cd sheet" style={{ maxWidth: 420, paddingTop: 20 }}>
               <h3 style={{ fontFamily: "Oswald", fontSize: 19, textTransform: "uppercase", marginBottom: 4 }}>{t("jobs.recordPayment")}</h3>
               <div className="dim" style={{ fontSize: 13, marginBottom: 12 }}>
-                {rj?.property}{paid > 0 ? ` · ${t("jobs.alreadyPaid")} $${paid.toFixed(2)}` : ""} · {t("jobs.balanceDue")} ${due.toFixed(2)}
+                {rj?.property}{paid > 0 ? ` · ${t("jobs.alreadyPaid")} ${usd(paid)}` : ""} · {t("jobs.balanceDue")} {usd(due)}
               </div>
               <label className="sl">{t("jobs.amountReceived")}</label>
               <div className="row" style={{ gap: 6, margin: "4px 0 12px", alignItems: "center" }}>
@@ -2797,7 +2798,7 @@ ${invoicePhotosHtml}
               </div>
               {over > 0 && recordPay.confirmOver && (
                 <div style={{ fontSize: 13, color: "var(--color-warning)", margin: "-6px 0 12px", display: "flex", alignItems: "flex-start", gap: 6 }}>
-                  <Icon name="warn" size={14} color="var(--color-warning)" /> {t("jobs.overBalanceWarn").replace("{over}", over.toFixed(2))}
+                  <Icon name="warn" size={14} color="var(--color-warning)" /> {t("jobs.overBalanceWarn").replace("{over}", usd(over))}
                 </div>
               )}
               <label className="sl">{t("jobs.paidBy")}</label>
@@ -2815,7 +2816,7 @@ ${invoicePhotosHtml}
                   {recordPay.busy
                     ? t("jobs.savingPayment")
                     : amt > 0
-                    ? t("jobs.savePaymentAmt").replace("{amt}", amt.toFixed(2)).replace("{method}", methodLabel)
+                    ? t("jobs.savePaymentAmt").replace("{amt}", usd(amt)).replace("{method}", methodLabel)
                     : t("jobs.savePayment")}
                 </button>
               </div>
@@ -2832,7 +2833,7 @@ ${invoicePhotosHtml}
           <div onClick={() => setPaidChoice(null)} className="sheet-overlay">
             <div onClick={(e) => e.stopPropagation()} className="cd sheet" style={{ maxWidth: 420, paddingTop: 20 }}>
               <h3 style={{ fontFamily: "Oswald", fontSize: 19, textTransform: "uppercase", marginBottom: 4 }}>
-                {t("jobs.paidOwedTitle").replace("{due}", paidChoice.due.toFixed(2))}
+                {t("jobs.paidOwedTitle").replace("{due}", usd(paidChoice.due))}
               </h3>
               {pj?.property && <div className="dim" style={{ fontSize: 13, marginBottom: 8 }}>{pj.property}</div>}
               <p style={{ fontSize: 14, margin: "0 0 14px", lineHeight: 1.45 }}>{t("jobs.paidOwedBody")}</p>
@@ -2931,7 +2932,7 @@ ${invoicePhotosHtml}
                 {t("jobs.bulkPaidTitle").replace("{n}", String(owing.length))}
               </h3>
               <p style={{ fontSize: 14, margin: "0 0 10px", lineHeight: 1.45 }}>
-                {t("jobs.bulkPaidBody").replace("{amt}", totalDue.toFixed(2))}
+                {t("jobs.bulkPaidBody").replace("{amt}", usd(totalDue))}
               </p>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, margin: "4px 0 16px" }}>
                 {(["cash", "check", "card", "other"] as const).map((m) => (
@@ -2978,7 +2979,7 @@ ${invoicePhotosHtml}
                   {t("jobs.paymentReceived")}
                 </div>
                 <div style={{ fontSize: 15, color: liveDue > 0.009 ? "var(--color-warning)" : "#00cc66", marginBottom: 18 }}>
-                  {liveDue > 0.009 ? t("jobs.stillDue").replace("{due}", liveDue.toFixed(2)) : t("jobs.paidInFull")}
+                  {liveDue > 0.009 ? t("jobs.stillDue").replace("{due}", usd(liveDue)) : t("jobs.paidInFull")}
                 </div>
                 <button className="bg" onClick={() => setPayQR(null)} style={{ fontSize: 15, padding: "8px 28px" }}>
                   {t("common.done")}
@@ -2993,7 +2994,7 @@ ${invoicePhotosHtml}
               <QRCodeSVG value={payQR.url} size={200} level="M" />
             </div>
             <div style={{ fontSize: 32, fontFamily: "Oswald", fontWeight: 700, color: "#00cc66", marginBottom: 4 }}>
-              ${payQR.amount.toLocaleString()}
+              {usd(payQR.amount)}
             </div>
             <div style={{ fontSize: 14, color: "#888", marginBottom: 16 }}>
               {t("jobs.qrInstructions")}
@@ -3023,7 +3024,7 @@ ${invoicePhotosHtml}
                     className="bb"
                     style={{ flex: 1, fontSize: 14, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}
                     onClick={() => {
-                      const text = t("jobs.payLinkMsg").replace("{amount}", payQR.amount.toLocaleString());
+                      const text = t("jobs.payLinkMsg").replace("{amount}", usd(payQR.amount));
                       navigator.share({ text: `${text} ${payQR.url}` }).catch(() => {});
                     }}
                   >

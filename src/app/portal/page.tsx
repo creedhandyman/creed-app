@@ -29,6 +29,7 @@ import { Icon } from "@/components/Icon";
 import { readBlob } from "@/lib/job-blob";
 import { savedCardLabel } from "@/lib/payments/saved-card";
 import { isManagerAccount, openWork, searchProperties, workOrderNumber, STAGE_LABEL, type OpenStage } from "@/lib/portal-manager";
+import { usd } from "@/lib/money";
 
 const PRIMARY = "#2E75B6";
 const GOLD = "#f5b400";
@@ -85,7 +86,6 @@ const STATUS_LABEL: Record<string, string> = {
   inspection: "Inspection",
 };
 
-const fmtMoney = (n: number) => `$${(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 const fmtDate = (s: string | undefined | null) => {
   if (!s) return "";
   const d = new Date(s);
@@ -445,7 +445,7 @@ function AttentionCard({ job, kind }: { job: Job; kind: "quote" | "invoice" }) {
         </div>
         {job.total > 0 && (
           <div style={{ fontFamily: "Oswald, sans-serif", fontWeight: 700, fontSize: 16, whiteSpace: "nowrap", color: kind === "quote" ? "#ff8a8a" : "#ffd76b" }}>
-            {fmtMoney(job.total)}
+            {usd(job.total)}
           </div>
         )}
       </div>
@@ -501,7 +501,7 @@ function MembershipCard({ m, onStatus }: { m: PortalMembership; onStatus: (id: s
     : m.status === "past_due" ? { bg: "rgba(245,180,0,.18)", c: "#ffd76b", label: "Past due" }
     : { bg: "#1c1c28", c: "#cfd2da", label: "Paused" };
   const perks = perkList(m.plan);
-  const price = m.plan?.price != null ? `$${Number(m.plan.price).toFixed(0)}` : "";
+  const price = m.plan?.price != null ? usd(Number(m.plan.price)) : "";
   const priceLine = paused
     ? "Billing paused"
     : m.status === "past_due"
@@ -669,7 +669,7 @@ function JoinPlanCard({ plan }: { plan: PortalPlan }) {
     <div style={{ borderRadius: 16, padding: 14, marginBottom: 10, border: "1.5px dashed rgba(157,78,221,.55)", background: "rgba(157,78,221,.07)" }}>
       <div style={{ fontFamily: "Oswald, sans-serif", fontWeight: 700, fontSize: 16 }}>Join the {plan.name || "Home Care Plan"}</div>
       <div style={{ fontSize: 12.5, color: "#cdb6f0", marginTop: 2 }}>
-        {plan.price != null ? `$${Number(plan.price).toFixed(0)} / ${intervalWord(plan.interval)}` : ""} · cancel anytime
+        {plan.price != null ? `${usd(Number(plan.price))} / ${intervalWord(plan.interval)}` : ""} · cancel anytime
       </div>
       {perks.length > 0 && (
         <div style={{ margin: "9px 0 2px" }}>
@@ -700,7 +700,7 @@ function ReferralCard({ referral, orgName, accent }: {
   accent: string;
 }) {
   const [copied, setCopied] = useState(false);
-  const dollars = (c: number) => `$${(c / 100).toFixed(c % 100 === 0 ? 0 : 2)}`;
+  const dollars = (c: number) => usd(c / 100);
   const share = async () => {
     const text = `I use ${orgName} for work around the house. You can request a quote here: ${referral.link}`;
     try {
@@ -846,7 +846,7 @@ function JobRow({ job, first, receiptCount }: { job: Job; first: boolean; receip
   const title = job.trade || (job.status === "lead" ? "Work request" : "Job");
   const sub = [
     fmtDate(job.job_date) || fmtDate(job.created_at),
-    job.total > 0 ? fmtMoney(job.total) : "",
+    job.total > 0 ? usd(job.total) : "",
     receiptCount > 0 ? `${receiptCount} receipt${receiptCount === 1 ? "" : "s"}` : "",
   ].filter(Boolean).join(" · ");
   return (
@@ -1019,7 +1019,7 @@ function DocumentsSection({ jobs, org }: { jobs: Job[]; org: PortalOrg | null })
                 </div>
                 <div style={{ fontSize: 13, color: "#666" }}>
                   PDF · {row.date}
-                  {row.total > 0 && row.type !== "report" ? ` · ${fmtMoney(row.total)}` : ""}
+                  {row.total > 0 && row.type !== "report" ? ` · ${usd(row.total)}` : ""}
                 </div>
               </div>
               {row.type === "quote" && (

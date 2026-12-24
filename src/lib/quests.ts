@@ -12,12 +12,13 @@
  * unchanged for the tech, and payroll now inherits the exact same numbers.
  */
 import type { Job, Review, Referral, TimeEntry } from "./types";
+import { usd } from "@/lib/money";
 
 export interface QuestDef {
   key: string;
   name: string;
   desc: string;
-  bonus: string;        // display label, e.g. "$75"
+  bonus: string;        // display label, e.g. "$75.00" (never parse it: use bonusAmount)
   bonusAmount: number;  // numeric dollars (what payroll pays)
   progress: number;
   goal: number;
@@ -286,7 +287,7 @@ export function computeQuests(input: QuestEngineInput): QuestEngineResult {
     unit: string, tier: string, tierColor: string,
   ): QuestDef | null =>
     qEnabled(key)
-      ? { key, name, desc, bonus: "$" + qBonus(key), bonusAmount: qBonus(key), progress, goal, unit, tier, tierColor }
+      ? { key, name, desc, bonus: usd(qBonus(key)), bonusAmount: qBonus(key), progress, goal, unit, tier, tierColor }
       : null;
 
   const T1 = "var(--color-primary)";
@@ -361,7 +362,7 @@ export function computeQuests(input: QuestEngineInput): QuestEngineResult {
       const bonus = Math.max(0, Math.round(Number(q.bonus) || 0));
       return {
         key: `custom_${q.id}`, name: q.name, desc: q.desc || metric?.label || "",
-        bonus: "$" + bonus, bonusAmount: bonus,
+        bonus: usd(bonus), bonusAmount: bonus,
         progress: Math.min(metricValue(q), goal), goal, unit: metric?.unit || "", tier: "S", tierColor: T5,
       };
     });

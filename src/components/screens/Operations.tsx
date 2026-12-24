@@ -31,6 +31,7 @@ import Campaigns from "./Campaigns";
 import { CampaignsCard, ReferralsCard } from "../MarketingSettings";
 import { tiersDefaultOn } from "@/lib/tiers";
 import { REMIND_CHOICES, leadMinutes } from "@/lib/visit-soon";
+import { usd } from "@/lib/money";
 
 /**
  * Catches render-time crashes inside an Ops sub-tab so the whole tab
@@ -914,13 +915,12 @@ export default function Operations({ setPage, initialTab, openTexts }: {
   const payrollDue = timeEntries.filter((e) => !e.paid_at).reduce((s, e) => s + (e.hours || 0) * rateOf(e.user_id), 0);
   const { completedRevenue: revenueMonth, netProfit } = profitSnapshot({ jobs, timeEntries, receipts, profiles, rangeStart: monthStart, refunds });
   const monthLabel = now.toLocaleDateString("en-US", { month: "short" });
-  const fmtMoney = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${Math.round(n)}`);
   const roleLabel = user?.role === "owner" ? t("team.roleOwner") : user?.role === "manager" ? t("team.roleManager") : (user?.role || t("ops.roleTeam"));
   const planLabel = org?.subscription_plan ? String(org.subscription_plan) : org?.plan ? String(org.plan) : t("ops.manage");
 
   const tileSub: Record<OpsTab, string> = {
-    payroll: `${fmtMoney(payrollDue)} ${t("ops.due")}`,
-    financials: `${fmtMoney(revenueMonth)} · ${monthLabel}`,
+    payroll: `${usd(payrollDue)} ${t("ops.due")}`,
+    financials: `${usd(revenueMonth)} · ${monthLabel}`,
     customers: `${customers.length} ${customers.length === 1 ? t("ops.clientSingular") : t("ops.clientPlural")}`,
     recurring: `${recurringJobs.filter((r) => r.is_active).length} recurring · ${membershipPlans.filter((p) => p.is_active).length} plans`,
     campaigns: t("ops.campaignsSub"),
@@ -943,9 +943,9 @@ export default function Operations({ setPage, initialTab, openTexts }: {
         {/* KPIs — each one opens the area behind its number. */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 13 }}>
           {([
-            { l: t("ops.payrollDue"), v: fmtMoney(payrollDue), c: "var(--color-money)", to: "payroll" },
-            { l: `${t("ops.revenue")} · ${monthLabel}`, v: fmtMoney(revenueMonth), c: "inherit", to: "financials" },
-            { l: t("ops.netProfit"), v: fmtMoney(netProfit), c: netProfit >= 0 ? "var(--color-money)" : "var(--color-accent-red)", to: "financials" },
+            { l: t("ops.payrollDue"), v: usd(payrollDue), c: "var(--color-money)", to: "payroll" },
+            { l: `${t("ops.revenue")} · ${monthLabel}`, v: usd(revenueMonth), c: "inherit", to: "financials" },
+            { l: t("ops.netProfit"), v: usd(netProfit), c: netProfit >= 0 ? "var(--color-money)" : "var(--color-accent-red)", to: "financials" },
           ] as { l: string; v: string; c: string; to: OpsTab }[]).map((k) => (
             <button
               key={k.l}

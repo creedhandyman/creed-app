@@ -317,7 +317,7 @@ describe("buildResaleHtml", () => {
     expect(html).toContain("12 Elm &lt;St&gt;");
     expect(html).toContain("New cabinets");
     expect(html).toContain("Final inspection passed");
-    expect(html).toContain("$160/sq ft");
+    expect(html).toContain("$160.00/sq ft");
     expect(html).toContain("not photographs");
     expect(html).toContain("$30,000");
   });

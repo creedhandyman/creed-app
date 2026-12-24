@@ -5,6 +5,8 @@
 // turns that into an earned credit once the new customer pays.
 // Tested in src/__tests__/referrals.test.ts.
 
+import { usd } from "./money";
+
 export type ReferralStatus = "pending" | "earned" | "applied" | "void";
 
 export interface CustomerReferral {
@@ -71,7 +73,7 @@ export function availableCreditCents(rows: Pick<CustomerReferral, "status" | "re
 }
 
 export const fmtCents = (c: number): string =>
-  `$${(c / 100).toFixed(c % 100 === 0 ? 0 : 2)}`;
+  usd(c / 100);
 
 export const REFERRAL_STATUS_LABEL: Record<ReferralStatus, string> = {
   pending: "Requested work",

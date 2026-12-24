@@ -6,13 +6,14 @@ import { useStore } from "@/lib/store";
 import type { FlipDraw, FlipDrawStatus, FlipLoan, FlipProject } from "@/lib/types";
 import { t } from "@/lib/i18n";
 import { Icon } from "../Icon";
+import { usd } from "@/lib/money";
 
 /* Flip Mode — the lender and its draw schedule (flip_projects.loan, JSONB).
    Rehab lenders hold the rehab money back and release it in draws after an
    inspection; you pay first and get paid back. All numbers come from
    drawSummary (src/lib/flip.ts); the draw request PDF from export-flip-draw. */
 
-const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
+const money = (n: number) => usd(n);
 const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const numVal = (v: string) => (v === "" ? undefined : Number(v));
 const today = () => new Date().toLocaleDateString("en-CA"); // local YYYY-MM-DD

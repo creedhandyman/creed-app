@@ -76,3 +76,13 @@ export function quotePayTotal(o: { status?: string | null; signed: boolean; tota
   if (o.tierTotal !== null && !o.signed && o.status === "quoted") return o.tierTotal;
   return Number(o.total) || 0;
 }
+
+/** The words around the total on /status. It used to say "Quote" forever,
+ *  even after the customer had signed. */
+export function totalTag(i: { status: string; signed: boolean; paidUp: boolean }): { label: string; chip: string } {
+  if (i.paidUp) return { label: "Amount Paid", chip: "Paid" };
+  if (i.status === "invoiced") return { label: "Invoice Total", chip: "Invoice" };
+  if (i.status === "complete") return { label: "Job Total", chip: "Complete" };
+  if (i.signed || ["accepted", "scheduled", "active"].includes(i.status)) return { label: "Approved Total", chip: "Approved" };
+  return { label: "Quote Total", chip: "Quote" };
+}

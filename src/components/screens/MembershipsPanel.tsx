@@ -5,6 +5,7 @@ import { db } from "@/lib/supabase";
 import { Icon } from "../Icon";
 import { INTERVAL_LABEL, VISIT_FREQ } from "@/lib/memberships";
 import type { MembershipPlan, MembershipInterval } from "@/lib/types";
+import { usd } from "@/lib/money";
 
 /**
  * Operations → Memberships. Owners define recurring service plans here; the
@@ -148,7 +149,7 @@ export default function MembershipsPanel() {
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>{p.name}</div>
                 <div className="dim" style={{ fontSize: 12.5, marginTop: 2 }}>
-                  ${Number(p.price).toFixed(2)} · {INTERVAL_LABEL[p.interval]} · {p.visits_per_year} visit{p.visits_per_year === 1 ? "" : "s"}/yr
+                  {usd(Number(p.price))} · {INTERVAL_LABEL[p.interval]} · {p.visits_per_year} visit{p.visits_per_year === 1 ? "" : "s"}/yr
                 </div>
                 <div style={{ fontSize: 12, marginTop: 3, color: count > 0 ? "var(--color-money)" : "var(--color-dim)" }}>
                   {count} enrolled{!p.is_active ? " · inactive" : ""}

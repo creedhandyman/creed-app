@@ -3,6 +3,7 @@ import { dispatchNotifications, resolveRecipients } from "@/lib/notify-server";
 import { readBlob } from "@/lib/job-blob";
 import { applyBankPending } from "@/lib/invoice-reminder";
 import { whereBlobIs } from "@/lib/blob-guard";
+import { usd } from "@/lib/money";
 
 /**
  * Owner/manager alerts for bank transfer (ACH) payments, which settle days
@@ -29,7 +30,7 @@ export async function notifyBankPayment(
     if (!job) return;
     const property = job.property || "a job";
     const who = job.client ? ` from ${job.client}` : "";
-    const amt = `$${(Number(p.amount) || 0).toFixed(2)}`;
+    const amt = usd(Number(p.amount) || 0);
 
     const title = p.stage === "started" ? "Bank payment on its way" : "Bank payment failed";
     const body = p.stage === "started"

@@ -10,6 +10,7 @@ import { useStore } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { materialRun, runText, type RunJob } from "@/lib/material-run";
 import { Icon } from "./Icon";
+import { usd } from "@/lib/money";
 
 const fill = (str: string, vars: Record<string, string | number>) =>
   str.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
@@ -53,7 +54,7 @@ export function MaterialRunSheet({ jobs, dayLabel, onClose }: {
         ) : (
           <>
             <div className="dim" style={{ fontSize: 13, marginBottom: 8 }}>
-              {fill(t("run.sub"), { n: run.jobs })}{run.total > 0 ? ` · ${fill(t("run.about"), { amt: Math.round(run.total) })}` : ""}
+              {fill(t("run.sub"), { n: run.jobs })}{run.total > 0 ? ` · ${fill(t("run.about"), { amt: usd(run.total) })}` : ""}
             </div>
             {run.lines.map((l) => {
               const head = l.trade !== trade ? (trade = l.trade) : "";
@@ -66,7 +67,7 @@ export function MaterialRunSheet({ jobs, dayLabel, onClose }: {
                       {l.n}
                       {l.jobs.length > 1 && <div className="dim" style={{ fontSize: 12 }}>{l.jobs.join(" · ")}</div>}
                     </span>
-                    {l.c > 0 && <span className="dim">${Math.round(l.c)}</span>}
+                    {l.c > 0 && <span className="dim">{usd(l.c)}</span>}
                   </div>
                 </div>
               );

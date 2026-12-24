@@ -1,4 +1,5 @@
 import type { RecipientRole, SmsKind } from "./sms-recipient";
+import { usd } from "@/lib/money";
 
 /**
  * The words of each automatic customer text. PURE (tested in
@@ -29,7 +30,7 @@ export interface TextVars {
 }
 
 const first = (n?: string | null) => (n || "").trim().split(/\s+/)[0] || "";
-const money = (n?: number) => `$${(Number(n) || 0).toFixed(2)}`;
+const money = (n?: number) => usd(Number(n) || 0);
 
 /** "14:30" -> "2:30 PM"; "" -> "". */
 export function clock12(hhmm?: string): string {

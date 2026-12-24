@@ -80,6 +80,7 @@ import ContactFound from "../ContactFound";
 import { residentContact } from "@/lib/resident";
 import type { FoundContact } from "@/lib/contact-extract";
 import { todayYmd } from "@/lib/schedule-notify";
+import { usd } from "@/lib/money";
 
 
 /** Sub-screen header colours = the hub card that opens them (Quick Quote gold,
@@ -3036,7 +3037,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
         icon={templateEdit ? "briefcase" : "quote"}
         color={templateEdit ? QF_HUE.violet : QF_HUE.gold}
         onBack={exitEditor}
-        right={<span style={{ fontSize: 12 }} className="dim">${rate}/hr{laborRate && laborRate > 0 ? " (override)" : ""}</span>}
+        right={<span style={{ fontSize: 12 }} className="dim">{usd(rate)}/hr{laborRate && laborRate > 0 ? " (override)" : ""}</span>}
       />
 
       {editDraftOffer && editDraftOffer.id === editingId && (
@@ -3140,8 +3141,8 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           // Flat prices: nothing here a customer could read hours or a rate off.
           ? [{ l: t("qf.flatItems"), v: String(rooms.reduce((s, r) => s + r.items.length, 0)) }]
           : [
-          { l: "Labor", v: "$" + headlineLabor.toFixed(0) },
-          { l: "Mat'l" + (materialTaxPct > 0 ? ` +${materialTaxPct}% tax` : "") + (markupPct > 0 ? ` +${markupPct}%` : ""), v: "$" + headlineMat.toFixed(0) },
+          { l: "Labor", v: usd(headlineLabor) },
+          { l: "Mat'l" + (materialTaxPct > 0 ? ` +${materialTaxPct}% tax` : "") + (markupPct > 0 ? ` +${markupPct}%` : ""), v: usd(headlineMat) },
           { l: "Hours", v: headlineHrs.toFixed(1) },
         ]).map((x) => (
           <div key={x.l} style={{ flex: 1, textAlign: "center" }}>
@@ -3151,7 +3152,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
         ))}
         <div style={{ flex: 1.1, textAlign: "center", borderLeft: "1px solid rgba(245,180,0,.35)" }}>
           <div style={{ fontSize: 9, letterSpacing: ".1em", textTransform: "uppercase", color: "#ffce3a", fontWeight: 700 }}>Total</div>
-          <div style={{ fontSize: 24, fontFamily: "Oswald", fontWeight: 700, color: "#ffce3a", lineHeight: 1.05, marginTop: 1 }}><CountUp value={headlineTotal} prefix="$" decimals={2} /></div>
+          <div style={{ fontSize: 24, fontFamily: "Oswald", fontWeight: 700, color: "#ffce3a", lineHeight: 1.05, marginTop: 1 }}><CountUp value={headlineTotal} format={usd} /></div>
         </div>
       </div>
 
@@ -3252,7 +3253,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
                     <div style={{ fontSize: 10, letterSpacing: ".06em", textTransform: "uppercase", color: t.hue, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {TIER_NAME[t.key]}{rec ? " ★" : ""}
                     </div>
-                    <div style={{ fontSize: 17, fontFamily: "Oswald", fontWeight: 700, color: "#fff", marginTop: 1 }}>${tierTotals[t.key].toFixed(0)}</div>
+                    <div style={{ fontSize: 17, fontFamily: "Oswald", fontWeight: 700, color: "#fff", marginTop: 1 }}>{usd(tierTotals[t.key])}</div>
                     <div style={{ fontSize: 10, color: "#9a9aa8", marginTop: 1 }}>{t.sub}</div>
                   </button>
                 );
@@ -3301,9 +3302,9 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           />
           {!laborRate && ratesChanged && (
             <span style={{ fontSize: 12, color: "#888", display: "inline-flex", alignItems: "center", gap: 6 }}>
-              {t("qf.pricedAt").replace("{rate}", String(defaultRate))}
+              {t("qf.pricedAt").replace("{rate}", usd(defaultRate))}
               <button className="bo" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => setPricedRates(null)}>
-                {t("qf.useTodayRate").replace("{rate}", String(todayRate))}
+                {t("qf.useTodayRate").replace("{rate}", usd(todayRate))}
               </button>
             </span>
           )}
@@ -3418,7 +3419,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
                     fontWeight: 600,
                   }}
                 >
-                  −${discountAmount.toFixed(2)}
+                  −{usd(discountAmount)}
                 </span>
               )}
             </>
@@ -3518,7 +3519,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
       {(tripFee > 0 || tnmItems.length > 0 || discountAmount > 0 || (taxPct > 0 && effectiveTaxMode !== "none")) && (
       <div className="g4 mb">
         {[
-          ...(tripFee > 0 ? [{ l: "Trip Fee", v: "$" + tripFee.toFixed(0), c: "var(--color-success)" }] : []),
+          ...(tripFee > 0 ? [{ l: "Trip Fee", v: usd(tripFee), c: "var(--color-success)" }] : []),
           // F5 — T&M / Assessment-first stat tile. The fee IS in the
           // base subtotal (assessment visit is billable), but we flag
           // count + amount so the owner can clearly tell the customer
@@ -3527,17 +3528,17 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           // flag scope, not an upsell.
           ...(tnmItems.length > 0 ? [{
             l: `T&M (${tnmItems.length})`,
-            v: "$" + tnmSubtotal.toFixed(0),
+            v: usd(tnmSubtotal),
             c: "var(--color-warning)",
           }] : []),
           ...(discountAmount > 0 ? [{
             l: discount?.type === "percent" ? `Discount ${discount.value}%` : "Discount",
-            v: "-$" + discountAmount.toFixed(0),
+            v: "-" + usd(discountAmount),
             c: "var(--color-accent-red)",
           }] : []),
           ...(taxPct > 0 && effectiveTaxMode !== "none" ? [{
             l: effectiveTaxMode === "materials" ? `Tax ${taxPct}% (mat)` : `Tax ${taxPct}%`,
-            v: "$" + taxAmount.toFixed(0),
+            v: usd(taxAmount),
             c: "var(--color-accent-red)",
           }] : []),
         ].map((x, i) => (
@@ -3607,7 +3608,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
 
       {specPlan && (() => {
         const { changes, picked } = specPlan;
-        const money = (n: number) => `$${(Number(n) || 0).toFixed(2)}`;
+        const money = (n: number) => usd(Number(n) || 0);
         const line = (m: { n?: string; qty?: number; unitPrice?: number; c?: number }) =>
           `${m.n || ""} · ${m.qty && m.unitPrice != null ? `${m.qty} × ${money(m.unitPrice)} = ` : ""}${money(m.c || 0)}`;
         const toggle = (k: string) => {
@@ -3965,7 +3966,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
                       summary.push("rate cleared");
                     } else if (typeof nr === "number" && nr > 0) {
                       setLaborRate(nr);
-                      summary.push(`rate → $${nr}/hr`);
+                      summary.push(`rate → ${usd(nr)}/hr`);
                     }
                   }
                   if (Object.prototype.hasOwnProperty.call(parsed, "setDiscount")) {
@@ -3979,7 +3980,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
                         value: sd.value,
                         label: typeof sd.label === "string" && sd.label.trim() ? sd.label.trim() : undefined,
                       });
-                      summary.push(sd.type === "percent" ? `discount ${sd.value}%` : `discount $${sd.value} off`);
+                      summary.push(sd.type === "percent" ? `discount ${sd.value}%` : `discount ${usd(sd.value)} off`);
                     }
                   }
                   if (Object.prototype.hasOwnProperty.call(parsed, "setMinLaborHours")) {
@@ -4290,7 +4291,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
             const tierLine = openTiers ? tierPriceLine(tierTotals, visibleTiers(rooms.flatMap((r) => r.items))) : null;
             const totalLine = tierLine
               ? `${tierLine} — pick the one you want on the page.`
-              : `Total: $${(accepted && tieredQuote ? tierTotals[accepted] : headlineTotal).toFixed(2)}`;
+              : `Total: ${usd(accepted && tieredQuote ? tierTotals[accepted] : headlineTotal)}`;
             const msgFor = (line: string) =>
               `Hi ${client || "there"}! Here's your quote from ${o?.name || "us"} for ${prop}.\n\n` +
               `${line}\n\n` +
@@ -4882,7 +4883,7 @@ function QuoteTab({
                         }}
                         style={{ width: 50, textAlign: "center", padding: "2px", fontSize: 13, cursor: "pointer", color: "var(--color-warning)", fontFamily: "Oswald", border: `1px solid ${darkMode ? "#1e1e2e" : "#ddd"}`, borderRadius: 4 }}
                       >
-                        ${it.materials.reduce((s, m) => s + (m.c || 0), 0).toFixed(0)}
+                        {usd(it.materials.reduce((s, m) => s + (m.c || 0), 0))}
                       </div>
                       {/* Bottom-sheet materials editor for this line (MaterialsSheet:
                           name type-ahead from the materials list, qty stepper,
@@ -4909,7 +4910,7 @@ function QuoteTab({
                           color: "var(--color-success)",
                         }}
                       >
-                        ${tot.toFixed(0)}
+                        {usd(tot)}
                       </div>
                     </div>
                     <button

@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { searchMaterials } from "@/lib/materials-db";
 import type { Material } from "@/lib/types";
 import { searchSpec, specDisplayName, specTag, type SpecItem } from "@/lib/material-spec";
+import { usd } from "@/lib/money";
 
 /**
  * Materials editor for ONE quote line (= one work-order task), opened from the
@@ -200,7 +201,7 @@ export default function MaterialsSheet({ title, materials, darkMode, onChange, o
                         {s.item && <span style={{ fontFamily: "Oswald", fontSize: 10.5, color: "var(--color-primary)", marginRight: 6, textTransform: "uppercase" }}>{specLabel}</span>}
                         {s.name}
                       </span>
-                      <span style={{ color: "var(--color-warning)", fontFamily: "Oswald" }}>{s.price == null ? "—" : `$${s.price}`}</span>
+                      <span style={{ color: "var(--color-warning)", fontFamily: "Oswald" }}>{s.price == null ? "—" : usd(s.price)}</span>
                     </button>
                   ))}
                 </div>
@@ -262,7 +263,7 @@ export default function MaterialsSheet({ title, materials, darkMode, onChange, o
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div style={{ flex: 1 }}>
               <div className="dim" style={{ fontSize: 11.5, textTransform: "uppercase", letterSpacing: ".06em" }}>Materials total</div>
-              <div style={{ fontFamily: "Oswald", fontSize: 22, color: "var(--color-warning)", lineHeight: 1.1 }}>${total.toFixed(2)}</div>
+              <div style={{ fontFamily: "Oswald", fontSize: 22, color: "var(--color-warning)", lineHeight: 1.1 }}>{usd(total)}</div>
             </div>
             <button onClick={close} className="bg" style={{ flex: 1, padding: "12px 0", fontSize: 16 }}>Done</button>
           </div>

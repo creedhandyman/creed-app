@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { searchMaterials } from "@/lib/materials-db";
+import { usd } from "@/lib/money";
 
 /**
  * Add / edit ONE item on the work-mode shopping list (WorkVision → Guide).
@@ -122,7 +123,7 @@ export default function ShopItemSheet({ item, darkMode, onSave, onDelete, onClos
                 style={{ display: "flex", width: "100%", justifyContent: "space-between", gap: 8, padding: "10px 11px", background: darkMode ? "#0d0d14" : "#fff", border: 0, borderBottom: `1px solid ${border}`, color: ink, fontSize: 14, textAlign: "left", textTransform: "none", fontFamily: "inherit", cursor: "pointer" }}
               >
                 <span>{s.name}</span>
-                <span style={{ color: "var(--color-warning)", fontFamily: "Oswald" }}>${s.price}</span>
+                <span style={{ color: "var(--color-warning)", fontFamily: "Oswald" }}>{usd(s.price)}</span>
               </button>
             ))}
           </div>
