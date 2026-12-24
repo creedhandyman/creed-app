@@ -30,6 +30,7 @@ import { readBlob } from "@/lib/job-blob";
 import { savedCardLabel } from "@/lib/payments/saved-card";
 import { isManagerAccount, openWork, searchProperties, workOrderNumber, STAGE_LABEL, type OpenStage } from "@/lib/portal-manager";
 import { usd } from "@/lib/money";
+import { readableOnDark } from "@/lib/brand";
 import { leaveToPay } from "@/lib/leave-to-pay";
 import PublicLoadError from "@/components/PublicLoadError";
 import PublicLoading from "@/components/PublicLoading";
@@ -314,7 +315,7 @@ export default function PortalPage() {
           </div>
           <div className="nm">{org?.name || "Customer Portal"}</div>
           {org?.phone && (
-            <div className="ph"><a href={`tel:${org.phone}`} style={{ color: "inherit", textDecoration: "none" }}>{org.phone}</a></div>
+            <div className="ph"><a href={`tel:${org.phone}`} style={{ color: "inherit", textDecoration: "none", display: "inline-block", padding: "10px 12px" }}>{org.phone}</a></div>
           )}
         </div>
 
@@ -323,7 +324,7 @@ export default function PortalPage() {
           <span style={{ fontSize: 24 }}>👋</span>
           <div>
             <div style={{ fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 19 }}>Hi, {greetName}</div>
-            <div className="muted" style={{ fontSize: 13 }}>{summary}</div>
+            <div className="muted" style={{ fontSize: 14 }}>{summary}</div>
           </div>
         </div>
 
@@ -333,7 +334,7 @@ export default function PortalPage() {
         </a>
 
         {joined && !isMember && (
-          <div style={{ background: "rgba(0,204,102,.1)", border: "1px solid rgba(0,204,102,.5)", borderRadius: 12, padding: "10px 12px", fontSize: 13, color: "#7dffb8", margin: "10px 0 2px" }}>
+          <div style={{ background: "rgba(0,204,102,.1)", border: "1px solid rgba(0,204,102,.5)", borderRadius: 12, padding: "10px 12px", fontSize: 14, color: "#7dffb8", margin: "10px 0 2px" }}>
             Thanks for joining! Your membership is activating — refresh in a minute if it doesn&apos;t appear below.
           </div>
         )}
@@ -383,13 +384,13 @@ export default function PortalPage() {
         <RenderingsSection jobs={data.jobs} />
 
         {/* Contact footer */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontSize: 13, color: "#9a9aa8", marginTop: 18, paddingTop: 14, borderTop: "1px solid #1e1e2e" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontSize: 14, color: "#9a9aa8", marginTop: 18, paddingTop: 14, borderTop: "1px solid #1e1e2e" }}>
           <Icon name="phone" size={14} color="#7fb6ff" />
           {org?.phone
-            ? <span>Questions? <a href={`tel:${org.phone}`} style={{ color: "#7fb6ff", textDecoration: "none" }}>Call {org.phone}</a></span>
+            ? <span>Questions? <a href={`tel:${org.phone}`} style={{ color: "#7fb6ff", textDecoration: "none", display: "inline-block", padding: "12px 6px" }}>Call {org.phone}</a></span>
             : <span>Questions? Reach out any time.</span>}
         </div>
-        <div style={{ textAlign: "center", color: "#555", fontSize: 13, marginTop: 10 }}>
+        <div style={{ textAlign: "center", color: "#8f8f9e", fontSize: 14, marginTop: 10 }}>
           {org?.license_num && <div>License #{org.license_num}</div>}
           <div style={{ marginTop: 4 }}>Powered by Creed HM</div>
         </div>
@@ -407,11 +408,11 @@ function SectionLabel({ icon, tint, count, children }: {
 }) {
   const c = tint || "#9a9aa8";
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 7, fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 12, letterSpacing: ".1em", textTransform: "uppercase", color: c, margin: "18px 2px 9px" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 7, fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 13, letterSpacing: ".1em", textTransform: "uppercase", color: readableOnDark(c), margin: "18px 2px 9px" }}>
       <Icon name={icon} size={14} color={c} />
       {children}
       {count != null && (
-        <span style={{ marginLeft: "auto", fontSize: 11, background: "#1c1c28", border: "1px solid #2a2a3a", padding: "1px 8px", borderRadius: 99, color: "#cfd2da" }}>
+        <span style={{ marginLeft: "auto", fontSize: 12.5, background: "#1c1c28", border: "1px solid #2a2a3a", padding: "1px 8px", borderRadius: 99, color: "#cfd2da" }}>
           {count}
         </span>
       )}
@@ -431,7 +432,7 @@ function AttentionCard({ job, kind }: { job: Job; kind: "quote" | "invoice" }) {
           <div style={{ fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 15 }}>
             {kind === "invoice" ? "Invoice" : "Your quote"}{job.property ? ` · ${job.property}` : ""}
           </div>
-          <div style={{ fontSize: 12.5, color: "#9a9aa8", marginTop: 2 }}>
+          <div style={{ fontSize: 14, color: "#9a9aa8", marginTop: 2 }}>
             {kind === "quote" ? `Quoted ${date}` : `Due · issued ${date}`}
           </div>
         </div>
@@ -444,7 +445,7 @@ function AttentionCard({ job, kind }: { job: Job; kind: "quote" | "invoice" }) {
       <a
         href={`/status?job=${job.id}`}
         className={`btn ${kind === "quote" ? "glow-green" : "glow-gold"}`}
-        style={{ textDecoration: "none", marginTop: 10, padding: 10, fontSize: 13, borderRadius: 10 }}
+        style={{ textDecoration: "none", marginTop: 10, minHeight: 44, padding: 10, fontSize: 15, borderRadius: 10 }}
       >
         <Icon name={kind === "quote" ? "edit" : "pay"} size={14} /> {kind === "quote" ? "Approve & Sign" : "Pay Invoice"}
       </a>
@@ -540,18 +541,18 @@ function MembershipCard({ m, onStatus }: { m: PortalMembership; onStatus: (id: s
   };
 
   const cellStyle: React.CSSProperties = { background: "rgba(0,0,0,.25)", border: "1px solid rgba(255,255,255,.06)", borderRadius: 10, padding: "8px 10px" };
-  const cellLabel: React.CSSProperties = { fontSize: 9.5, letterSpacing: ".06em", textTransform: "uppercase", color: "#b9a6d6" };
+  const cellLabel: React.CSSProperties = { fontSize: 12, letterSpacing: ".06em", textTransform: "uppercase", color: "#b9a6d6" };
   const cellValue: React.CSSProperties = { fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 14, marginTop: 2 };
-  const btnStyle: React.CSSProperties = { flex: 1, textAlign: "center", fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 11.5, letterSpacing: ".03em", textTransform: "uppercase", padding: "9px 6px", borderRadius: 10, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 };
+  const btnStyle: React.CSSProperties = { flex: 1, textAlign: "center", fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 13, letterSpacing: ".03em", textTransform: "uppercase", padding: "9px 6px", borderRadius: 10, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5, minHeight: 44 };
 
   return (
     <div style={{ borderRadius: 16, padding: 14, marginBottom: 10, position: "relative", overflow: "hidden", background: "linear-gradient(150deg, rgba(157,78,221,.2), rgba(46,117,182,.08))", border: "1px solid rgba(157,78,221,.4)", boxShadow: "0 0 24px -10px rgba(157,78,221,.6)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
         <div>
           <div style={{ fontFamily: "Oswald, sans-serif", fontWeight: 700, fontSize: 16 }}>{m.plan?.name || "Service plan"}</div>
-          {priceLine && <div style={{ fontSize: 12, color: "#cdb6f0", marginTop: 1 }}>{priceLine}</div>}
+          {priceLine && <div style={{ fontSize: 13, color: "#cdb6f0", marginTop: 1 }}>{priceLine}</div>}
         </div>
-        <span style={{ fontSize: 10, fontWeight: 700, fontFamily: "Oswald, sans-serif", letterSpacing: ".05em", textTransform: "uppercase", padding: "3px 9px", borderRadius: 99, background: chip.bg, color: chip.c, flexShrink: 0 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, fontFamily: "Oswald, sans-serif", letterSpacing: ".05em", textTransform: "uppercase", padding: "3px 9px", borderRadius: 99, background: chip.bg, color: chip.c, flexShrink: 0 }}>
           {chip.label}
         </span>
       </div>
@@ -566,7 +567,7 @@ function MembershipCard({ m, onStatus }: { m: PortalMembership; onStatus: (id: s
           <div style={cellValue}>
             {paused ? "Paused" : fmtDate(m.next_bill_at) || "—"}
             {!paused && price && fmtDate(m.next_bill_at) && (
-              <small style={{ fontFamily: "'Source Sans 3', sans-serif", fontWeight: 400, fontSize: 10.5, color: "#9a9aa8" }}> · {price}</small>
+              <small style={{ fontFamily: "'Source Sans 3', sans-serif", fontWeight: 400, fontSize: 12.5, color: "#9a9aa8" }}> · {price}</small>
             )}
           </div>
         </div>
@@ -575,7 +576,7 @@ function MembershipCard({ m, onStatus }: { m: PortalMembership; onStatus: (id: s
       {perks.length > 0 && (
         <div style={{ margin: "8px 0 11px" }}>
           {perks.map((p, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#e6dcf5", padding: "2px 0" }}>
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#e6dcf5", padding: "2px 0" }}>
               <Icon name="check" size={12} color="#d8b6ff" /> {p}
             </div>
           ))}
@@ -602,11 +603,11 @@ function MembershipCard({ m, onStatus }: { m: PortalMembership; onStatus: (id: s
         onClick={() => cancel()}
         disabled={busy !== ""}
         // Click-to-cancel: plainly visible and easy to tap (not a faint footnote).
-        style={{ display: "block", width: "100%", textAlign: "center", fontSize: 13.5, color: "#c9c9d4", marginTop: 8, minHeight: 40, textDecoration: "underline", cursor: busy === "cancel" ? "wait" : "pointer", background: "none", border: "none", padding: "8px 0", fontFamily: "inherit" }}
+        style={{ display: "block", width: "100%", textAlign: "center", fontSize: 14.5, color: "#c9c9d4", marginTop: 8, minHeight: 40, textDecoration: "underline", cursor: busy === "cancel" ? "wait" : "pointer", background: "none", border: "none", padding: "8px 0", fontFamily: "inherit" }}
       >
         {busy === "cancel" ? "Cancelling…" : "Cancel membership"}
       </button>
-      {err && <div role="alert" style={{ marginTop: 10, fontSize: 12.5, color: "#ff8a8a", textAlign: "center" }}>{err}</div>}
+      {err && <div role="alert" style={{ marginTop: 10, fontSize: 14, color: "#ff8a8a", textAlign: "center" }}>{err}</div>}
 
       {ask && (
         <div className="sheet-overlay" onClick={() => setAsk(null)} style={{ zIndex: 1000 }}>
@@ -660,13 +661,13 @@ function JoinPlanCard({ plan }: { plan: PortalPlan }) {
   return (
     <div style={{ borderRadius: 16, padding: 14, marginBottom: 10, border: "1.5px dashed rgba(157,78,221,.55)", background: "rgba(157,78,221,.07)" }}>
       <div style={{ fontFamily: "Oswald, sans-serif", fontWeight: 700, fontSize: 16 }}>Join the {plan.name || "Home Care Plan"}</div>
-      <div style={{ fontSize: 12.5, color: "#cdb6f0", marginTop: 2 }}>
+      <div style={{ fontSize: 14, color: "#cdb6f0", marginTop: 2 }}>
         {plan.price != null ? `${usd(Number(plan.price))} / ${intervalWord(plan.interval)}` : ""} · cancel anytime
       </div>
       {perks.length > 0 && (
         <div style={{ margin: "9px 0 2px" }}>
           {perks.map((p, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#e6dcf5", padding: "2px 0" }}>
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#e6dcf5", padding: "2px 0" }}>
               <Icon name="check" size={12} color="#d8b6ff" /> {p}
             </div>
           ))}
@@ -676,11 +677,11 @@ function JoinPlanCard({ plan }: { plan: PortalPlan }) {
         onClick={join}
         disabled={busy}
         className="btn"
-        style={{ marginTop: 10, padding: 10, fontSize: 13, borderRadius: 10, background: "rgba(157,78,221,.16)", border: "1.5px solid rgba(157,78,221,.85)", color: "#d8b6ff", boxShadow: "0 0 18px -6px rgba(157,78,221,.6)" }}
+        style={{ marginTop: 10, minHeight: 44, padding: 10, fontSize: 15, borderRadius: 10, background: "rgba(157,78,221,.16)", border: "1.5px solid rgba(157,78,221,.85)", color: "#d8b6ff", boxShadow: "0 0 18px -6px rgba(157,78,221,.6)" }}
       >
         <Icon name="sparkle" size={14} color="#d8b6ff" /> {busy ? "Opening…" : "Join now"}
       </button>
-      {err && <div role="alert" style={{ marginTop: 8, fontSize: 12.5, color: "#ff8a8a", textAlign: "center" }}>{err}</div>}
+      {err && <div role="alert" style={{ marginTop: 8, fontSize: 14, color: "#ff8a8a", textAlign: "center" }}>{err}</div>}
     </div>
   );
 }
@@ -712,17 +713,17 @@ function ReferralCard({ referral, orgName, accent }: {
       <div style={{ display: "flex", alignItems: "center", gap: 7, fontFamily: "Oswald, sans-serif", fontWeight: 700, fontSize: 15 }}>
         <Icon name="share" size={14} color={accent} /> Refer a friend
       </div>
-      <div style={{ fontSize: 13, color: "#bbb", marginTop: 4, lineHeight: 1.45 }}>
+      <div style={{ fontSize: 14, color: "#bbb", marginTop: 4, lineHeight: 1.45 }}>
         {referral.reward_cents > 0
           ? `Send a friend your link. When they pay for their first job, you get ${dollars(referral.reward_cents)} off your next one.`
           : "Send a friend your link so they can request a quote."}
       </div>
       {(referral.credit_cents > 0 || referral.referred > 0) && (
-        <div style={{ fontSize: 12.5, color: "#7dffb8", marginTop: 6 }}>
+        <div style={{ fontSize: 14, color: "#7dffb8", marginTop: 6 }}>
           {referral.credit_cents > 0 ? `${dollars(referral.credit_cents)} credit waiting for your next job` : `${referral.referred} referred so far`}
         </div>
       )}
-      <button onClick={share} className="btn" style={{ marginTop: 10, padding: 10, fontSize: 13, borderRadius: 10, width: "100%" }}>
+      <button onClick={share} className="btn" style={{ marginTop: 10, minHeight: 44, padding: 10, fontSize: 15, borderRadius: 10, width: "100%" }}>
         <Icon name={copied ? "check" : "share"} size={14} /> {copied ? "Link copied" : "Share my link"}
       </button>
     </div>
@@ -751,7 +752,7 @@ function ManagerArea({ groups, receipts, accent }: { groups: PropGroup[]; receip
     <>
       <SectionLabel icon="list" tint={accent} count={open.length}>Open work</SectionLabel>
       {open.length === 0 ? (
-        <div className="muted" style={{ fontSize: 13, padding: "4px 2px 8px" }}>Nothing open right now.</div>
+        <div className="muted" style={{ fontSize: 14, padding: "4px 2px 8px" }}>Nothing open right now.</div>
       ) : (
         <div style={{ background: "#12121a", border: "1px solid #1e1e2e", borderRadius: 14, padding: "4px 13px", marginBottom: 10 }}>
           {open.map(({ job, stage }, i) => {
@@ -763,13 +764,13 @@ function ManagerArea({ groups, receipts, accent }: { groups: PropGroup[]; receip
               job.trade || "",
             ].filter(Boolean).join(" · ");
             return (
-              <a key={job.id} href={`/status?job=${job.id}`} style={{ display: "flex", alignItems: "center", gap: 9, padding: "9px 0", borderTop: i ? "1px solid #1e1e2e" : "none", textDecoration: "none", color: "inherit" }}>
+              <a key={job.id} href={`/status?job=${job.id}`} style={{ display: "flex", alignItems: "center", gap: 9, padding: "11px 0", borderTop: i ? "1px solid #1e1e2e" : "none", textDecoration: "none", color: "inherit" }}>
                 <span style={{ width: 8, height: 8, borderRadius: "50%", background: c, flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.get(job.id) || job.property || "Job"}</div>
-                  <div style={{ fontSize: 11.5, color: "#9a9aa8" }}>{sub}</div>
+                  <div style={{ fontSize: 14.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.get(job.id) || job.property || "Job"}</div>
+                  <div style={{ fontSize: 13, color: "#9a9aa8" }}>{sub}</div>
                 </div>
-                <span className="chip" style={{ background: `${c}22`, color: c, flexShrink: 0, maxWidth: 130, whiteSpace: "normal", textAlign: "right" }}>{STAGE_LABEL[stage]}</span>
+                <span className="chip" style={{ background: `${c}22`, color: readableOnDark(c), flexShrink: 0, maxWidth: 130, whiteSpace: "normal", textAlign: "right" }}>{STAGE_LABEL[stage]}</span>
               </a>
             );
           })}
@@ -785,7 +786,7 @@ function ManagerArea({ groups, receipts, accent }: { groups: PropGroup[]; receip
         style={{ width: "100%", marginBottom: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid #2a2a3a", background: "#0e0e15", color: "inherit", fontSize: 15 }}
       />
       {shown.map((g) => <PropertyCard key={g.key} group={g} receipts={receipts} accent={accent} foldPaid />)}
-      {found.length === 0 && <div className="muted" style={{ fontSize: 13, padding: "4px 2px" }}>No property matches that.</div>}
+      {found.length === 0 && <div className="muted" style={{ fontSize: 14, padding: "4px 2px" }}>No property matches that.</div>}
       {!q && !showAll && found.length > LIMIT && (
         <button onClick={() => setShowAll(true)} style={{ width: "100%", padding: 10, borderRadius: 10, border: "1px solid #2a2a3a", background: "transparent", color: "#7fb6ff", fontWeight: 600, fontSize: 14 }}>
           Show all {found.length} properties
@@ -806,7 +807,7 @@ function PropertyCard({ group, receipts, accent, foldPaid }: { group: PropGroup;
         <span style={{ fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 14, letterSpacing: ".02em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {group.display}
         </span>
-        <span style={{ marginLeft: "auto", fontSize: 11, color: "#9a9aa8", flexShrink: 0 }}>
+        <span style={{ marginLeft: "auto", fontSize: 12.5, color: "#9a9aa8", flexShrink: 0 }}>
           {group.jobs.length} job{group.jobs.length === 1 ? "" : "s"}
         </span>
       </div>
@@ -815,17 +816,17 @@ function PropertyCard({ group, receipts, accent, foldPaid }: { group: PropGroup;
           <JobRow key={j.id} job={j} first={i === 0} receiptCount={receiptsForJob(j, receipts).length} />
         ))}
         {paid.length > 0 && !histOpen && (
-          <button onClick={() => setHistOpen(true)} style={{ background: "none", border: "none", padding: "6px 0 0", color: "#9a9aa8", fontSize: 12 }}>
+          <button onClick={() => setHistOpen(true)} style={{ background: "none", border: "none", padding: "6px 0 0", color: "#9a9aa8", fontSize: 13 }}>
             {paid.length} paid job{paid.length === 1 ? "" : "s"} · show
           </button>
         )}
         {group.jobs.length === 0 && (
-          <div style={{ fontSize: 12.5, color: "#666", fontStyle: "italic", padding: "8px 0 2px" }}>No jobs here yet.</div>
+          <div style={{ fontSize: 14, color: "#8f8f9e", fontStyle: "italic", padding: "8px 0 2px" }}>No jobs here yet.</div>
         )}
       </div>
       <a
         href={group.addressId ? `/portal/request?address=${group.addressId}` : "/portal/request"}
-        style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "#7fb6ff", marginTop: 9, fontWeight: 600, textDecoration: "none" }}
+        style={{ display: "inline-flex", alignItems: "center", gap: 5, minHeight: 44, fontSize: 15, color: "#7fb6ff", marginTop: 2, fontWeight: 600, textDecoration: "none" }}
       >
         <Icon name="add" size={12} color="#7fb6ff" /> Request work here
       </a>
@@ -844,14 +845,14 @@ function JobRow({ job, first, receiptCount }: { job: Job; first: boolean; receip
   return (
     <a
       href={`/status?job=${job.id}`}
-      style={{ display: "flex", alignItems: "center", gap: 9, padding: "9px 0", borderTop: first ? "none" : "1px solid #1e1e2e", textDecoration: "none", color: "inherit" }}
+      style={{ display: "flex", alignItems: "center", gap: 9, padding: "11px 0", borderTop: first ? "none" : "1px solid #1e1e2e", textDecoration: "none", color: "inherit" }}
     >
       <span style={{ width: 8, height: 8, borderRadius: "50%", background: c, boxShadow: `0 0 7px 0 ${c}`, flexShrink: 0 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
-        <div style={{ fontSize: 11.5, color: "#9a9aa8" }}>{sub}</div>
+        <div style={{ fontSize: 14.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+        <div style={{ fontSize: 13, color: "#9a9aa8" }}>{sub}</div>
       </div>
-      <span className="chip" style={{ background: `${c}22`, color: c, flexShrink: 0 }}>
+      <span className="chip" style={{ background: `${c}22`, color: readableOnDark(c), flexShrink: 0 }}>
         {STATUS_LABEL[job.status] || job.status}
       </span>
     </a>
@@ -974,10 +975,10 @@ function DocumentsSection({ jobs, org }: { jobs: Job[]; org: PortalOrg | null })
 
   return (
     <div style={{ background: "#12121a", border: "1px solid #1e1e2e", borderRadius: 12, padding: 16, margin: "18px 0 16px" }}>
-      <h3 style={{ fontFamily: "Oswald, sans-serif", fontSize: 14, color: PRIMARY, textTransform: "uppercase", letterSpacing: ".08em", margin: "0 0 4px" }}>
+      <h3 style={{ fontFamily: "Oswald, sans-serif", fontSize: 15, color: "#7fb6ff", textTransform: "uppercase", letterSpacing: ".08em", margin: "0 0 4px" }}>
         📄 Documents
       </h3>
-      <div style={{ fontSize: 13, color: "#666", marginBottom: 10 }}>
+      <div style={{ fontSize: 14, color: "#8f8f9e", marginBottom: 10 }}>
         Tap a row to open a printable PDF. Use your browser to save or share.
       </div>
       <div style={{ background: "#0a0a0f", border: "1px solid #1e1e2e", borderRadius: 8, overflow: "hidden" }}>
@@ -1009,7 +1010,7 @@ function DocumentsSection({ jobs, org }: { jobs: Job[]; org: PortalOrg | null })
                 <div style={{ fontSize: 15, color: "#e2e2e8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {row.label} — {row.job.property || "(no address)"}
                 </div>
-                <div style={{ fontSize: 13, color: "#666" }}>
+                <div style={{ fontSize: 14, color: "#8f8f9e" }}>
                   PDF · {row.date}
                   {row.total > 0 && row.type !== "report" ? ` · ${usd(row.total)}` : ""}
                 </div>
@@ -1020,9 +1021,9 @@ function DocumentsSection({ jobs, org }: { jobs: Job[]; org: PortalOrg | null })
                   disabled={busy}
                   style={{
                     flexShrink: 0,
-                    padding: "5px 12px", borderRadius: 6,
+                    minHeight: 44, minWidth: 64, padding: "10px 12px", borderRadius: 6,
                     border: `1px solid ${tint}`, background: "transparent",
-                    color: tint, fontSize: 13, fontFamily: "Oswald, sans-serif",
+                    color: readableOnDark(tint), fontSize: 14, fontFamily: "Oswald, sans-serif",
                     textTransform: "uppercase", letterSpacing: ".06em",
                     cursor: busy ? "wait" : "pointer", opacity: busy ? 0.5 : 1,
                   }}
@@ -1036,9 +1037,9 @@ function DocumentsSection({ jobs, org }: { jobs: Job[]; org: PortalOrg | null })
                   disabled={busy}
                   style={{
                     flexShrink: 0,
-                    padding: "5px 12px", borderRadius: 6,
+                    minHeight: 44, minWidth: 64, padding: "10px 12px", borderRadius: 6,
                     border: `1px solid ${tint}`, background: "transparent",
-                    color: tint, fontSize: 13, fontFamily: "Oswald, sans-serif",
+                    color: readableOnDark(tint), fontSize: 14, fontFamily: "Oswald, sans-serif",
                     textTransform: "uppercase", letterSpacing: ".06em",
                     cursor: busy ? "wait" : "pointer", opacity: busy ? 0.5 : 1,
                   }}
@@ -1051,11 +1052,11 @@ function DocumentsSection({ jobs, org }: { jobs: Job[]; org: PortalOrg | null })
                   href={`/status?job=${row.job.id}`}
                   style={{
                     flexShrink: 0,
-                    padding: "5px 12px", borderRadius: 6,
+                    minHeight: 44, minWidth: 64, padding: "10px 12px", borderRadius: 6,
                     border: `1px solid ${tint}`, background: "transparent",
-                    color: tint, fontSize: 13, fontFamily: "Oswald, sans-serif",
+                    color: readableOnDark(tint), fontSize: 14, fontFamily: "Oswald, sans-serif",
                     textTransform: "uppercase", letterSpacing: ".06em",
-                    textDecoration: "none",
+                    textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center",
                   }}
                 >
                   Open
@@ -1087,17 +1088,17 @@ function RenderingsSection({ jobs }: { jobs: Job[] }) {
 
   return (
     <div style={{ background: "#12121a", border: "1px solid #1e1e2e", borderRadius: 12, padding: 16, marginBottom: 16 }}>
-      <h3 style={{ fontFamily: "Oswald, sans-serif", fontSize: 14, color: PRIMARY, textTransform: "uppercase", letterSpacing: ".08em", margin: "0 0 4px" }}>
+      <h3 style={{ fontFamily: "Oswald, sans-serif", fontSize: 15, color: "#7fb6ff", textTransform: "uppercase", letterSpacing: ".08em", margin: "0 0 4px" }}>
         🖼 Project Renderings
       </h3>
-      <div style={{ fontSize: 13, color: "#666", marginBottom: 10 }}>
+      <div style={{ fontSize: 14, color: "#8f8f9e", marginBottom: 10 }}>
         Photos from inspections, work-in-progress, and finished jobs. Tap any image to open it full-size.
       </div>
       {groups.map((g) => (
         <div key={g.jobId} style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: 13, color: "#888", fontFamily: "Oswald, sans-serif", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 6 }}>
+          <div style={{ fontSize: 14, color: "#888", fontFamily: "Oswald, sans-serif", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 6 }}>
             {g.property}
-            <span style={{ color: "#555", marginLeft: 6 }}>· {g.photos.length} photo{g.photos.length === 1 ? "" : "s"}</span>
+            <span style={{ color: "#8f8f9e", marginLeft: 6 }}>· {g.photos.length} photo{g.photos.length === 1 ? "" : "s"}</span>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))", gap: 6 }}>
             {g.photos.map((p, i) => (
@@ -1116,7 +1117,7 @@ function RenderingsSection({ jobs }: { jobs: Job[] }) {
                   onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
                 />
                 {(p.label || p.type) && (
-                  <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "10px 4px 3px", background: "linear-gradient(transparent, rgba(0,0,0,.85))", fontSize: 12, color: "#ddd", textAlign: "center" }}>
+                  <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "10px 4px 3px", background: "linear-gradient(transparent, rgba(0,0,0,.85))", fontSize: 13, color: "#ddd", textAlign: "center" }}>
                     {p.label || p.type}
                   </div>
                 )}
@@ -1147,17 +1148,17 @@ function SavedCardRow({ customer, orgName }: { customer: Customer; orgName: stri
       <Icon name="pay" size={16} color="#7fb6ff" />
       <div style={{ flex: 1, minWidth: 180 }}>
         <div style={{ fontSize: 14, fontWeight: 600 }}>Card on file: {savedCardLabel(customer.card_brand, customer.card_last4)}</div>
-        <div className="muted" style={{ fontSize: 12.5 }}>
+        <div className="muted" style={{ fontSize: 14 }}>
           {state === "error" ? "Couldn't remove it just now. Please try again." : `${orgName} can charge it for work you've approved.`}
         </div>
       </div>
       {state === "ask" ? (
         <>
-          <button onClick={remove} style={{ fontSize: 13, padding: "6px 12px", borderRadius: 8, border: "1px solid #C00000", background: "transparent", color: "#ff8888", cursor: "pointer" }}>Remove card</button>
-          <button onClick={() => setState("")} style={{ fontSize: 13, padding: "6px 12px", borderRadius: 8, border: "1px solid #2a2a3a", background: "transparent", color: "#9a9aa8", cursor: "pointer" }}>Keep</button>
+          <button onClick={remove} style={{ fontSize: 14, padding: "6px 12px", borderRadius: 8, border: "1px solid #C00000", background: "transparent", color: "#ff8888", cursor: "pointer" }}>Remove card</button>
+          <button onClick={() => setState("")} style={{ fontSize: 14, padding: "6px 12px", borderRadius: 8, border: "1px solid #2a2a3a", background: "transparent", color: "#9a9aa8", cursor: "pointer" }}>Keep</button>
         </>
       ) : (
-        <button onClick={() => setState("ask")} disabled={state === "busy"} style={{ fontSize: 13, padding: "6px 12px", borderRadius: 8, border: "1px solid #2a2a3a", background: "transparent", color: "#9a9aa8", cursor: "pointer" }}>
+        <button onClick={() => setState("ask")} disabled={state === "busy"} style={{ fontSize: 14, padding: "6px 12px", borderRadius: 8, border: "1px solid #2a2a3a", background: "transparent", color: "#9a9aa8", cursor: "pointer" }}>
           {state === "busy" ? "Removing…" : "Remove"}
         </button>
       )}

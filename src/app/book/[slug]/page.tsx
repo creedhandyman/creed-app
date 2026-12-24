@@ -134,7 +134,7 @@ export default function BookingPage() {
           : (biz.name?.[0]?.toUpperCase() || "C")}
       </div>
       <div className="nm">{biz.name}</div>
-      {biz.phone && <div className="ph">{biz.phone}</div>}
+      {biz.phone && <div className="ph"><a href={`tel:${biz.phone}`} style={{ color: "inherit", display: "inline-block", padding: "10px 12px" }}>{biz.phone}</a></div>}
     </div>
   );
 
@@ -155,7 +155,7 @@ export default function BookingPage() {
               </p>
             )}
           </div>
-          <div style={{ color: "#666", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+          <div style={{ color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
         </div>
       </div>
     );
@@ -185,10 +185,10 @@ export default function BookingPage() {
             <div className="lbl">Day</div>
             <div className="seg" style={{ flexWrap: "nowrap", overflowX: "auto", paddingBottom: 4 }}>
               {days.map((d) => (
-                <div key={d.date} className={`segb${date === d.date ? " on" : ""}`} style={chip}
+                <button type="button" key={d.date} aria-pressed={date === d.date} className={`segb${date === d.date ? " on" : ""}`} style={chip}
                   onClick={() => { setDate(d.date); setTime(""); }}>
                   {fmtDay(d.date)}
-                </div>
+                </button>
               ))}
             </div>
 
@@ -197,9 +197,9 @@ export default function BookingPage() {
                 <div className="lbl">Time</div>
                 <div className="seg">
                   {daySlots.map((s) => (
-                    <div key={s} className={`segb${time === s ? " on" : ""}`} style={chip} onClick={() => setTime(s)}>
+                    <button type="button" key={s} aria-pressed={time === s} className={`segb${time === s ? " on" : ""}`} style={chip} onClick={() => setTime(s)}>
                       {fmt12(s)}
-                    </div>
+                    </button>
                   ))}
                 </div>
               </>
@@ -208,21 +208,21 @@ export default function BookingPage() {
             {date && time && (
               <>
                 <div className="lbl">Your details</div>
-                <input className="in" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" />
+                <input className="in" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" autoComplete="name" />
                 <div className="row" style={{ marginBottom: 10 }}>
-                  <input className="in" style={{ marginBottom: 0 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" inputMode="tel" autoComplete="tel" />
-                  <input className="in" style={{ marginBottom: 0 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" inputMode="email" autoComplete="email" />
+                  <input className="in" style={{ marginBottom: 0 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" aria-label="Phone" inputMode="tel" autoComplete="tel" />
+                  <input className="in" style={{ marginBottom: 0 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" aria-label="Email" inputMode="email" autoComplete="email" />
                 </div>
-                <input className="in" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Address where the work is" autoComplete="street-address" />
+                <input className="in" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Address where the work is" aria-label="Address where the work is" autoComplete="street-address" />
                 <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 8, marginBottom: 10 }}>
-                  <input className="in" style={{ marginBottom: 0 }} value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" autoComplete="address-level2" />
-                  <input className="in" style={{ marginBottom: 0 }} value={state} onChange={(e) => setState(e.target.value)} placeholder="ST" autoComplete="address-level1" />
-                  <input className="in" style={{ marginBottom: 0 }} value={zip} onChange={(e) => setZip(e.target.value)} placeholder="ZIP" autoComplete="postal-code" inputMode="numeric" />
+                  <input className="in" style={{ marginBottom: 0 }} value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" aria-label="City" autoComplete="address-level2" />
+                  <input className="in" style={{ marginBottom: 0 }} value={state} onChange={(e) => setState(e.target.value)} placeholder="ST" aria-label="State" autoComplete="address-level1" />
+                  <input className="in" style={{ marginBottom: 0 }} value={zip} onChange={(e) => setZip(e.target.value)} placeholder="ZIP" aria-label="ZIP code" autoComplete="postal-code" inputMode="numeric" />
                 </div>
-                <textarea className="in" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What do you need done?" rows={3} style={{ resize: "vertical" }} />
+                <textarea className="in" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What do you need done?" aria-label="What do you need done?" rows={3} style={{ resize: "vertical" }} />
 
-                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: "#8a8a99", lineHeight: 1.45, marginBottom: 12, cursor: "pointer" }}>
-                  <input type="checkbox" checked={textsOk} onChange={(e) => setTextsOk(e.target.checked)} style={{ marginTop: 2 }} />
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: "#8a8a99", lineHeight: 1.45, marginBottom: 12, cursor: "pointer" }}>
+                  <input type="checkbox" checked={textsOk} onChange={(e) => setTextsOk(e.target.checked)} style={{ marginTop: 1, width: 22, height: 22, flexShrink: 0, padding: 0 }} />
                   <span>{CONSENT_TEXT(biz.name)}</span>
                 </label>
 
@@ -236,7 +236,7 @@ export default function BookingPage() {
         )}
 
         {error && (
-          <div style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 8, padding: "8px 10px", marginBottom: 11, fontSize: 14, color: "#ff8888" }}>
+          <div role="alert" style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 8, padding: "8px 10px", marginBottom: 11, fontSize: 14, color: "#ff8888" }}>
             {error}
           </div>
         )}
@@ -246,13 +246,13 @@ export default function BookingPage() {
             <button className="btn glow-green" onClick={submit} disabled={submitting}>
               <Icon name="send" size={17} /> {submitting ? "Sending…" : `Request ${fmtDay(date)}, ${fmt12(time)}`}
             </button>
-            <div className="muted" style={{ textAlign: "center", marginTop: 9, fontSize: 12 }}>
+            <div className="muted" style={{ textAlign: "center", marginTop: 9, fontSize: 13 }}>
               We&apos;ll hold this time and confirm with you shortly.
             </div>
           </>
         )}
 
-        <div style={{ textAlign: "center", color: "#666", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+        <div style={{ textAlign: "center", color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
       </div>
     </div>
   );

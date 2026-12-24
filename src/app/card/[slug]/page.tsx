@@ -198,12 +198,12 @@ function CardPageInner() {
     borderRadius: 15, padding: 15, marginTop: 13,
   };
   const lbl: React.CSSProperties = {
-    fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 12,
+    fontFamily: "Oswald, sans-serif", fontWeight: 600, fontSize: 13,
     letterSpacing: ".09em", textTransform: "uppercase", color: "#8a8a99",
     marginBottom: 11, display: "flex", alignItems: "center", gap: 6,
   };
   const tchip: React.CSSProperties = {
-    display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5,
+    display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13,
     fontWeight: 600, padding: "4px 10px", borderRadius: 99,
     background: "#16161f", border: "1px solid #2a2a3a", color: "#cfd2da",
   };
@@ -356,7 +356,7 @@ function CardPageInner() {
               <span
                 key={i}
                 style={{
-                  display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13,
+                  display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14,
                   fontWeight: 500, padding: "7px 12px", borderRadius: 10,
                   background: "#16161f", border: "1px solid #2a2a3a",
                 }}
@@ -377,7 +377,7 @@ function CardPageInner() {
             <div style={{ display: "inline-block", padding: 14, borderRadius: 16, background: "#fff", boxShadow: `0 0 30px -8px ${rgba(brand, 0.5)}` }}>
               <QRCodeSVG value={cardUrl} size={160} level="M" includeMargin={false} />
             </div>
-            <div style={{ fontSize: 12, color: "#666", marginTop: 11, wordBreak: "break-all" }}>{cardUrl}</div>
+            <div style={{ fontSize: 13, color: "#8f8f9e", marginTop: 11, wordBreak: "break-all" }}>{cardUrl}</div>
           </div>
         )}
 
@@ -389,7 +389,7 @@ function CardPageInner() {
           <UserRound size={15} strokeWidth={2} /> Customer Portal Sign-in
         </a>
 
-        <div style={{ textAlign: "center", color: "#666", fontSize: 12, marginTop: 18, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+        <div style={{ textAlign: "center", color: "#8f8f9e", fontSize: 13, marginTop: 18, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
           <Zap size={12} strokeWidth={2} /> Powered by Creed
         </div>
       </div>

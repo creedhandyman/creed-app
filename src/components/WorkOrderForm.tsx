@@ -94,27 +94,27 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Your name *"
-            style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 15 }}
+            placeholder="Your name *" aria-label="Your name"
+            style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 16 }}
           />
           <input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone number *"
-            style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 15 }}
+            placeholder="Phone number *" aria-label="Phone number"
+            style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 16 }}
           />
         </div>
         <input
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          placeholder="Property address"
-          style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 15, marginBottom: 10 }}
+          placeholder="Property address" aria-label="Property address"
+          style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 16, marginBottom: 10 }}
         />
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describe the work you need done *"
-          style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 15, height: 90, resize: "vertical", marginBottom: 10 }}
+          placeholder="Describe the work you need done *" aria-label="Describe the work you need done"
+          style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #1e1e2e", background: "#12121a", color: "#e2e2e8", fontSize: 16, height: 90, resize: "vertical", marginBottom: 10 }}
         />
         {/* Honeypot: hidden from people (and screen readers), filled by bots. */}
         <div aria-hidden="true" style={{ position: "absolute", left: -5000, width: 1, height: 1, overflow: "hidden" }}>
@@ -137,7 +137,7 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
         >
           {submitting ? "Submitting..." : "📋 Submit Work Order"}
         </button>
-        <p style={{ textAlign: "center", color: "#555", fontSize: 14, marginTop: 8 }}>
+        <p style={{ textAlign: "center", color: "#8f8f9e", fontSize: 14, marginTop: 8 }}>
           We&apos;ll review your request and send you a detailed quote
         </p>
       </div>

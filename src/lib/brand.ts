@@ -53,6 +53,19 @@ export function shade(h: string, amt: number): string {
 }
 export const lighten = (h: string, amt: number): string => shade(h, Math.abs(amt));
 
+/** The same hue, light enough to read as small text on the dark customer pages
+ *  (4.5:1 on #12121a). Status red, blue and violet and most brand colors are
+ *  too dark for that as they are. */
+export function readableOnDark(h: string): string {
+  if (!isHex(h)) return h;
+  let c = h.trim();
+  for (let i = 0; i < 12 && contrastOnDark(c) < 4.5; i++) c = lighten(c, 20);
+  return c;
+}
+
+/** WCAG contrast against #12121a. */
+export const contrastOnDark = (h: string): number => (luminance(h) + 0.05) / (luminance("#12121a") + 0.05);
+
 /** Two-tone gradient; second stop falls back to a lighter shade of the first. */
 export function brandGrad(c1: string, c2?: string | null): string {
   return `linear-gradient(135deg, ${c1}, ${isHex(c2) ? c2 : shade(c1, 40)})`;

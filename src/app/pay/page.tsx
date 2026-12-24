@@ -68,7 +68,7 @@ function PayContent() {
             View your job
           </a>
         )}
-        <div style={{ marginTop: 20, color: "#555", fontSize: 12 }}>Secure checkout · Powered by Creed HM</div>
+        <div style={{ marginTop: 20, color: "#8f8f9e", fontSize: 13 }}>Secure checkout · Powered by Creed HM</div>
       </div>
     </div>
   );

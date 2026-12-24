@@ -106,7 +106,7 @@ function ReviewContent() {
             <div className="card">
               {/* Name */}
               <div className="lbl">Your name</div>
-              <input className="in" value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter your name" />
+              <input className="in" value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter your name" aria-label="Your name" autoComplete="name" />
 
               {/* Employee selection */}
               {employees.length > 0 && (
@@ -119,8 +119,9 @@ function ReviewContent() {
                         <button
                           key={emp.id}
                           onClick={() => toggleEmployee(emp.name)}
+                          aria-pressed={selected}
                           style={{
-                            padding: "6px 13px", borderRadius: 99, fontSize: 13.5,
+                            padding: "6px 13px", borderRadius: 99, fontSize: 14.5,
                             fontFamily: "Source Sans 3, sans-serif",
                             background: selected ? "rgba(46,117,182,.16)" : "transparent",
                             color: selected ? "#acd2ff" : "#8a8a99",
@@ -140,18 +141,20 @@ function ReviewContent() {
               <div className="lbl">Rating</div>
               <div className="stars">
                 {[1, 2, 3, 4, 5].map((star) => (
-                  <span
+                  <button
+                    type="button"
                     key={star}
+                    aria-label={`${star} star${star === 1 ? "" : "s"}`}
+                    aria-pressed={star === rating}
                     onClick={() => setRating(star)}
                     style={{
-                      fontSize: 34, cursor: "pointer",
-                      color: star <= rating ? "#f5b400" : "#3a3a48",
+                      color: star <= rating ? "#f5b400" : "#6b6b7a",
                       transform: star <= rating ? "scale(1.06)" : "scale(1)",
                       transition: "color .15s, transform .15s",
                     }}
                   >
                     ★
-                  </span>
+                  </button>
                 ))}
               </div>
 
@@ -162,6 +165,7 @@ function ReviewContent() {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Tell us what went well…"
+                aria-label="How was your experience?"
                 style={{ height: 100, resize: "vertical" }}
               />
 
@@ -183,7 +187,7 @@ function ReviewContent() {
           </>
         )}
 
-        <div style={{ textAlign: "center", marginTop: 16, color: "#666", fontSize: 12 }}>Powered by Creed HM</div>
+        <div style={{ textAlign: "center", marginTop: 16, color: "#8f8f9e", fontSize: 13 }}>Powered by Creed HM</div>
       </div>
     </div>
   );

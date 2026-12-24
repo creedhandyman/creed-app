@@ -227,7 +227,7 @@ function LeadIntakeInner() {
               </p>
             )}
           </div>
-          <div style={{ color: "#666", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+          <div style={{ color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
         </div>
       </div>
     );
@@ -244,7 +244,7 @@ function LeadIntakeInner() {
               : (org.name?.[0]?.toUpperCase() || "C")}
           </div>
           <div className="nm">{org.name}</div>
-          {org.phone && <div className="ph">{org.phone}</div>}
+          {org.phone && <div className="ph"><a href={`tel:${org.phone}`} style={{ color: "inherit", display: "inline-block", padding: "10px 12px" }}>{org.phone}</a></div>}
         </div>
 
         <div style={{ textAlign: "center", marginBottom: 16 }}>
@@ -256,44 +256,46 @@ function LeadIntakeInner() {
         <div className="lbl">What&apos;s the job?</div>
         <div className="seg">
           {JOB_TYPES.map((t) => (
-            <div
+            <button
+              type="button"
               key={t.key}
+              aria-pressed={jobType === t.key}
               className={`segb${jobType === t.key ? " on" : ""}`}
               onClick={() => setJobType(jobType === t.key ? "" : t.key)}
             >
               <Icon name={t.icon} size={19} /> {t.key}
-            </div>
+            </button>
           ))}
         </div>
 
         {/* Contact */}
-        <input className="in" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" />
+        <input className="in" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" autoComplete="name" />
         <div className="row" style={{ marginBottom: 10 }}>
-          <input className="in" style={{ marginBottom: 0 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" inputMode="tel" autoComplete="tel" />
-          <input className="in" style={{ marginBottom: 0 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" inputMode="email" autoComplete="email" />
+          <input className="in" style={{ marginBottom: 0 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" aria-label="Phone" inputMode="tel" autoComplete="tel" />
+          <input className="in" style={{ marginBottom: 0 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" aria-label="Email" inputMode="email" autoComplete="email" />
         </div>
 
         {/* Address */}
-        <input className="in" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Property address" autoComplete="street-address" />
+        <input className="in" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Property address" aria-label="Property address" autoComplete="street-address" />
         <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 8, marginBottom: 10 }}>
-          <input className="in" style={{ marginBottom: 0 }} value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" autoComplete="address-level2" />
-          <input className="in" style={{ marginBottom: 0 }} value={state} onChange={(e) => setState(e.target.value)} placeholder="ST" autoComplete="address-level1" />
-          <input className="in" style={{ marginBottom: 0 }} value={zip} onChange={(e) => setZip(e.target.value)} placeholder="ZIP" autoComplete="postal-code" inputMode="numeric" />
+          <input className="in" style={{ marginBottom: 0 }} value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" aria-label="City" autoComplete="address-level2" />
+          <input className="in" style={{ marginBottom: 0 }} value={state} onChange={(e) => setState(e.target.value)} placeholder="ST" aria-label="State" autoComplete="address-level1" />
+          <input className="in" style={{ marginBottom: 0 }} value={zip} onChange={(e) => setZip(e.target.value)} placeholder="ZIP" aria-label="ZIP code" autoComplete="postal-code" inputMode="numeric" />
         </div>
 
         {/* Description */}
-        <textarea className="in" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the work…" rows={3} style={{ resize: "vertical" }} />
+        <textarea className="in" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the work…" aria-label="Describe the work" rows={3} style={{ resize: "vertical" }} />
 
         {/* Photos */}
         <div className="lbl">Photos help us quote faster</div>
         <div className="photos">
           {photos.map((url, i) => (
             <div key={i} className="ph-img" style={{ backgroundImage: `url(${url})` }}>
-              <span className="x" onClick={() => setPhotos((prev) => prev.filter((_, j) => j !== i))}><Icon name="close" size={11} color="#fff" /></span>
+              <button type="button" className="x" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((prev) => prev.filter((_, j) => j !== i))}><Icon name="close" size={16} color="#fff" /></button>
             </div>
           ))}
           {photos.length < 8 && (
-            <label className="ph-tile">
+            <label className="ph-tile" aria-label="Add photos">
               {uploading ? "…" : <Icon name="camera" size={20} />}
               <input
                 type="file"
@@ -319,7 +321,7 @@ function LeadIntakeInner() {
         <Turnstile key={captchaKey} onToken={onCaptcha} />
 
         {error && (
-          <div style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 8, padding: "8px 10px", marginBottom: 11, fontSize: 14, color: "#ff8888" }}>
+          <div role="alert" style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 8, padding: "8px 10px", marginBottom: 11, fontSize: 14, color: "#ff8888" }}>
             {error}
           </div>
         )}
@@ -327,11 +329,11 @@ function LeadIntakeInner() {
         <button className="btn glow-green" onClick={submit} disabled={submitting || uploading}>
           <Icon name="send" size={17} /> {submitting ? "Submitting…" : "Send My Request"}
         </button>
-        <div className="muted" style={{ textAlign: "center", marginTop: 9, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
+        <div className="muted" style={{ textAlign: "center", marginTop: 9, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
           <Icon name="safety" size={12} /> No spam. We only use this to quote your job.
         </div>
 
-        <div style={{ textAlign: "center", color: "#666", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+        <div style={{ textAlign: "center", color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
       </div>
     </div>
   );

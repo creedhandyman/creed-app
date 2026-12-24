@@ -82,6 +82,7 @@ export default function StatusChangeOrders({ jobId, token, rooms, orgName, defau
             value={names[c.id] ?? defaultName}
             onChange={(e) => setNames({ ...names, [c.id]: e.target.value })}
             placeholder="Type your full name"
+            aria-label={`Your full name, to approve ${c.title}`}
             autoComplete="name"
             maxLength={100}
             style={{ fontSize: 18 }}
@@ -95,20 +96,20 @@ export default function StatusChangeOrders({ jobId, token, rooms, orgName, defau
         </div>
       ))}
 
-      {done && <div style={{ padding: "9px 11px", borderRadius: 8, background: "#0d2a1a", border: "1px solid #1f8f55", fontSize: 15, color: "#3ee08f", marginBottom: approved.length ? 12 : 0 }}>{done}</div>}
-      {error && <div style={{ padding: "8px 10px", borderRadius: 8, background: "#3a0d0d", border: "1px solid #C00000", fontSize: 14, color: "#ff8888", marginBottom: approved.length ? 12 : 0 }}>{error}</div>}
+      {done && <div role="status" style={{ padding: "9px 11px", borderRadius: 8, background: "#0d2a1a", border: "1px solid #1f8f55", fontSize: 15, color: "#3ee08f", marginBottom: approved.length ? 12 : 0 }}>{done}</div>}
+      {error && <div role="alert" style={{ padding: "8px 10px", borderRadius: 8, background: "#3a0d0d", border: "1px solid #C00000", fontSize: 14, color: "#ff8888", marginBottom: approved.length ? 12 : 0 }}>{error}</div>}
 
-      {approved.length > 0 && pending.length > 0 && <div style={{ fontSize: 13, color: "#8a8a99", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>Already approved</div>}
+      {approved.length > 0 && pending.length > 0 && <div style={{ fontSize: 14, color: "#8a8a99", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>Already approved</div>}
       {approved.map((c) => (
         <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", fontSize: 15.5 }}>
           <span style={{ minWidth: 0 }}>
             <span style={{ color: "#3ee08f" }}>✓</span> {c.title}
-            {c.decided_at && !Number.isNaN(Date.parse(c.decided_at)) && <span style={{ color: "#8a8a99", fontSize: 13.5 }}> · {new Date(c.decided_at).toLocaleDateString()}</span>}
+            {c.decided_at && !Number.isNaN(Date.parse(c.decided_at)) && <span style={{ color: "#8a8a99", fontSize: 14.5 }}> · {new Date(c.decided_at).toLocaleDateString()}</span>}
           </span>
           <span style={{ fontFamily: "Oswald, sans-serif", whiteSpace: "nowrap" }}>{coAmountText(c.amount)}</span>
         </div>
       ))}
-      {approved.length > 0 && <div style={{ fontSize: 13.5, color: "#8a8a99", marginTop: 6 }}>Included in your total.</div>}
+      {approved.length > 0 && <div style={{ fontSize: 14.5, color: "#8a8a99", marginTop: 6 }}>Included in your total.</div>}
     </div>
   );
 }

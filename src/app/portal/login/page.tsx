@@ -94,11 +94,11 @@ function LoginInner() {
           <p style={{ color: "#aaa", fontSize: 16, lineHeight: 1.5 }}>
             If your contractor has your {isPhone ? "number" : "email"} on file, we just sent a portal link. It expires in 14 days.
           </p>
-          <p style={{ color: "#666", fontSize: 14, marginTop: 12 }}>
+          <p style={{ color: "#8f8f9e", fontSize: 14, marginTop: 12 }}>
             Didn&apos;t get it? Ask your contractor to send a fresh link from their app.
           </p>
         </div>
-        <div style={{ color: "#555", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+        <div style={{ color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
       </div>
     );
   }
@@ -139,8 +139,9 @@ function LoginInner() {
             <button
               key={ch}
               onClick={() => { setChannel(ch); setValue(""); setError(""); }}
+              aria-pressed={channel === ch}
               style={{
-                flex: 1, padding: 9, fontFamily: "Oswald, sans-serif", fontSize: 14,
+                flex: 1, minHeight: 44, padding: 9, fontFamily: "Oswald, sans-serif", fontSize: 14,
                 textTransform: "uppercase", letterSpacing: ".04em", border: "none",
                 cursor: "pointer", background: channel === ch ? PRIMARY : "#0d0d15",
                 color: channel === ch ? "#fff" : "#888",
@@ -156,6 +157,7 @@ function LoginInner() {
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder="555-555-5555"
+            aria-label="Phone number"
             inputMode="tel"
             autoComplete="tel"
             style={{ ...inputStyle, marginBottom: 12 }}
@@ -165,6 +167,7 @@ function LoginInner() {
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder="you@email.com"
+            aria-label="Email address"
             inputMode="email"
             autoComplete="email"
             type="email"
@@ -173,7 +176,7 @@ function LoginInner() {
         )}
 
         {error && (
-          <div style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 6, padding: "8px 10px", marginBottom: 12, fontSize: 14, color: "#ff8888" }}>
+          <div role="alert" style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 6, padding: "8px 10px", marginBottom: 12, fontSize: 14, color: "#ff8888" }}>
             {error}
           </div>
         )}
@@ -193,7 +196,7 @@ function LoginInner() {
         </button>
       </div>
 
-      <div style={{ textAlign: "center", color: "#555", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+      <div style={{ textAlign: "center", color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
     </div>
   );
 }

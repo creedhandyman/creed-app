@@ -2,6 +2,27 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Customer pages: failures, resends, phone basics (2026-12-23)** - the pages
+  a customer opens from a link (`status`, `portal`, `pay`, `lead`, `book`,
+  `review`, `card`, `s`, `site`). Keep: **a failed read is never "not found"**:
+  read with `db.get(..., { strict: true })` or check the reply, and show
+  `components/PublicLoadError.tsx`; while loading show `PublicLoading.tsx` (it
+  offers Try again after 10 s). Server routes answer 5xx for a failed read, never
+  an empty list. **Sending**: guard with a `sending` ref (state is too late for a
+  double tap); never print `e.message` or a 5xx's text to a customer; after a
+  lost answer say we couldn't tell, and make the resend safe:
+  `lib/lead-resend.ts alreadySent` (portal request, website lead, booking), and
+  `already: true` on the approve route's 409 makes `/status` reload to the
+  signed quote. **Going to a payment page**: `lib/leave-to-pay.ts`, so Back
+  doesn't bring back a stuck "Redirecting..." button. **Customer photos**:
+  `lib/shrink-photo.ts` (throws on a picture the phone can't open). The
+  portal's Request work now alerts the owner like a website lead.
+  **Phone basics**: `.pub` buttons are 44px tall, fields 16px, no text under
+  12px, small colored text through `brand.ts readableOnDark`, every field has a
+  label or `aria-label`; pinch-zoom is on for these pages
+  (`lib/customer-viewport.ts`). Where the options and the sign button sit on a
+  big quote was left alone on purpose: Bernard hasn't decided.
+
 - **Offline job screen: photos + notes (2026-12-23)** - Work mode and the job
   card work with no signal, survive closing the app, and send once.
   **Photos / receipts**: rules in `lib/upload-queue.ts` (tested), wiring in

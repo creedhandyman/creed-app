@@ -22,6 +22,7 @@ import { visitText, type CustomerVisit } from "@/lib/customer-visits";
 import StatusChangeOrders from "@/components/StatusChangeOrders";
 import { cardsOnline, usesDejavoo } from "@/lib/card-processor";
 import { usd } from "@/lib/money";
+import { readableOnDark } from "@/lib/brand";
 import { leaveToPay } from "@/lib/leave-to-pay";
 import PublicLoadError from "@/components/PublicLoadError";
 import PublicLoading from "@/components/PublicLoading";
@@ -528,7 +529,7 @@ function StatusContent() {
               : (org?.name?.[0]?.toUpperCase() || "C")}
           </div>
           <div className="nm">{org?.name || "Job Status"}</div>
-          {org?.phone && <div className="ph">{org.phone}</div>}
+          {org?.phone && <div className="ph"><a href={`tel:${org.phone}`} style={{ color: "inherit", display: "inline-block", padding: "10px 12px" }}>{org.phone}</a></div>}
         </div>
 
         {/* Hero status */}
@@ -574,7 +575,7 @@ function StatusContent() {
                     {!last && <div className="ln" style={{ background: revealed && i < currentIdx ? "#00cc66" : "#1e1e2e", transition: "background .5s ease", transitionDelay: `${0.3 + i * 0.28}s` }} />}
                   </div>
                   <div className="tlab" style={{
-                    color: revealed && isCurrent ? "#7fb6ff" : revealed && isDone ? "#00cc66" : "#555",
+                    color: revealed && isCurrent ? "#7fb6ff" : revealed && isDone ? "#00cc66" : "#8f8f9e",
                     fontFamily: isCurrent ? "Oswald, sans-serif" : undefined,
                     fontWeight: isCurrent ? 700 : 400,
                     transition: "color .45s ease",
@@ -593,7 +594,7 @@ function StatusContent() {
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 7 }}>
               <div className="lbl" style={{ margin: 0 }}>Work progress</div>
-              <span style={{ fontFamily: "Oswald, sans-serif", color: pct === 100 ? "#3ee08f" : "#7fb6ff", fontSize: 13 }}>{pct}%</span>
+              <span style={{ fontFamily: "Oswald, sans-serif", color: pct === 100 ? "#3ee08f" : "#7fb6ff", fontSize: 14 }}>{pct}%</span>
             </div>
             <div className="bar"><i style={{ width: revealed ? `${pct}%` : "0%", background: pct === 100 ? "#00cc66" : "#2E75B6", transition: "width 1.1s cubic-bezier(.2,.8,.2,1) .5s" }} /></div>
             <div style={{ marginTop: 11 }}>
@@ -615,7 +616,7 @@ function StatusContent() {
             <div className="lbl">Quote breakdown{itemCount > 0 ? ` · ${itemCount} item${itemCount === 1 ? "" : "s"}` : ""}</div>
             {flatPrices ? breakdown.map((b, i) => (
               <div key={i} style={{ marginTop: i ? 10 : 4 }}>
-                <b style={{ color: "#7fb6ff", fontSize: 13 }}>{b.name}</b>
+                <b style={{ color: "#7fb6ff", fontSize: 14 }}>{b.name}</b>
                 {b.lines.map((ln, j) => (
                   <div className="wo" key={j} style={{ alignItems: "flex-start" }}>
                     <span style={{ flex: 1, color: "#cfd2da", lineHeight: 1.35 }}>{ln.detail}</span>
@@ -640,7 +641,11 @@ function StatusContent() {
             <div className="lbl">Choose your option</div>
             <div style={{ display: "grid", gridTemplateColumns: `repeat(${shownTiers.length}, minmax(0, 1fr))`, gap: 8, paddingTop: 6 }}>
               {shownTiers.map((key) => {
-                const hue = key === "base" ? "#8a8a99" : key === "better" ? "#2E75B6" : "#9d4edd";
+                // Three columns on a phone leave about 95px: a price like
+                // $128,450.50 ran into the card's edges at full size.
+                const longest = Math.max(...shownTiers.map((k) => usd(tierTotals[k]).length));
+                const priceSize = shownTiers.length < 3 || longest <= 9 ? 20 : longest === 10 ? 18 : 16;
+                const hue = key === "base" ? "#6b6b7a" : key === "better" ? "#2E75B6" : "#9d4edd";
                 const locked = !tierChoiceOpen;
                 const isSel = (locked ? acceptedTier : selectedTier) === key;
                 const isRec = key === RECOMMENDED_TIER;
@@ -663,23 +668,23 @@ function StatusContent() {
                     }}
                   >
                     {isRec && !locked && (
-                      <div style={{ position: "absolute", top: -9, left: "50%", transform: "translateX(-50%)", background: hue, color: "#fff", fontSize: 9.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", borderRadius: 6, padding: "2px 7px", whiteSpace: "nowrap" }}>
+                      <div style={{ position: "absolute", top: -9, left: "50%", transform: "translateX(-50%)", background: hue, color: "#fff", fontSize: 12, fontWeight: 700, letterSpacing: ".01em", textTransform: "uppercase", borderRadius: 6, padding: "1px 6px", whiteSpace: "nowrap" }}>
                         Recommended
                       </div>
                     )}
-                    <div style={{ fontFamily: "Oswald, sans-serif", fontSize: 13, textTransform: "uppercase", letterSpacing: ".04em", color: hue, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{TIER_NAME[key]}</div>
-                    <div style={{ fontFamily: "Oswald, sans-serif", fontSize: 20, fontWeight: 700, color: "#fff", marginTop: 4 }}>{usd(tierTotals[key])}</div>
-                    {count > 0 && <div style={{ fontSize: 11, color: "#8a8a99", marginTop: 2 }}>{count} item{count === 1 ? "" : "s"}</div>}
+                    <div style={{ fontFamily: "Oswald, sans-serif", fontSize: 14, textTransform: "uppercase", letterSpacing: ".04em", color: readableOnDark(hue), fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{TIER_NAME[key]}</div>
+                    <div style={{ fontFamily: "Oswald, sans-serif", fontSize: priceSize, fontWeight: 700, color: "#fff", marginTop: 4 }}>{usd(tierTotals[key])}</div>
+                    {count > 0 && <div style={{ fontSize: 12.5, color: "#8a8a99", marginTop: 2 }}>{count} item{count === 1 ? "" : "s"}</div>}
                     {locked ? (
-                      isSel && <div style={{ fontSize: 11, color: hue, marginTop: 6 }}>✓ Accepted</div>
+                      isSel && <div style={{ fontSize: 12.5, color: readableOnDark(hue), marginTop: 6 }}>✓ Accepted</div>
                     ) : (
                       <button
                         onClick={(e) => { e.stopPropagation(); acceptTier(key); }}
                         style={{
-                          marginTop: 8, width: "100%", padding: "8px 0", minHeight: 0, borderRadius: 8,
-                          fontFamily: "Oswald, sans-serif", fontSize: 13, textTransform: "uppercase", letterSpacing: ".05em",
+                          marginTop: 8, width: "100%", padding: "8px 0", borderRadius: 8,
+                          fontFamily: "Oswald, sans-serif", fontSize: 14, textTransform: "uppercase", letterSpacing: ".05em",
                           border: `1px solid ${hue}`, cursor: "pointer",
-                          background: isSel ? hue : "transparent", color: isSel ? "#fff" : hue,
+                          background: isSel ? hue : "transparent", color: isSel ? "#fff" : readableOnDark(hue),
                         }}
                       >
                         Accept
@@ -702,7 +707,7 @@ function StatusContent() {
               const mark = d.prev && kept > 0;
               return (
                 <div style={{ marginTop: 12 }}>
-                  <div style={{ fontSize: 12, color: "#cfd2da", fontWeight: 700, marginBottom: 4 }}>{heading}</div>
+                  <div style={{ fontSize: 13, color: "#cfd2da", fontWeight: 700, marginBottom: 4 }}>{heading}</div>
                   {d.added.map((it, i) => (
                     <div className="wo" key={`a${i}`}>
                       {mark && <span style={{ color: "#3ee08f", fontWeight: 700, width: 12, flexShrink: 0 }}>+</span>}
@@ -719,7 +724,7 @@ function StatusContent() {
               );
             })()}
             {!job.client_signature && (
-              <div style={{ fontSize: 12, color: "#8a8a99", marginTop: 8, textAlign: "center" }}>
+              <div style={{ fontSize: 13, color: "#8a8a99", marginTop: 8, textAlign: "center" }}>
                 Tap a tier to see what it includes, then Accept and sign below.
               </div>
             )}
@@ -733,7 +738,7 @@ function StatusContent() {
               <div className="lbl" style={{ margin: 0, color: "#3ee08f" }}>{!paidUp && showTierPicker ? `${TIER_NAME[job.client_signature && acceptedTier ? acceptedTier : selectedTier]} Option` : tag.label}</div>
               <div className="n">{usd(effectiveTotal)}</div>
               {discount && (
-                <div style={{ fontSize: 13, color: "#3ee08f", marginTop: 3 }}>
+                <div style={{ fontSize: 14, color: "#3ee08f", marginTop: 3 }}>
                   ✓ {discount.label && discount.label.trim()
                     ? discount.label.trim()
                     : (discount.type === "percent"
@@ -753,7 +758,7 @@ function StatusContent() {
             {assumptions.map((a, i) => (
               <div className="wo" key={i}><span style={{ color: "#cfd2da" }}>{a}</span></div>
             ))}
-            <div style={{ fontSize: 12, color: "#8a8a99", marginTop: 8 }}>
+            <div style={{ fontSize: 13, color: "#8a8a99", marginTop: 8 }}>
               If any of these is different, let us know and we&apos;ll update the price before work starts.
             </div>
           </div>
@@ -776,7 +781,7 @@ function StatusContent() {
 
           {job.client_signature ? (
             <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 13, color: "#3ee08f", marginBottom: 6 }}>✅ Approved on {job.approved_at && !Number.isNaN(Date.parse(job.approved_at)) ? new Date(job.approved_at).toLocaleDateString() : job.signature_date}</div>
+              <div style={{ fontSize: 14, color: "#3ee08f", marginBottom: 6 }}>✅ Approved on {job.approved_at && !Number.isNaN(Date.parse(job.approved_at)) ? new Date(job.approved_at).toLocaleDateString() : job.signature_date}</div>
               {/* Canvas signatures are data URLs (start with "data:");
                   typed signatures are plain strings — render each
                   appropriately. */}
@@ -808,12 +813,12 @@ function StatusContent() {
                   unchecked, never required to approve. A customer who
                   already opted in on the website sees a note instead. */}
               {smsConsentGranted(job.rooms) ? (
-                <div style={{ fontSize: 13, color: "#8a8a99", marginBottom: 11 }}>
+                <div style={{ fontSize: 14, color: "#8a8a99", marginBottom: 11 }}>
                   You&apos;re set to get texts about this job. Reply STOP anytime to opt out.
                 </div>
               ) : (
-                <label ref={smsConsentRef} style={{ display: "flex", alignItems: "flex-start", gap: 9, cursor: "pointer", fontSize: 12.5, lineHeight: 1.5, color: "#8a8a99", marginBottom: 13 }}>
-                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} style={{ marginTop: 2, cursor: "pointer", flexShrink: 0, width: 18, height: 18, minHeight: 0, padding: 0 }} />
+                <label ref={smsConsentRef} style={{ display: "flex", alignItems: "flex-start", gap: 9, cursor: "pointer", fontSize: 14, lineHeight: 1.5, color: "#8a8a99", marginBottom: 13 }}>
+                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} style={{ marginTop: 2, cursor: "pointer", flexShrink: 0, width: 22, height: 22, minHeight: 0, padding: 0 }} />
                   <span>
                     <b style={{ color: "#c9c9d6" }}>(Optional)</b> Yes, send me text messages from {org?.name || "this business"} about this job: appointment and arrival updates, invoices and payment links, customer-portal login links, and a review request after the job. Message frequency varies. Msg &amp; data rates may apply. Reply HELP for help, STOP to opt out. Consent is not a condition of purchase.
                     {(org?.privacy_url || org?.sms_terms_url) && " "}
@@ -829,8 +834,9 @@ function StatusContent() {
                   <button
                     key={m}
                     onClick={() => { setSignMode(m); setSignError(""); }}
+                    aria-pressed={signMode === m}
                     style={{
-                      flex: 1, padding: "8px 0", borderRadius: 8, fontSize: 13.5,
+                      flex: 1, padding: "8px 0", borderRadius: 8, fontSize: 14.5,
                       fontFamily: "Oswald, sans-serif", textTransform: "uppercase", letterSpacing: ".05em",
                       background: signMode === m ? "#2E75B6" : "transparent",
                       color: signMode === m ? "#fff" : "#8a8a99",
@@ -850,12 +856,13 @@ function StatusContent() {
                     value={typedName}
                     onChange={(e) => setTypedName(e.target.value)}
                     placeholder="Type your full name"
+                    aria-label="Your full name"
                     autoComplete="name"
                     maxLength={100}
                     style={{ fontSize: 18 }}
                   />
                   <label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer", fontSize: 14, color: "#8a8a99", marginBottom: 11 }}>
-                    <input type="checkbox" checked={authorized} onChange={(e) => setAuthorized(e.target.checked)} style={{ marginTop: 2, cursor: "pointer", flexShrink: 0, width: 18, height: 18, minHeight: 0, padding: 0 }} />
+                    <input type="checkbox" checked={authorized} onChange={(e) => setAuthorized(e.target.checked)} style={{ marginTop: 2, cursor: "pointer", flexShrink: 0, width: 22, height: 22, minHeight: 0, padding: 0 }} />
                     <span>I authorize {org?.name || "this contractor"} to perform the {showTierPicker ? `${TIER_NAME[selectedTier]} option` : "work"} described above for {usd(effectiveTotal)}.</span>
                   </label>
                   <button className="btn glow-green" onClick={submitTypedSignature} disabled={!typedName.trim() || !authorized || submittingSig}>
@@ -864,9 +871,11 @@ function StatusContent() {
                 </div>
               ) : (
                 <div>
-                  <div style={{ fontSize: 13, color: "#8a8a99", marginBottom: 6 }}>Draw your signature below to approve this work:</div>
+                  <div style={{ fontSize: 14, color: "#8a8a99", marginBottom: 6 }}>Draw your signature below to approve this work:</div>
                   <canvas
                     ref={canvasRef}
+                    role="img"
+                    aria-label="Draw your signature here"
                     width={340}
                     height={100}
                     onMouseDown={startDraw}
@@ -880,7 +889,7 @@ function StatusContent() {
                     style={{ width: "100%", height: 100, border: "1px solid #2a2a3a", borderRadius: 11, background: "#f7f7f2", cursor: "crosshair", touchAction: "none" }}
                   />
                   <div className="row" style={{ marginTop: 8, justifyContent: "space-between", alignItems: "center" }}>
-                    <button onClick={clearSig} style={{ background: "none", color: "#8a8a99", fontSize: 13, padding: 0, textDecoration: "underline", border: "none", cursor: "pointer" }}>Clear</button>
+                    <button onClick={clearSig} style={{ background: "none", color: "#9a9aa8", fontSize: 15, padding: "0 12px 0 0", textDecoration: "underline", border: "none", cursor: "pointer" }}>Clear</button>
                     <button className="btn glow-green" onClick={submitCanvasSignature} disabled={!signed || submittingSig} style={{ width: "auto", padding: "10px 22px" }}>
                       <Icon name="check" size={16} /> {submittingSig ? "Saving…" : "Approve & Sign"}
                     </button>
@@ -889,7 +898,7 @@ function StatusContent() {
               )}
 
               {signError && (
-                <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, background: "#3a0d0d", border: "1px solid #C00000", fontSize: 14, color: "#ff8888" }}>
+                <div role="alert" style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, background: "#3a0d0d", border: "1px solid #C00000", fontSize: 14, color: "#ff8888" }}>
                   {signError}
                 </div>
               )}
@@ -923,8 +932,9 @@ function StatusContent() {
                   <button
                     key={p}
                     onClick={() => setDepositPct(p)}
+                    aria-pressed={plan.pct === p}
                     style={{
-                      flex: 1, padding: "9px 0", borderRadius: 9, fontSize: 13.5, fontFamily: "Oswald, sans-serif",
+                      flex: 1, padding: "9px 0", borderRadius: 9, fontSize: 14.5, fontFamily: "Oswald, sans-serif",
                       background: plan.pct === p ? "rgba(46,117,182,.14)" : "transparent",
                       color: plan.pct === p ? "#acd2ff" : "#8a8a99",
                       border: `1px solid ${plan.pct === p ? "rgba(46,117,182,.9)" : "#2a2a3a"}`,
@@ -938,14 +948,15 @@ function StatusContent() {
             )}
             {showTip && (
               <>
-                <div style={{ fontSize: 12.5, color: "#8a8a99", margin: "0 0 6px" }}>Add a tip?</div>
+                <div style={{ fontSize: 14, color: "#8a8a99", margin: "0 0 6px" }}>Add a tip?</div>
                 <div style={{ display: "flex", gap: 6, marginBottom: 11 }}>
                   {[0, ...TIP_PCTS].map((p) => (
                     <button
                       key={p}
                       onClick={() => setTipPct(p)}
+                      aria-pressed={tipPct === p}
                       style={{
-                        flex: 1, padding: "9px 0", borderRadius: 9, fontSize: 13.5, fontFamily: "Oswald, sans-serif",
+                        flex: 1, padding: "9px 0", borderRadius: 9, fontSize: 14.5, fontFamily: "Oswald, sans-serif",
                         background: tipPct === p ? "rgba(46,117,182,.14)" : "transparent",
                         color: tipPct === p ? "#acd2ff" : "#8a8a99",
                         border: `1px solid ${tipPct === p ? "rgba(46,117,182,.9)" : "#2a2a3a"}`,
@@ -962,29 +973,29 @@ function StatusContent() {
               <Icon name="pay" size={17} /> {depositLoading ? "Redirecting…" : `Pay ${usd(payAmount + tipAmount)} now`}
             </button>
             {tipAmount > 0 && (
-              <p style={{ fontSize: 12, color: "#8a8a99", textAlign: "center", margin: "7px 0 0" }}>
+              <p style={{ fontSize: 13, color: "#8a8a99", textAlign: "center", margin: "7px 0 0" }}>
                 Includes a {usd(tipAmount)} tip. Thank you!
               </p>
             )}
             {org?.card_on_file_enabled && (
-              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: "#9a9aa8", margin: "10px 0 0", cursor: "pointer", lineHeight: 1.4 }}>
-                <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} style={{ marginTop: 2, width: 15, height: 15, flexShrink: 0 }} />
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14, color: "#9a9aa8", margin: "10px 0 0", cursor: "pointer", lineHeight: 1.4 }}>
+                <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} style={{ marginTop: 1, width: 22, height: 22, flexShrink: 0, padding: 0 }} />
                 <span>(Optional) {cardConsentText(org.name)} Only applies if you pay by card.</span>
               </label>
             )}
-            {billing && payError && <p style={{ fontSize: 13, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}
-            <p style={{ fontSize: 12, color: "#666", textAlign: "center", margin: "9px 0 0" }}>
+            {billing && payError && <p role="alert" style={{ fontSize: 14, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}
+            <p style={{ fontSize: 13, color: "#8f8f9e", textAlign: "center", margin: "9px 0 0" }}>
               {usesDejavoo(org) ? "Secure card checkout." : "Secure checkout via Stripe."}
               {paidToDate > 0 && (billing ? ` ${usd(paidToDate)} already paid of ${usd(effectiveTotal)}.` : ` ${usd(paidToDate)} already paid.`)}
               {clearing > 0 && ` ${usd(clearing)} bank payment clearing.`}
               {remainingAfterPay > 0 && (billing ? ` Remaining ${usd(remainingAfterPay)} still due after this payment.` : ` Remaining ${usd(remainingAfterPay)} due on completion.`)}
             </p>
-            {!billing && payError && <p style={{ fontSize: 13, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}
+            {!billing && payError && <p role="alert" style={{ fontSize: 14, color: "#ff8888", textAlign: "center", margin: "9px 0 0" }}>{payError}</p>}
           </div>
         )}
 
         {/* Footer */}
-        <div style={{ textAlign: "center", color: "#666", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+        <div style={{ textAlign: "center", color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
       </div>
     </div>
   );

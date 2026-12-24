@@ -35,8 +35,8 @@ const inputStyle: React.CSSProperties = {
   fontFamily: "Source Sans 3, sans-serif",
 };
 const labelStyle: React.CSSProperties = {
-  fontSize: 13,
-  color: "#888",
+  fontSize: 14,
+  color: "#9a9aa8",
   fontFamily: "Oswald, sans-serif",
   textTransform: "uppercase",
   letterSpacing: ".06em",
@@ -207,7 +207,7 @@ function RequestInner() {
               ← Back to portal
             </a>
           </div>
-          <div style={{ color: "#555", fontSize: 12, marginTop: 16 }}>Powered by Creed HM</div>
+          <div style={{ color: "#8f8f9e", fontSize: 13, marginTop: 16 }}>Powered by Creed HM</div>
         </div>
       </div>
     );
@@ -219,7 +219,7 @@ function RequestInner() {
         <div style={{ marginBottom: 14 }}>
           <a
             href="/portal"
-            style={{ color: "#888", fontSize: 14, textDecoration: "none" }}
+            style={{ display: "inline-flex", alignItems: "center", minHeight: 44, color: "#acb0bd", fontSize: 16, textDecoration: "none" }}
           >
             ← Back to portal
           </a>
@@ -236,8 +236,9 @@ function RequestInner() {
           {/* Address picker */}
           {sortedAddresses.length > 0 ? (
             <div style={{ marginBottom: 12 }}>
-              <label style={labelStyle}>Property</label>
+              <label style={labelStyle} htmlFor="req-address">Property</label>
               <select
+                id="req-address"
                 value={addressId}
                 onChange={(e) => setAddressId(e.target.value)}
                 style={{ ...inputStyle, fontSize: 16 }}
@@ -261,8 +262,9 @@ function RequestInner() {
 
           {/* Description */}
           <div style={{ marginBottom: 12 }}>
-            <label style={labelStyle}>What do you need done? *</label>
+            <label style={labelStyle} htmlFor="req-what">What do you need done? *</label>
             <textarea
+              id="req-what"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. Kitchen faucet leaking, garage door won't close all the way, missing outlet covers in the upstairs bedroom..."
@@ -272,13 +274,13 @@ function RequestInner() {
 
           {/* Photos */}
           <div style={{ marginBottom: 16 }}>
-            <label style={labelStyle}>Photos (optional, up to 8)</label>
+            <div style={labelStyle}>Photos (optional, up to 8)</div>
             <label
               style={{
                 display: "block",
-                padding: "10px 12px",
+                padding: "14px 12px",
                 borderRadius: 8,
-                border: "1px dashed #444",
+                border: "1px dashed #666",
                 background: "#0a0a0f",
                 color: "#888",
                 fontSize: 14,
@@ -309,20 +311,21 @@ function RequestInner() {
               />
             </label>
             {photos.length > 0 && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(70px, 1fr))", gap: 6, marginTop: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))", gap: 6, marginTop: 8 }}>
                 {photos.map((url, i) => (
                   <div key={i} style={{ position: "relative" }}>
                     <img
                       src={url}
                       alt=""
-                      style={{ width: "100%", height: 70, objectFit: "cover", borderRadius: 6, border: "1px solid #1e1e2e" }}
+                      style={{ width: "100%", height: 90, objectFit: "cover", borderRadius: 6, border: "1px solid #1e1e2e" }}
                     />
                     <button
                       onClick={() => setPhotos((prev) => prev.filter((_, j) => j !== i))}
+                      aria-label={`Remove photo ${i + 1}`}
                       style={{
-                        position: "absolute", top: 2, right: 2,
+                        position: "absolute", top: 0, right: 0,
                         background: "rgba(0,0,0,0.7)", color: "#fff", border: "none",
-                        borderRadius: "50%", width: 18, height: 18, fontSize: 14,
+                        borderRadius: "0 6px 0 10px", width: 44, height: 44, padding: 0, fontSize: 16,
                         cursor: "pointer", lineHeight: 1,
                       }}
                     >
@@ -355,7 +358,7 @@ function RequestInner() {
           >
             {submitting ? "Sending…" : "📋 Send my request"}
           </button>
-          <p style={{ color: "#555", fontSize: 13, textAlign: "center", margin: "10px 0 0" }}>
+          <p style={{ color: "#8f8f9e", fontSize: 14, textAlign: "center", margin: "10px 0 0" }}>
             Typical response within one business day.
           </p>
         </div>

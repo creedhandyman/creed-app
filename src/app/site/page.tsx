@@ -6,6 +6,7 @@ import type { Organization, Review } from "@/lib/types";
 import WorkOrderForm from "@/components/WorkOrderForm";
 import PublicLoadError from "@/components/PublicLoadError";
 import PublicLoading from "@/components/PublicLoading";
+import { readableOnDark } from "@/lib/brand";
 import { Suspense } from "react";
 
 interface SiteContent {
@@ -89,11 +90,11 @@ function SitePageContent() {
           )}
           {lightbox > 0 && (
             <button onClick={(e) => { e.stopPropagation(); setLightbox(lightbox - 1); }}
-              style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,.6)", color: "#fff", border: "none", borderRadius: "50%", width: 40, height: 40, fontSize: 22, cursor: "pointer" }}>‹</button>
+              style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,.6)", color: "#fff", border: "none", borderRadius: "50%", width: 44, height: 44, fontSize: 22, cursor: "pointer" }} aria-label="Previous photo">‹</button>
           )}
           {lightbox < gallery.length - 1 && (
             <button onClick={(e) => { e.stopPropagation(); setLightbox(lightbox + 1); }}
-              style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,.6)", color: "#fff", border: "none", borderRadius: "50%", width: 40, height: 40, fontSize: 22, cursor: "pointer" }}>›</button>
+              style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,.6)", color: "#fff", border: "none", borderRadius: "50%", width: 44, height: 44, fontSize: 22, cursor: "pointer" }} aria-label="Next photo">›</button>
           )}
         </div>
       )}
@@ -115,7 +116,7 @@ function SitePageContent() {
               📞 Call Now
             </a>
           )}
-          <a href={`/review?org=${orgId}`} style={{ padding: "12px 28px", borderRadius: 8, fontSize: 18, fontFamily: "Oswald, sans-serif", textTransform: "uppercase", background: "transparent", color: pc, textDecoration: "none", border: `1px solid ${pc}` }}>
+          <a href={`/review?org=${orgId}`} style={{ padding: "12px 28px", borderRadius: 8, fontSize: 18, fontFamily: "Oswald, sans-serif", textTransform: "uppercase", background: "transparent", color: readableOnDark(pc), textDecoration: "none", border: `1px solid ${pc}` }}>
             ⭐ Leave a Review
           </a>
         </div>
@@ -168,7 +169,7 @@ function SitePageContent() {
                     onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.05)")}
                     onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")} />
                   {p.caption && (
-                    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "16px 8px 6px", background: "linear-gradient(transparent, rgba(0,0,0,.8))", fontSize: 13, color: "#ddd", textAlign: "center" }}>
+                    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "16px 8px 6px", background: "linear-gradient(transparent, rgba(0,0,0,.8))", fontSize: 14, color: "#ddd", textAlign: "center" }}>
                       {p.caption}
                     </div>
                   )}
@@ -187,7 +188,7 @@ function SitePageContent() {
                 <div key={r.id} style={{ background: "#12121a", border: "1px solid #1e1e2e", borderRadius: 10, padding: 16 }}>
                   <div style={{ color: "#ffcc00", fontSize: 16, marginBottom: 6 }}>{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</div>
                   <p style={{ fontSize: 14, color: "#aaa", fontStyle: "italic", marginBottom: 6 }}>&ldquo;{r.review_text?.slice(0, 120)}{r.review_text?.length > 120 ? "..." : ""}&rdquo;</p>
-                  <div style={{ fontSize: 13, color: "#666" }}>— {r.client_name}</div>
+                  <div style={{ fontSize: 14, color: "#8f8f9e" }}>— {r.client_name}</div>
                 </div>
               ))}
             </div>
@@ -208,7 +209,7 @@ function SitePageContent() {
           </div>
         </div>
 
-        <div style={{ padding: "16px 0", borderTop: "1px solid #1e1e2e", textAlign: "center", fontSize: 12, color: "#555" }}>
+        <div style={{ padding: "16px 0", borderTop: "1px solid #1e1e2e", textAlign: "center", fontSize: 13, color: "#8f8f9e" }}>
           Powered by Creed HM
         </div>
       </div>

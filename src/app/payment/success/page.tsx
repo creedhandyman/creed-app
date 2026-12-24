@@ -88,7 +88,7 @@ function SuccessContent() {
             View your job
           </a>
         )}
-        <div style={{ marginTop: 20, color: "#555", fontSize: 12 }}>{dvRef ? "Secure card payment" : "Secure payment by Stripe"} · Powered by Creed HM</div>
+        <div style={{ marginTop: 20, color: "#8f8f9e", fontSize: 13 }}>{dvRef ? "Secure card payment" : "Secure payment by Stripe"} · Powered by Creed HM</div>
       </div>
     </div>
   );
