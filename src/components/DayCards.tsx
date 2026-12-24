@@ -128,19 +128,25 @@ function DrivesRow({ setPage }: { setPage: (p: string) => void }) {
 }
 
 /** "Material run" — one shopping list for a day's jobs (2.0 roadmap). Shown
- *  only when those jobs still have something to buy. */
+ *  only when those jobs still have something to buy, so once a job's
+ *  materials are marked picked up the row stops coming back on its later
+ *  scheduled days. */
 function MaterialRunRow({ stops, dayLabel }: { stops: DayStop[]; dayLabel: string }) {
   const [open, setOpen] = useState(false);
   const jobs = stops.map((s) => s.job).filter((j): j is NonNullable<typeof j> => !!j)
     .filter((j, i, a) => a.findIndex((x) => x.id === j.id) === i);
   const n = jobs.length ? materialRun(jobs).lines.length : 0;
-  if (!n) return null;
+  // Everything marked picked up → no row (a multi-day job stops repeating its
+  // run). Stays mounted while the sheet is open so the last tick can be undone.
+  if (!n && !open) return null;
   return (
     <>
-      <div className="linkrow" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        <span className="lf"><span className="ic"><Icon name="cart" size={15} /></span>{fill(t("run.row"), { day: dayLabel, n })}</span>
-        <Icon name="next" size={15} color="var(--color-dim)" />
-      </div>
+      {n > 0 && (
+        <div className="linkrow" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+          <span className="lf"><span className="ic"><Icon name="cart" size={15} /></span>{fill(t("run.row"), { day: dayLabel, n })}</span>
+          <Icon name="next" size={15} color="var(--color-dim)" />
+        </div>
+      )}
       {open && <MaterialRunSheet jobs={jobs} dayLabel={dayLabel} onClose={() => setOpen(false)} />}
     </>
   );
