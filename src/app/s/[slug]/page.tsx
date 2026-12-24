@@ -5,6 +5,8 @@ import { db } from "@/lib/supabase";
 import type { Organization, Review } from "@/lib/types";
 import WorkOrderForm from "@/components/WorkOrderForm";
 import { Icon } from "@/components/Icon";
+import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
 
 interface SiteContent {
   headline: string;
@@ -35,10 +37,11 @@ export default function SlugSitePage() {
   const [theme, setTheme] = useState<SiteTheme>(DEFAULT_THEME);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     if (!slug) { setLoading(false); return; }
-    db.get<Organization>("org_public", { site_slug: slug }).then(async (orgs) => {
+    db.get<Organization>("org_public", { site_slug: slug }, { strict: true }).then(async (orgs) => {
       if (!orgs.length) { setLoading(false); return; }
       const o = orgs[0];
       setOrg(o);
@@ -48,10 +51,11 @@ export default function SlugSitePage() {
       const revs = await db.get<Review>("reviews", { org_id: o.id });
       setReviews(revs.filter((r) => r.rating >= 4).slice(0, 6));
       setLoading(false);
-    });
+    }).catch(() => { setLoadFailed(true); setLoading(false); });
   }, [slug]);
 
-  if (loading) return <div className="pub" />;
+  if (loading) return <PublicLoading />;
+  if (loadFailed) return <PublicLoadError />;
   if (!org || !content) {
     return (
       <div className="pub" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>

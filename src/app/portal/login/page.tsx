@@ -9,7 +9,7 @@
  * message is shown for any well-formed input. This avoids exposing
  * which phones belong to a contractor's customer list.
  */
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 const PRIMARY = "#2E75B6";
@@ -45,6 +45,7 @@ function LoginInner() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const isPhone = channel === "phone";
+  const sending = useRef(false);
 
   const submit = async () => {
     setError("");
@@ -57,6 +58,8 @@ function LoginInner() {
       setError("Enter the email address your contractor has on file.");
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     try {
       const endpoint = isPhone ? "/api/portal/request-link" : "/api/portal/request-link-email";
@@ -66,19 +69,17 @@ function LoginInner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      // We always show the success state — the API never reveals match/no-match.
-      if (!res.ok) {
+      // The API answers "ok" whether or not the number matches, so a failed
+      // answer means nothing was sent: never say "check your phone" for it.
+      if (res.ok) setSubmitted(true);
+      else {
         const data = await res.json().catch(() => ({}));
-        if (data?.error) {
-          setError(data.error);
-          setSubmitting(false);
-          return;
-        }
+        setError(res.status < 500 && data?.error ? data.error : "That didn't send. Please try again in a minute.");
       }
-      setSubmitted(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Network error — try again.");
+    } catch {
+      setError("That didn't send. Check your signal and try again.");
     }
+    sending.current = false;
     setSubmitting(false);
   };
 

@@ -23,6 +23,8 @@ import StatusChangeOrders from "@/components/StatusChangeOrders";
 import { cardsOnline, usesDejavoo } from "@/lib/card-processor";
 import { usd } from "@/lib/money";
 import { leaveToPay } from "@/lib/leave-to-pay";
+import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
 
 const STATUS_STEPS = [
   { key: "quoted", label: "Quoted", icon: "📝" },
@@ -55,6 +57,9 @@ function StatusContent() {
   const [job, setJob] = useState<Job | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // One tap at a time: a second tap lands before the button greys out.
+  const sending = useRef(false);
   const [workOrder, setWorkOrder] = useState<{ room: string; detail: string; done: boolean }[]>([]);
   // Per-quote discount surfaced from the rooms JSON blob — so customers
   // see "$200 off" or "10% return-customer discount" right above the total.
@@ -97,7 +102,12 @@ function StatusContent() {
     // so we go through the service-role API route, not the anon client which
     // RLS/anon-context can't read. See /api/public/job.
     fetch(`/api/public/job?id=${encodeURIComponent(jobId)}`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (r.ok) return r.json();
+        // Only a real "no such job" is a bad link; anything else is worth a retry.
+        if (r.status === 404 || r.status === 400) return null;
+        throw new Error("load failed");
+      })
       .then((data) => {
         const j = data?.job as Job | undefined;
         if (j) {
@@ -148,7 +158,7 @@ function StatusContent() {
         }
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => { setLoadFailed(true); setLoading(false); });
   }, [jobId]);
 
   // Tell the owner their customer opened the quote ("Dave opened your quote").
@@ -276,6 +286,8 @@ function StatusContent() {
 
   const submitApproval = async (signatureType: "typed" | "canvas", signatureValue: string) => {
     if (!job || !jobId || !signatureValue) return;
+    if (sending.current) return;
+    sending.current = true;
     setSignError("");
     setSubmittingSig(true);
     try {
@@ -294,7 +306,11 @@ function StatusContent() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setSignError(data?.error || "Couldn't save your approval — please try again.");
+        // Signed already: usually their own first tap, whose answer got lost.
+        // Show them the signed quote, not an error.
+        if (data?.already) { window.location.reload(); return; }
+        setSignError(res.status < 500 && data?.error ? data.error : "Your approval didn't save. Please try again.");
+        sending.current = false;
         setSubmittingSig(false);
         if (data?.stale) setTimeout(() => window.location.reload(), 2500);
         return;
@@ -325,9 +341,10 @@ function StatusContent() {
         status: data.status || (job.status === "quoted" ? "accepted" : job.status),
       });
       if (tiered) setAcceptedTier(selectedTier);
-    } catch (e) {
-      setSignError(e instanceof Error ? e.message : "Network error — please try again.");
+    } catch {
+      setSignError("We couldn't tell if that saved. Check your signal and tap Approve & Sign again. It only counts once.");
     }
+    sending.current = false;
     setSubmittingSig(false);
   };
 
@@ -350,7 +367,9 @@ function StatusContent() {
   };
 
   const startDeposit = async () => {
-    if (!job || !jobId || !org) return;
+    if (!job || !jobId || !org || sending.current) return;
+    sending.current = true;
+    setPayError("");
     setDepositLoading(true);
     try {
       // Tier-aware: deposit on the customer's picked option, not the stored
@@ -372,6 +391,7 @@ function StatusContent() {
       });
       const tipOk = tipAllowed({ tipsEnabled: org.tips_enabled, jobStatus: job.status, payAmount: amount, balance: owed });
       if (amount <= 0) {
+        sending.current = false;
         setDepositLoading(false);
         return;
       }
@@ -393,22 +413,22 @@ function StatusContent() {
       if (data?.url) {
         leaveToPay(data.url);
       } else {
-        setPayError(data?.error || "Couldn't start the payment — please try again.");
+        setPayError(res.status < 500 && data?.error ? data.error : "The payment page didn't open. You haven't been charged. Please try again.");
+        sending.current = false;
         setDepositLoading(false);
       }
     } catch {
-      setPayError("No connection — check your signal and try again.");
+      setPayError("No connection. You haven't been charged. Check your signal and try again.");
+      sending.current = false;
       setDepositLoading(false);
     }
   };
 
   if (loading) {
-    return (
-      <div className="pub" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ color: "#7fb6ff", fontFamily: "Oswald, sans-serif", fontSize: 20 }}>Loading…</div>
-      </div>
-    );
+    return <PublicLoading />;
   }
+
+  if (loadFailed) return <PublicLoadError />;
 
   if (!job) {
     return (

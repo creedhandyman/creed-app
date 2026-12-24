@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/supabase";
 import type { Organization, Review } from "@/lib/types";
+import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
 import { isHex, shade, lighten, brandInk, rgba } from "@/lib/brand";
 
 const BLUE = "#2E75B6";
@@ -95,6 +97,7 @@ function CardPageInner() {
   const [content, setContent] = useState<SiteContent | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [cardUrl, setCardUrl] = useState("");
 
   useEffect(() => {
@@ -115,7 +118,7 @@ function CardPageInner() {
 
   useEffect(() => {
     if (!slug) { setLoading(false); return; }
-    db.get<Organization>("org_public", { site_slug: slug }).then(async (orgs) => {
+    db.get<Organization>("org_public", { site_slug: slug }, { strict: true }).then(async (orgs) => {
       if (orgs.length) {
         const o = orgs[0];
         setOrg(o);
@@ -129,7 +132,7 @@ function CardPageInner() {
         } catch { /* no rating chip */ }
       }
       setLoading(false);
-    });
+    }).catch(() => { setLoadFailed(true); setLoading(false); });
   }, [slug]);
 
   // Pull a services list out of site_content if present, else fall back
@@ -161,12 +164,10 @@ function CardPageInner() {
   }, [reviews]);
 
   if (loading) {
-    return (
-      <div style={{ minHeight: "100vh", background: "#0a0a0f", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ color: BLUE, fontFamily: "Oswald, sans-serif", fontSize: 20 }}>Loading…</div>
-      </div>
-    );
+    return <PublicLoading />;
   }
+
+  if (loadFailed) return <PublicLoadError />;
 
   if (!org) {
     return (

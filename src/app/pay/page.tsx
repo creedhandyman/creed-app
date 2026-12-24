@@ -42,9 +42,9 @@ function PayContent() {
         });
         const data = await res.json().catch(() => ({}));
         if (data?.url) { window.location.replace(data.url); return; }
-        setError(data?.error || "Couldn't start the payment. Please try again in a minute.");
+        setError(res.status < 500 && data?.error ? data.error : "The payment page didn't open. You haven't been charged. Please try again in a minute.");
       } catch {
-        setError("No connection. Check your signal and try again.");
+        setError("No connection. You haven't been charged. Check your signal and try again.");
       }
     })();
   }, [jobId]);
@@ -58,6 +58,11 @@ function PayContent() {
         <p style={{ color: "#a8a8b4", fontSize: 16, fontFamily: "Source Sans 3, sans-serif", marginBottom: 24, lineHeight: 1.5 }}>
           {error || "One moment while we get your payment page ready."}
         </p>
+        {error && jobId && (
+          <button onClick={() => window.location.reload()} style={{ display: "block", width: "100%", maxWidth: 260, minHeight: 44, margin: "0 auto 12px", padding: "11px 24px", background: "transparent", color: "#8cc0ff", border: "1px solid #2E75B6", borderRadius: 8, fontFamily: "Oswald, sans-serif", textTransform: "uppercase", fontSize: 16, cursor: "pointer" }}>
+            Try again
+          </button>
+        )}
         {error && statusUrl && (
           <a href={statusUrl} style={{ display: "inline-block", padding: "11px 24px", background: "#2E75B6", color: "#fff", borderRadius: 8, textDecoration: "none", fontFamily: "Oswald, sans-serif", textTransform: "uppercase", fontSize: 16 }}>
             View your job

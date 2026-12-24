@@ -13,6 +13,9 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { db, supabase } from "@/lib/supabase";
 import type { Organization } from "@/lib/types";
+import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
+import { PHOTO_NOT_SENT, PHOTO_UNREADABLE, shrinkPhoto } from "@/lib/shrink-photo";
 import { Icon, type IconName } from "@/components/Icon";
 import Turnstile, { TURNSTILE_SITE_KEY } from "@/components/Turnstile";
 
@@ -64,6 +67,7 @@ function LeadIntakeInner() {
 
   const [org, setOrg] = useState<Organization | null>(null);
   const [orgLoading, setOrgLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [jobType, setJobType] = useState("");
   const [name, setName] = useState("");
@@ -80,6 +84,7 @@ function LeadIntakeInner() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const sending = useRef(false);
   // Spam checks (lib/lead-spam.ts): when the form appeared, a hidden
   // honeypot a person never fills, and the optional Turnstile token.
   const startedAt = useRef(Date.now());
@@ -93,41 +98,33 @@ function LeadIntakeInner() {
 
   useEffect(() => {
     if (!slug) { setOrgLoading(false); return; }
-    db.get<Organization>("org_public", { site_slug: slug }).then((orgs) => {
-      if (orgs.length) setOrg(orgs[0]);
-      setOrgLoading(false);
-    });
+    db.get<Organization>("org_public", { site_slug: slug }, { strict: true })
+      .then((orgs) => { if (orgs.length) setOrg(orgs[0]); })
+      .catch(() => setLoadFailed(true))
+      .finally(() => setOrgLoading(false));
   }, [slug]);
 
-  const uploadPhoto = async (file: File) => {
-    setUploading(true);
+  /** Add one photo; false = stop (the reason is on the page). */
+  const uploadPhoto = async (file: File): Promise<boolean> => {
+    let blob: Blob;
+    try { blob = await shrinkPhoto(file); } catch { setError(PHOTO_UNREADABLE); return true; }
     try {
-      const canvas = document.createElement("canvas");
-      const img = new Image();
-      await new Promise<void>((res) => {
-        img.onload = () => res();
-        img.src = URL.createObjectURL(file);
-      });
-      let w = img.width, h = img.height;
-      const max = 1200;
-      if (w > max || h > max) {
-        if (w > h) { h = Math.round(h * max / w); w = max; }
-        else { w = Math.round(w * max / h); h = max; }
-      }
-      canvas.width = w; canvas.height = h;
-      canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
-      const blob = await new Promise<Blob>((res) =>
-        canvas.toBlob((b) => res(b || file), "image/jpeg", 0.7)
-      );
       const path = `leads/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
       const { error: upErr } = await supabase.storage.from("receipts").upload(path, blob);
-      if (!upErr) {
-        const { data } = supabase.storage.from("receipts").getPublicUrl(path);
-        if (data?.publicUrl) setPhotos((prev) => [...prev, data.publicUrl]);
-      }
+      if (upErr) { setError(PHOTO_NOT_SENT); return false; }
+      const { data } = supabase.storage.from("receipts").getPublicUrl(path);
+      if (data?.publicUrl) setPhotos((prev) => [...prev, data.publicUrl]);
+      return true;
     } catch {
-      // photo upload failures are non-blocking; the prospect can still submit
+      setError(PHOTO_NOT_SENT);
+      return false;
     }
+  };
+
+  const addPhotos = async (files: File[]) => {
+    setError("");
+    setUploading(true);
+    for (const f of files) if (!(await uploadPhoto(f))) break;
     setUploading(false);
   };
 
@@ -145,6 +142,8 @@ function LeadIntakeInner() {
       setError("Please complete the \"I'm not a robot\" check.");
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     try {
       const res = await fetch("/api/leads", {
@@ -171,22 +170,26 @@ function LeadIntakeInner() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || "Something went wrong — please call us directly.");
+        setError(res.status < 500 && data?.error ? data.error : "Your request didn't go through. Please try again, or call us directly.");
         freshCaptcha();
+        sending.current = false;
         setSubmitting(false);
         return;
       }
       setSubmitted(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Network error — please try again.");
+    } catch {
+      setError("We couldn't tell if that went through. Check your signal and tap Send again. It won't be sent twice.");
       freshCaptcha();
     }
+    sending.current = false;
     setSubmitting(false);
   };
 
   if (orgLoading) {
-    return <div className="pub" />;
+    return <PublicLoading />;
   }
+
+  if (loadFailed) return <PublicLoadError />;
 
   if (!org) {
     return (
@@ -300,8 +303,9 @@ function LeadIntakeInner() {
                 disabled={uploading}
                 onChange={async (e) => {
                   const files = Array.from(e.target.files || []).slice(0, 8 - photos.length);
-                  for (const f of files) await uploadPhoto(f);
-                  if (e.target) e.target.value = "";
+                  const input = e.target;
+                  await addPhotos(files);
+                  input.value = "";
                 }}
               />
             </label>

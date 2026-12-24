@@ -78,6 +78,7 @@ test("an empty-signature quote signed by someone else in between is refused once
   T.beforeFirstUpdate = () => { T.job.client_signature = "Other Person"; T.job.status = "accepted"; };
   const r = await POST(req());
   expect(r.status).toBe(409);
+  expect((await r.json()).already).toBe(true); // the page shows the signed quote
   expect(T.job.client_signature).toBe("Other Person");
 });
 
@@ -86,4 +87,5 @@ test("a second approval is still refused", async () => {
     rooms: JSON.stringify({ rooms: [{ name: "Carpentry", items: [line] }] }), property: "12 Elm", client: "Pat" };
   const r = await POST(req());
   expect(r.status).toBe(409);
+  expect((await r.json()).already).toBe(true);
 });

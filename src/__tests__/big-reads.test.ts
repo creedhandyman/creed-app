@@ -113,6 +113,10 @@ describe("customer portal, a customer with 1,200 jobs", () => {
     expect(body.jobs[0].id).toBe(uuid(1199)); // newest first, as before
     expect(body.receipts).toHaveLength(1100);
   });
+  test("a job list that couldn't be read is an error, not an empty portal", async () => {
+    DB.fail = "jobs";
+    expect((await open()).status).toBe(500);
+  });
   test("a page over Vercel's 4.5 MB answer limit is sent compressed", async () => {
     const rooms = JSON.stringify({ rooms: [{ name: "Kitchen", items: Array.from({ length: 40 }, (_, i) => ({ id: String(i), detail: `Line ${i}: patch, prime and paint wall, two coats, caulk trim`, laborHrs: 1, materials: [] })) }] });
     for (const j of DB.tables.jobs) j.rooms = rooms;

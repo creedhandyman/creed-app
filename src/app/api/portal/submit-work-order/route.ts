@@ -4,7 +4,7 @@ import { verifySession, PORTAL_COOKIE_NAME } from "@/lib/portal-session";
 import { ymdInZone } from "@/lib/dates";
 import { isSupabaseStorageUrl } from "@/lib/api-auth";
 import { dispatchNotifications, resolveRecipients } from "@/lib/notify-server";
-import { readBlob } from "@/lib/job-blob";
+import { alreadySent, samePhotos } from "@/lib/lead-resend";
 import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
@@ -30,9 +30,6 @@ export const dynamic = "force-dynamic";
  * render portal submissions identically. The owner gets the same "New lead"
  * alert as from the website form.
  */
-
-/** The same request again within this long is a resend, not a second job. */
-const RESEND_MS = 10 * 60 * 1000;
 
 interface Body {
   addressId?: string;
@@ -105,20 +102,11 @@ export async function POST(req: NextRequest) {
 
     // The answer to the first try got lost and the customer tapped Send again:
     // it's already saved, so say so instead of making a second request.
-    const { data: recent } = await supabase
-      .from("jobs")
-      .select("id, rooms, address_id")
-      .eq("org_id", session.org_id)
-      .eq("customer_id", session.customer_id)
-      .eq("status", "lead")
-      .gte("created_at", new Date(Date.now() - RESEND_MS).toISOString())
-      .limit(20);
-    const resent = (recent || []).some((r) => {
-      const b = readBlob(r.rooms) as { leadDescription?: unknown; leadPhotos?: unknown };
-      return b?.leadDescription === description
-        && (r.address_id || null) === (address?.id || null)
-        && JSON.stringify(b?.leadPhotos || []) === JSON.stringify(photos);
-    });
+    const resent = await alreadySent(supabase, session.org_id, (l) =>
+      l.customer_id === session.customer_id
+      && l.blob.leadDescription === description
+      && (l.address_id || null) === (address?.id || null)
+      && samePhotos(l.blob.leadPhotos, photos));
     if (resent) return NextResponse.json({ ok: true });
 
     const today = ymdInZone(Date.now()); // the business's date, not UTC's

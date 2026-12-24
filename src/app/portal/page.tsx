@@ -31,6 +31,8 @@ import { savedCardLabel } from "@/lib/payments/saved-card";
 import { isManagerAccount, openWork, searchProperties, workOrderNumber, STAGE_LABEL, type OpenStage } from "@/lib/portal-manager";
 import { usd } from "@/lib/money";
 import { leaveToPay } from "@/lib/leave-to-pay";
+import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
 
 const PRIMARY = "#2E75B6";
 const GOLD = "#f5b400";
@@ -243,10 +245,7 @@ export default function PortalPage() {
           router.replace("/portal/login");
           return null;
         }
-        if (!res.ok) {
-          setErrored(true);
-          return null;
-        }
+        if (!res.ok) throw new Error("load failed");
         return res.json();
       })
       .then((j) => {
@@ -274,23 +273,15 @@ export default function PortalPage() {
   );
 
   if (loading) {
-    return (
-      <div className="pub" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ color: "#7fb6ff", fontFamily: "Oswald, sans-serif", fontSize: 20 }}>Loading…</div>
-      </div>
-    );
+    return <PublicLoading />;
   }
   if (errored || !data) {
     return (
-      <div className="pub" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 48, marginBottom: 12 }}>⚠️</div>
-          <h1 style={{ fontFamily: "Oswald, sans-serif", fontSize: 24, color: "#ff7a7a", textTransform: "uppercase" }}>Portal unavailable</h1>
-          <p style={{ color: "#8a8a99", fontSize: 15, marginTop: 8 }}>
-            We couldn&apos;t load your data. <a href="/portal/login" style={{ color: "#7fb6ff" }}>Request a new link</a>.
-          </p>
-        </div>
-      </div>
+      <PublicLoadError>
+        <p style={{ color: "#b6b6c4", fontSize: 15, marginTop: 16 }}>
+          Still stuck? <a href="/portal/login" style={{ color: "#7fb6ff" }}>Request a new link</a>.
+        </p>
+      </PublicLoadError>
     );
   }
 

@@ -82,6 +82,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }
 
+    // A failed read is not an empty list: the page said "You're all caught up"
+    // to a customer with an invoice due.
+    const failed = jobsRes.error || addressesRes.error || membershipsRes.error;
+    if (failed) return NextResponse.json({ error: failed.message }, { status: 500 });
+
     const jobs = jobsRes.data || [];
     const jobIds = jobs.map((j) => j.id);
     // In groups: a property manager's whole job list doesn't fit in one request.

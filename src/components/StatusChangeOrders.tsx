@@ -5,7 +5,7 @@
  * approved. English, like the rest of that page. Rules: lib/change-orders.ts;
  * the answer goes to /api/jobs/change-order with the link's token.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { coAmountText, readChangeOrders, type ChangeOrder } from "@/lib/change-orders";
 import { usd } from "@/lib/money";
@@ -26,12 +26,15 @@ export default function StatusChangeOrders({ jobId, token, rooms, orgName, defau
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const sending = useRef(false);
 
   if (!pending.length && !approved.length) return null;
 
   const answer = async (c: ChangeOrder, action: "approve" | "decline") => {
     const name = (names[c.id] ?? defaultName).trim();
     if (action === "approve" && !name) { setError("Please type your full name to approve."); return; }
+    if (sending.current) return;
+    sending.current = true;
     setError("");
     setBusy(c.id);
     try {
@@ -42,7 +45,8 @@ export default function StatusChangeOrders({ jobId, token, rooms, orgName, defau
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || "That didn't go through. Please try again.");
+        sending.current = false;
+        setError(res.status < 500 && data?.error ? data.error : "That didn't go through. Please try again.");
         setBusy("");
         if (data?.stale) setTimeout(() => window.location.reload(), 2500);
         return;
@@ -51,7 +55,8 @@ export default function StatusChangeOrders({ jobId, token, rooms, orgName, defau
       // Reload so the total, balance and pay buttons all show the new price.
       setTimeout(() => window.location.reload(), 1200);
     } catch {
-      setError("That didn't go through. Check your connection and try again.");
+      sending.current = false;
+      setError("We couldn't tell if that went through. Check your signal, then reload this page to see.");
       setBusy("");
     }
   };

@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { db } from "@/lib/supabase";
 import type { Organization, Review } from "@/lib/types";
 import WorkOrderForm from "@/components/WorkOrderForm";
+import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
 import { Suspense } from "react";
 
 interface SiteContent {
@@ -36,11 +38,12 @@ function SitePageContent() {
   const [theme, setTheme] = useState<SiteTheme>(DEFAULT_THEME);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     if (!orgId) { setLoading(false); return; }
     Promise.all([
-      db.get<Organization>("org_public", { id: orgId }),
+      db.get<Organization>("org_public", { id: orgId }, { strict: true }),
       db.get<Review>("reviews", { org_id: orgId }),
     ]).then(([orgs, revs]) => {
       if (orgs.length) {
@@ -52,10 +55,11 @@ function SitePageContent() {
       }
       setReviews(revs.filter((r) => r.rating >= 4).slice(0, 6));
       setLoading(false);
-    });
+    }).catch(() => { setLoadFailed(true); setLoading(false); });
   }, [orgId]);
 
-  if (loading) return <div style={{ minHeight: "100vh", background: "#0a0a0f" }} />;
+  if (loading) return <PublicLoading />;
+  if (loadFailed) return <PublicLoadError />;
   if (!org || !content) {
     return (
       <div style={{ minHeight: "100vh", background: "#0a0a0f", display: "flex", alignItems: "center", justifyContent: "center" }}>

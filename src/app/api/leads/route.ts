@@ -5,6 +5,7 @@ import { clientIp, addressTag, memoryLimit, publicFormLimit, formLimitMessage, L
 import { botCheck, classifyLead, emailVerdict } from "@/lib/lead-spam";
 import { aiSolicitationCheck, emailTag, guardCounts, turnstileOn, verifyTurnstile } from "@/lib/lead-guard";
 import { createLead, heldPayload, type LeadInput } from "@/lib/lead-intake";
+import { alreadySent, samePhotos } from "@/lib/lead-resend";
 
 export const dynamic = "force-dynamic";
 // The AI draft quote runs after the response (see `after` below) — a parse
@@ -184,6 +185,12 @@ async function handlePost(req: NextRequest): Promise<NextResponse> {
     if (!emailVerdict({ hour: g.mailHour, day: g.mailDay })) {
       console.warn(`[leads] rate limited (email) org ${orgId}`);
       return NextResponse.json({ error: formLimitMessage("address") }, { status: 429 });
+    }
+
+    // Sent again because the first answer got lost: it's already saved.
+    if (fromTag && await alreadySent(supabase, orgId, (l) =>
+      l.client === name && l.blob.leadFrom === fromTag && l.blob.leadDescription === description && samePhotos(l.blob.leadPhotos, photos))) {
+      return NextResponse.json({ ok: true, business: org.name });
     }
 
     const input: LeadInput = {

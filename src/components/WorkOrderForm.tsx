@@ -17,6 +17,7 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const sending = useRef(false);
   // Same spam checks as the /lead page (lib/lead-spam.ts + lead-guard): when
   // the form appeared, a honeypot, and Turnstile when it is configured.
   // Without the token /api/leads refused every work order once Turnstile was
@@ -37,6 +38,8 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
   const submit = async () => {
     if (!ready) return;
     if (TURNSTILE_SITE_KEY && !captcha) { setError("Please complete the \"I'm not a robot\" check."); return; }
+    if (sending.current) return;
+    sending.current = true;
     setError("");
     setSubmitting(true);
     try {
@@ -56,14 +59,16 @@ export default function WorkOrderForm({ slug, primaryColor: pc }: Props) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError((data as { error?: string })?.error || "Failed to submit — please call us directly.");
+        const why = (data as { error?: string })?.error;
+        setError(res.status < 500 && why ? why : "Your request didn't go through. Please try again, or call us directly.");
         freshCaptcha();
       } else setSubmitted(true);
     } catch (e) {
       console.error(e);
-      setError("Failed to submit — please call us directly.");
+      setError("We couldn't tell if that went through. Check your signal and tap Submit again. It won't be sent twice.");
       freshCaptcha();
     }
+    sending.current = false;
     setSubmitting(false);
   };
 

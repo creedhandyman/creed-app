@@ -8,9 +8,11 @@
  *
  * Same `.pub` look as /lead and /status. Mobile-first.
  */
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useParams } from "next/navigation";
 import { Icon } from "@/components/Icon";
+import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
 import { fmt12, fmtDay, type DaySlots } from "@/lib/booking";
 
 interface Business { name: string; phone: string | null; logo_url: string | null }
@@ -45,6 +47,7 @@ export default function BookingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  const sending = useRef(false);
 
   const load = useCallback(async () => {
     if (!slug) return;
@@ -74,6 +77,8 @@ export default function BookingPage() {
     if (!name.trim() || !description.trim()) { setError("Please fill in your name and what you need done."); return; }
     if (!phone.trim() && !email.trim()) { setError("Please add a phone number or email so we can reach you."); return; }
     if (!street.trim()) { setError("Please add the address where the work is."); return; }
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     try {
       const res = await fetch("/api/public/booking", {
@@ -93,17 +98,21 @@ export default function BookingPage() {
       if (!res.ok) {
         setError(data?.error || "Something went wrong. Please call us directly.");
         if (data?.taken) { setTime(""); await load(); }
+        sending.current = false;
         setSubmitting(false);
         return;
       }
       setDone(true);
     } catch {
-      setError("Network error. Please try again.");
+      setError("We couldn't tell if that went through. Check your signal and tap the button again. You won't be booked twice.");
     }
+    sending.current = false;
     setSubmitting(false);
   };
 
-  if (loading) return <div className="pub" />;
+  if (loading) return <PublicLoading />;
+
+  if (!unavailable && !biz) return <PublicLoadError />;
 
   if (unavailable || !biz) {
     return (
@@ -111,7 +120,7 @@ export default function BookingPage() {
         <div style={{ textAlign: "center", maxWidth: 320 }}>
           <div style={{ fontSize: 48, marginBottom: 12 }}>📅</div>
           <h1 style={{ fontFamily: "Oswald, sans-serif", fontSize: 22, color: "#ff7a7a", textTransform: "uppercase" }}>Online booking isn&apos;t available</h1>
-          <p style={{ color: "#8a8a99", fontSize: 15, marginTop: 8 }}>{error || "This business isn't taking online bookings right now."}</p>
+          <p style={{ color: "#8a8a99", fontSize: 15, marginTop: 8 }}>This business isn&apos;t taking online bookings right now.</p>
         </div>
       </div>
     );

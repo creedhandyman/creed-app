@@ -8,6 +8,7 @@ import { sendEmail } from "@/lib/email";
 import { loadBookingOrg, loadBusyVisits } from "@/lib/booking-server";
 import { openSlots, isSlotOpen, localNow, fmt12, fmtDay, fromMin, toMin } from "@/lib/booking";
 import { escapeLike } from "@/lib/like-escape";
+import { alreadySent } from "@/lib/lead-resend";
 import { clientIp, addressTag, memoryLimit, publicFormLimit, formLimitMessage } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -119,6 +120,13 @@ export async function POST(req: NextRequest) {
     const now = localNow(new Date(), s.tz);
     const visits = await loadBusyVisits(supabase, orgId, now.date, s.daysAhead);
     if (!isSlotOpen(s, visits, now, date, time)) {
+      // Their own first try took it, and the answer got lost on the way back.
+      const at = fromMin(toMin(time));
+      const place = [street, city, state, zip].filter(Boolean).join(", ");
+      if (await alreadySent(supabase, orgId, (l) =>
+        l.client === name && l.property === place && l.blob.booking?.date === date && l.blob.booking?.start === at)) {
+        return NextResponse.json({ ok: true, business: org.name, date, time: at });
+      }
       return NextResponse.json({ error: "Sorry, that time was just taken. Please pick another.", taken: true }, { status: 409 });
     }
     const start = fromMin(toMin(time));

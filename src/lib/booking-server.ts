@@ -35,7 +35,9 @@ export async function loadBookingOrg(supabase: SupabaseClient, slug: string): Pr
     .select("id, name, phone, email, logo_url, brand_color, booking_enabled, booking_hours, booking_slot_min, booking_buffer_min, booking_min_notice_hours, booking_days_ahead, booking_tz")
     .eq("site_slug", slug)
     .limit(1);
-  if (error || !data?.length) return null;
+  // A failed read is not "booking is off": the page offers Try again instead.
+  if (error && error.code !== "42703") throw new Error(error.message);
+  if (!data?.length) return null;
   const o = data[0] as Record<string, unknown>;
   if (o.booking_enabled !== true) return null;
   return {

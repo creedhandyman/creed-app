@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { db, supabase } from "@/lib/supabase";
 import type { Profile, Organization } from "@/lib/types";
@@ -18,6 +18,8 @@ function ReviewContent() {
   const [orgData, setOrgData] = useState<Organization | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const sending = useRef(false);
 
   useEffect(() => {
     if (orgId) {
@@ -44,17 +46,22 @@ function ReviewContent() {
   };
 
   const submit = async () => {
-    if (!name || !rating || !text) return;
+    if (!name || !rating || !text || sending.current) return;
+    sending.current = true;
+    setFailed(false);
     setSubmitting(true);
-    await db.post("reviews", {
+    // null = it didn't save. Keep what they wrote and say so.
+    const saved = await db.post("reviews", {
       client_name: name,
       review_text: text,
       rating,
       employee_names: selectedEmployees.join(", "),
       ...(orgId ? { org_id: orgId } : {}),
     });
+    sending.current = false;
     setSubmitting(false);
-    setSubmitted(true);
+    if (saved) setSubmitted(true);
+    else setFailed(true);
   };
 
   // Optional public Google review link (set per-org in Ops → Settings).
@@ -157,6 +164,12 @@ function ReviewContent() {
                 placeholder="Tell us what went well…"
                 style={{ height: 100, resize: "vertical" }}
               />
+
+              {failed && (
+                <div role="alert" style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 8, padding: "8px 10px", marginBottom: 11, fontSize: 15, color: "#ff9c9c" }}>
+                  Your review didn&apos;t save. Check your signal and tap Submit again.
+                </div>
+              )}
 
               <button className="btn glow-gold" onClick={submit} disabled={!name || !rating || !text || submitting} style={{ marginBottom: googleUrl ? 10 : 0 }}>
                 <Icon name="send" size={16} /> {submitting ? "Submitting…" : "Submit Review"}

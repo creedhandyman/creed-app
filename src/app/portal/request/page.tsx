@@ -19,6 +19,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Customer, Address } from "@/lib/types";
 import PublicLoadError from "@/components/PublicLoadError";
+import PublicLoading from "@/components/PublicLoading";
 import { PHOTO_NOT_SENT, PHOTO_UNREADABLE, shrinkPhoto } from "@/lib/shrink-photo";
 
 const PRIMARY = "#2E75B6";
@@ -175,11 +176,7 @@ function RequestInner() {
   }, [me]);
 
   if (loading) {
-    return (
-      <div style={{ minHeight: "100vh", background: "#0a0a0f", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ color: PRIMARY, fontFamily: "Oswald, sans-serif", fontSize: 20 }}>Loading…</div>
-      </div>
-    );
+    return <PublicLoading />;
   }
 
   if (failed) return <PublicLoadError />;

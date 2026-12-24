@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
 
     // Already signed (locked), a lead (nothing quoted), or archived.
     const blocked = approvalBlocker(job);
-    if (blocked) return NextResponse.json({ error: blocked.error }, { status: blocked.status });
+    if (blocked) return NextResponse.json({ error: blocked.error, already: blocked.already }, { status: blocked.status });
 
     // Stale page: the customer approves what THEIR page showed. If the owner
     // revised the quote after it loaded, refuse — /status reloads — instead
@@ -233,7 +233,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!updated?.length) {
-      return NextResponse.json({ error: "This quote has already been approved." }, { status: 409 });
+      return NextResponse.json({ error: "This quote has already been approved.", already: true }, { status: 409 });
     }
 
     // A "yes" in the approval page's text box also goes on the customer, so
