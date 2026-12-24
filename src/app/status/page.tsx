@@ -22,6 +22,7 @@ import { visitText, type CustomerVisit } from "@/lib/customer-visits";
 import StatusChangeOrders from "@/components/StatusChangeOrders";
 import { cardsOnline, usesDejavoo } from "@/lib/card-processor";
 import { usd } from "@/lib/money";
+import { leaveToPay } from "@/lib/leave-to-pay";
 
 const STATUS_STEPS = [
   { key: "quoted", label: "Quoted", icon: "📝" },
@@ -390,7 +391,7 @@ function StatusContent() {
       });
       const data = await res.json().catch(() => ({}));
       if (data?.url) {
-        window.location.href = data.url;
+        leaveToPay(data.url);
       } else {
         setPayError(data?.error || "Couldn't start the payment — please try again.");
         setDepositLoading(false);

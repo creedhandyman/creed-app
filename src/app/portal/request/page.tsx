@@ -15,9 +15,11 @@
  * which handles its own login redirect. This keeps the auth-failure
  * path single-sourced.
  */
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Customer, Address } from "@/lib/types";
+import PublicLoadError from "@/components/PublicLoadError";
+import { PHOTO_NOT_SENT, PHOTO_UNREADABLE, shrinkPhoto } from "@/lib/shrink-photo";
 
 const PRIMARY = "#2E75B6";
 
@@ -47,6 +49,9 @@ function formatAddress(a: Address): string {
   return a.label || line || "(no address info)";
 }
 
+/** The portal sign-in ran out while they were typing. */
+const SIGNED_OUT = "signed-out";
+
 interface MeResponse {
   customer: Customer;
   addresses: Address[];
@@ -60,6 +65,7 @@ function RequestInner() {
 
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const [addressId, setAddressId] = useState(presetAddress);
   const [description, setDescription] = useState("");
@@ -68,6 +74,8 @@ function RequestInner() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  // A second tap lands before the button greys out, so a flag in state is too late.
+  const sending = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,23 +85,26 @@ function RequestInner() {
           router.replace("/portal/login");
           return null;
         }
-        return res.ok ? res.json() : null;
+        if (!res.ok) throw new Error("load failed");
+        return res.json();
       })
       .then((j) => {
         if (cancelled || !j) return;
         setMe(j as MeResponse);
         // Auto-select the primary address if no preset and only one
         // makes sense (single-address customers shouldn't have to pick).
-        if (!presetAddress) {
-          const addrs = (j as MeResponse).addresses;
+        // A link to an address that isn't theirs any more counts as no preset:
+        // the picker would show one place while the request named another.
+        const addrs = (j as MeResponse).addresses;
+        if (!addrs.some((a) => a.id === presetAddress)) {
           const primary = addrs.find((a) => a.is_primary) || addrs[0];
-          if (primary) setAddressId(primary.id);
+          setAddressId(primary ? primary.id : "");
         }
         setLoading(false);
       })
       .catch(() => {
         if (cancelled) return;
-        setError("Couldn't load your portal — try again or request a new link.");
+        setFailed(true);
         setLoading(false);
       });
     return () => { cancelled = true; };
@@ -101,43 +112,30 @@ function RequestInner() {
 
   const orgName = me?.org?.name || "your contractor";
 
-  const uploadPhoto = async (file: File) => {
-    setUploading(true);
+  /** Add one photo; false = stop (the reason is on the page). */
+  const uploadPhoto = async (file: File): Promise<boolean> => {
+    let blob: Blob;
+    try { blob = await shrinkPhoto(file); } catch { setError(PHOTO_UNREADABLE); return true; }
     try {
-      // Resize to a 1200px max edge before upload (same as /lead form).
-      const canvas = document.createElement("canvas");
-      const img = new Image();
-      await new Promise<void>((res, rej) => {
-        img.onload = () => res();
-        img.onerror = () => rej(new Error("image load failed"));
-        img.src = URL.createObjectURL(file);
-      });
-      let w = img.width, h = img.height;
-      const max = 1200;
-      if (w > max || h > max) {
-        if (w > h) { h = Math.round(h * max / w); w = max; }
-        else { w = Math.round(w * max / h); h = max; }
-      }
-      canvas.width = w; canvas.height = h;
-      canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
-      const blob = await new Promise<Blob>((res) =>
-        canvas.toBlob((b) => res(b || file), "image/jpeg", 0.7),
-      );
-
       const fd = new FormData();
       fd.append("file", new File([blob], `photo.jpg`, { type: "image/jpeg" }));
       const res = await fetch("/api/portal/upload-photo", { method: "POST", body: fd });
+      if (res.status === 401) { setError(SIGNED_OUT); return false; }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data?.error || "Photo upload failed");
-        return;
-      }
-      if (data?.url) setPhotos((prev) => [...prev, data.url]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Photo upload failed");
-    } finally {
-      setUploading(false);
+      if (!res.ok || !data?.url) { setError(PHOTO_NOT_SENT); return false; }
+      setPhotos((prev) => [...prev, data.url]);
+      return true;
+    } catch {
+      setError(PHOTO_NOT_SENT);
+      return false;
     }
+  };
+
+  const addPhotos = async (files: File[]) => {
+    setError("");
+    setUploading(true);
+    for (const f of files) if (!(await uploadPhoto(f))) break;
+    setUploading(false);
   };
 
   const submit = async () => {
@@ -146,6 +144,8 @@ function RequestInner() {
       setError("Tell us what you need done.");
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     try {
       const res = await fetch("/api/portal/submit-work-order", {
@@ -157,16 +157,13 @@ function RequestInner() {
           photos,
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data?.error || "Couldn't submit — try again.");
-        setSubmitting(false);
-        return;
-      }
-      setSubmitted(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Network error.");
+      if (res.ok) setSubmitted(true);
+      else setError(res.status === 401 ? SIGNED_OUT : "Your request didn't go through. Please try again in a minute.");
+    } catch {
+      // Safe to send again: the server keeps one copy of the same request.
+      setError("We couldn't tell if that went through. Check your signal and tap Send again. It won't be sent twice.");
     }
+    sending.current = false;
     setSubmitting(false);
   };
 
@@ -184,6 +181,8 @@ function RequestInner() {
       </div>
     );
   }
+
+  if (failed) return <PublicLoadError />;
 
   if (submitted) {
     return (
@@ -253,10 +252,13 @@ function RequestInner() {
                 ))}
                 <option value="">Other / not listed</option>
               </select>
+              {!addressId && (
+                <div style={{ fontSize: 14, color: "#ffcc88", marginTop: 6 }}>Please put the address in the box below.</div>
+              )}
             </div>
           ) : (
             <div style={{ marginBottom: 12, padding: "8px 10px", borderRadius: 6, background: "#1a1a28", fontSize: 14, color: "#bbb" }}>
-              No address on file — your contractor will follow up to confirm where the work is.
+              No address on file. Please put the address in the box below.
             </div>
           )}
 
@@ -303,8 +305,9 @@ function RequestInner() {
                 disabled={uploading || photos.length >= 8}
                 onChange={async (e) => {
                   const files = Array.from(e.target.files || []).slice(0, 8 - photos.length);
-                  for (const f of files) await uploadPhoto(f);
-                  if (e.target) e.target.value = "";
+                  const input = e.target;
+                  await addPhotos(files);
+                  input.value = "";
                 }}
               />
             </label>
@@ -335,8 +338,10 @@ function RequestInner() {
           </div>
 
           {error && (
-            <div style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 6, padding: "8px 10px", marginBottom: 12, fontSize: 14, color: "#ff8888" }}>
-              {error}
+            <div role="alert" style={{ background: "#3a0d0d", border: "1px solid #C00000", borderRadius: 6, padding: "8px 10px", marginBottom: 12, fontSize: 14, color: "#ff8888" }}>
+              {error === SIGNED_OUT
+                ? <>Your sign-in ran out. Copy what you typed, then <a href="/portal/login" style={{ color: "#ffb3b3" }}>get a new link</a> and send it again.</>
+                : error}
             </div>
           )}
 

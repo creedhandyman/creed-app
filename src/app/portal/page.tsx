@@ -30,6 +30,7 @@ import { readBlob } from "@/lib/job-blob";
 import { savedCardLabel } from "@/lib/payments/saved-card";
 import { isManagerAccount, openWork, searchProperties, workOrderNumber, STAGE_LABEL, type OpenStage } from "@/lib/portal-manager";
 import { usd } from "@/lib/money";
+import { leaveToPay } from "@/lib/leave-to-pay";
 
 const PRIMARY = "#2E75B6";
 const GOLD = "#f5b400";
@@ -513,7 +514,7 @@ function MembershipCard({ m, onStatus }: { m: PortalMembership; onStatus: (id: s
     try {
       const res = await postJson("/api/portal/membership-card", { membershipId: m.id });
       const d = await res.json().catch(() => ({}));
-      if (res.ok && d.url) { window.location.href = d.url; return; }
+      if (res.ok && d.url) { leaveToPay(d.url); return; }
       setErr(d?.error || "Couldn't open the card update page — please try again.");
     } catch { setErr("Network error — please try again."); }
     setBusy("");
@@ -660,7 +661,7 @@ function JoinPlanCard({ plan }: { plan: PortalPlan }) {
     try {
       const res = await postJson("/api/portal/membership-checkout", { planId: plan.id });
       const d = await res.json().catch(() => ({}));
-      if (res.ok && d.url) { window.location.href = d.url; return; }
+      if (res.ok && d.url) { leaveToPay(d.url); return; }
       setErr(d?.error || "Couldn't start checkout — please try again.");
     } catch { setErr("Network error — please try again."); }
     setBusy(false);
