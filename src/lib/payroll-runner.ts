@@ -443,26 +443,30 @@ export async function runPayrollForUser(opts: RunPayrollOpts): Promise<RunPayrol
   // 2. Insert the pay_history row. If this fails, the claim above has already
   // stamped paid_at: settleStuckPay checks the record really isn't there, then
   // puts the hours back so they re-appear in the next pay cycle.
-  const { data: phInserted, error: phErr } = await supabase
-    .from("pay_history")
-    .insert({
-      org_id: orgId,
-      user_id: userId,
-      name: userName,
-      pay_date: run.payDate,
-      hours: totalHrs,
-      amount: totalPay,
-      entries: entries.length,
-      details: JSON.stringify({
-        jobs,
-        bonuses: bonuses.map((b) => ({ name: b.name, amount: b.bonus })),
-        rate,
-        stubNum,
-        stubHtml,
-      }),
-    })
-    .select()
-    .single();
+  const record = {
+    org_id: orgId,
+    user_id: userId,
+    name: userName,
+    pay_date: run.payDate,
+    hours: totalHrs,
+    amount: totalPay,
+    entries: entries.length,
+    details: JSON.stringify({
+      jobs,
+      bonuses: bonuses.map((b) => ({ name: b.name, amount: b.bonus })),
+      rate,
+      stubNum,
+      stubHtml,
+    }),
+  };
+  const save = (row: typeof record & { id?: string }) => supabase.from("pay_history").insert(row).select().single();
+  // The record brings its own id: a browser resends a request whose connection
+  // was cut, and without an id the second copy became a second pay record.
+  const id = globalThis.crypto?.randomUUID?.();
+  let { data: phInserted, error: phErr } = await save(id ? { id, ...record } : record);
+  // A coded refusal means nothing was saved, so it's safe to go again letting
+  // the database pick the id. (23505 = our own first copy is already in.)
+  if (id && phErr?.code && phErr.code !== "23505") ({ data: phInserted, error: phErr } = await save(record));
 
   let payHistoryId = (phInserted as PayHistoryRow | null)?.id;
   let unmarked: string[] | undefined;

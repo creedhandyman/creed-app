@@ -9,7 +9,7 @@ import { runPayrollForUser, settleStuckPay } from "@/lib/payroll-runner";
 
 type Row = Record<string, unknown>;
 const LOST = { message: "Load failed" };
-type Mode = "ok" | "fails" | "answer lost" | "lands late";
+type Mode = "ok" | "fails" | "answer lost" | "lands late" | "sent twice" | "own ids";
 
 function fake(opts: { claim?: Mode; history?: Mode; undoFails?: number; silent?: boolean; readsFail?: number; bonusFails?: number; bonusAnswerLost?: number }) {
   const entries: Row[] = [
@@ -34,9 +34,15 @@ function fake(opts: { claim?: Mode; history?: Mode; undoFails?: number; silent?:
       if (op === "select" && (o.readsFail ?? 0) > 0) { o.readsFail!--; return { data: null, error: LOST }; }
       if (table === "pay_history") {
         if (op === "select") return { data: history.filter((h) => Object.entries(eq).every(([k, v]) => h[k] === v)), error: null };
-        if (o.history === "lands late") { const row = { id: "late", ...patch }; setTimeout(() => history.push(row), 1200); return { data: null, error: LOST }; }
-        if (o.history !== "fails") history.push({ id: "ph" + (history.length + 1), ...patch });
-        return o.history && o.history !== "ok" ? { data: null, error: LOST } : { data: { id: "ph" + history.length }, error: null };
+        if (o.history === "lands late") { const row = { ...patch, id: "late" }; setTimeout(() => history.push(row), 1200); return { data: null, error: LOST }; }
+        if (o.history === "own ids" && patch.id) return { data: null, error: { code: "22P02", message: "invalid input syntax" } };
+        const row = { id: "ph" + (history.length + 1), ...patch };
+        if (o.history === "sent twice") { // the browser resends a request whose connection was cut
+          history.push(row);
+          if (patch.id) return { data: null, error: { code: "23505", message: "duplicate key" } };
+        }
+        if (o.history !== "fails") history.push(row);
+        return o.history && o.history !== "ok" ? { data: null, error: LOST } : { data: { id: row.id }, error: null };
       }
       const hit = entries.filter((e) => (!onlyUnpaid || !e.paid_at) && (!("paid_at" in eq) || e.paid_at === eq.paid_at));
       if (op === "update" && patch.paid_at === null) {
@@ -81,7 +87,7 @@ afterEach(() => { jest.restoreAllMocks(); });
 
 test("pay record saves: hours stay paid", async () => {
   const f = fake({});
-  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2, totalPay: 100, payHistoryId: "ph1" });
+  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2, totalPay: 100, payHistoryId: expect.any(String) });
   expect(paid(f)).toEqual([true, true]);
   expect(f.payouts).toHaveLength(1);
 });
@@ -98,7 +104,7 @@ test("pay record fails: every hour is back to unpaid, nothing reported stuck", a
 
 test("only the ANSWER got lost: the person was paid, and isn't paid again", async () => {
   const f = fake({ history: "answer lost" });
-  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2, payHistoryId: "ph1" });
+  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2, payHistoryId: expect.any(String) });
   expect(paid(f)).toEqual([true, true]);
   expect(f.payouts).toHaveLength(1);
   f.opts.history = "ok";
@@ -112,7 +118,7 @@ test("saved or not? With no way to look, nothing is undone; looking later settle
   expect(r.ok).toBe(false);
   expect(r.error).toContain("Payment History");
   expect(paid(f)).toEqual([true, true]);
-  expect(await settle(f, r)).toEqual({ state: "paid", payHistoryId: "ph1" });
+  expect(await settle(f, r)).toEqual({ state: "paid", payHistoryId: f.history[0].id });
   expect(f.payouts).toHaveLength(1);
 });
 
@@ -190,4 +196,17 @@ test("a bonus whose answer got lost isn't written twice", async () => {
 test("a paid bonus that can't be marked is named, or it would be offered and paid again", async () => {
   const f = fake({ bonusFails: 99 });
   expect(await run(f)).toMatchObject({ ok: true, unmarkedBonuses: ["K"] });
+});
+
+test("the browser sends the pay record twice: one record, paid once", async () => {
+  const f = fake({ history: "sent twice" });
+  expect(await run(f)).toMatchObject({ ok: true, entriesPaid: 2, payHistoryId: f.history[0]?.id ?? expect.any(String) });
+  expect(f.history).toHaveLength(1);
+  expect(paid(f)).toEqual([true, true]);
+});
+
+test("a database that insists on its own record numbers still saves the pay", async () => {
+  const f = fake({ history: "own ids" });
+  expect(await run(f)).toMatchObject({ ok: true, payHistoryId: "ph1" });
+  expect(f.history).toHaveLength(1);
 });
