@@ -148,8 +148,10 @@ export async function GET(req: NextRequest) {
 
   let orgQuery = supabase
     .from("organizations")
-    .select("id, name, phone, email, address, license_num, logo_url, auto_payroll_enabled, auto_payroll_day, auto_payroll_hour, auto_payroll_cadence, auto_payroll_last_run")
-    .eq("auto_payroll_enabled", true);
+    .select("id, name, phone, email, address, license_num, logo_url, auto_payroll_enabled, auto_payroll_day, auto_payroll_hour, auto_payroll_cadence, auto_payroll_last_run");
+  // "Process all" / "Run now" is the owner asking for it right now, so it
+  // doesn't need the weekly schedule switched on. Everything else does.
+  if (!(ownerOrgId && force)) orgQuery = orgQuery.eq("auto_payroll_enabled", true);
   // Constrain a manual owner-session run to the caller's own tenant.
   if (ownerOrgId) orgQuery = orgQuery.eq("id", ownerOrgId);
   const { data, error } = await orgQuery;
