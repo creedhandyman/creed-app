@@ -263,7 +263,10 @@ export async function queryStatus(a: {
     const why = errorText(body, "");
     throw new DejavooError(`status query failed (${res.status})${why ? `: ${why}` : raw}`, res.status);
   }
-  return readStatus(body);
+  const status = readStatus(body);
+  // Anything but "paid" goes in the log as sent (amounts + last 4, no keys).
+  if (status.responseCode !== 200) console.log(`[dejavoo] status answer ${res.status}: ${JSON.stringify(body).slice(0, 700)}`);
+  return status;
 }
 
 export type PaidCheck =

@@ -14,13 +14,16 @@ export const dynamic = "force-dynamic";
  */
 async function handle(req: NextRequest) {
   const origin = siteOrigin();
-  const ref = req.nextUrl.searchParams.get("ref") || "";
+  // Links made before the &src=dv tail arrive as ref=CR…?responseCode=200.
+  const ref = (req.nextUrl.searchParams.get("ref") || "").split("?")[0];
   let jobId = "";
   try {
     const a = await loadAttempt(serviceClient(), ref);
     jobId = a?.job_id || "";
   } catch { /* fall through to the generic page */ }
-  if (!jobId) return NextResponse.redirect(`${origin}/payment/cancel`, 303);
+  // Unknown here is not "cancelled": the card may have been charged, so never
+  // send them to the page that says it wasn't.
+  if (!jobId) return NextResponse.redirect(`${origin}/payment/success`, 303);
   return NextResponse.redirect(
     `${origin}/payment/success?job_id=${encodeURIComponent(jobId)}&dv_ref=${encodeURIComponent(ref)}`,
     303,

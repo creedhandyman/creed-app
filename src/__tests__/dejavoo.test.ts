@@ -219,7 +219,8 @@ test("start: cancels the older link, stores a hashed secret, sends the callback 
   expect(hpp.headers.token).toBe("jwt-1");
   const note = hpp.body!.notificationOption as Row;
   expect(note.postAPI).toBe("https://www.creedhm.com/api/dejavoo/callback");
-  expect(note.returnUrl).toBe(`https://www.creedhm.com/api/dejavoo/return?ref=${referenceId}`);
+  expect(note.returnUrl).toBe(`https://www.creedhm.com/api/dejavoo/return?ref=${referenceId}&src=dv`);
+  expect(note.cancelUrl).toBe("https://www.creedhm.com/status?job=1&src=dv");
   expect(callbackSecretOk(String(note.authHeader), String(mine.callback_secret_hash))).toBe(true);
   expect(mine.callback_secret_hash).not.toBe(note.authHeader);
   // The auth token is cached on the row, encrypted.

@@ -112,7 +112,10 @@ export async function startDejavooCheckout(supabase: SupabaseClient, p: StartInp
   if (insErr) throw new Error(`payment_attempts insert failed: ${insErr.message}`);
 
   const token = await hppToken(supabase, p.creds, { fetchImpl: p.fetchImpl, now });
-  const ret = `${p.origin}/api/dejavoo/return?ref=${referenceId}`;
+  // iPOSpays appends its result as "?…" even to a URL that already has a query,
+  // gluing it onto the last value. A throwaway last param takes the hit.
+  const ret = `${p.origin}/api/dejavoo/return?ref=${referenceId}&src=dv`;
+  const cancelUrl = p.cancelUrl && `${p.cancelUrl}${p.cancelUrl.includes("?") ? "&" : "?"}src=dv`;
   const where = [p.job.property, p.job.client].filter(Boolean).join(" · ");
   let link;
   try {
@@ -129,7 +132,7 @@ export async function startDejavooCheckout(supabase: SupabaseClient, p: StartInp
       authHeader: secret,
       returnUrl: ret,
       failureUrl: ret,
-      cancelUrl: p.cancelUrl,
+      cancelUrl,
       merchantName: p.org.name || "",
       logoUrl: p.org.logo_url || null,
       themeColor: p.org.brand_color || null,
