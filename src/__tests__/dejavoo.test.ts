@@ -4,7 +4,7 @@ jest.mock("@/lib/notify-server", () => ({ notifyJobPaid: jest.fn(async () => {})
 
 import { notifyJobPaid } from "@/lib/notify-server";
 import {
-  checkPaid, dejavooUrls, dollarsToCents, followUpReference, hppTokenOf, newReferenceId, payLinkBody, readStatus,
+  checkPaid, dejavooUrls, dollarsToCents, followUpReference, hppTokenOf, newReferenceId, payLinkBody, queryStatus, readStatus,
 } from "@/lib/dejavoo";
 import { decryptCred, encryptCred } from "@/lib/processor-creds";
 import {
@@ -162,6 +162,17 @@ test("sandbox vs live hosts; references are alphanumeric and ≤ 42", () => {
   expect(hppTokenOf("https://pay.ipospays.tech/externalPay?t=abc123")).toBe("abc123");
   expect(dollarsToCents("1,234.56")).toBe(123456);
   expect(dollarsToCents(null)).toBe(0);
+});
+
+test("a failed status query says why iPOSpays refused it", async () => {
+  const ask = (status: number, body: unknown) => queryStatus({
+    env: "sandbox", ecomToken: "tok", tpn: "123456789012", referenceId: newReferenceId(),
+    fetchImpl: async () => new Response(JSON.stringify(body), { status }),
+  });
+  await expect(ask(400, { error: "No transaction found" })).rejects.toThrow("status query failed (400): No transaction found");
+  await expect(ask(400, { detail: "odd shape" })).rejects.toThrow('status query failed (400): {"detail":"odd shape"}');
+  await expect(ask(400, {})).rejects.toThrow("status query failed (400)");
+  await expect(ask(401, { error: "Invalid Token" })).rejects.toThrow("the Ecom token was refused");
 });
 
 test("checkPaid trusts only a 200 for our reference and our amount; tip stays out of the job share", () => {

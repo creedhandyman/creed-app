@@ -68,7 +68,8 @@ function errorText(body: Record<string, unknown>, fallback: string): string {
     const e = errs[0] as { field?: string; message?: string };
     return [e.field, e.message].filter(Boolean).join(": ") || fallback;
   }
-  const msg = body.errorMessage || body.responseMessage || body.message;
+  // The query API answers { error, status } rather than a message field.
+  const msg = body.errorMessage || body.responseMessage || body.message || body.error;
   const code = body.errorCode;
   return [code, msg].filter(Boolean).join(": ") || fallback;
 }
@@ -256,7 +257,12 @@ export async function queryStatus(a: {
   const res = await f(u.toString(), { method: "GET", headers: { Authorization: a.ecomToken } });
   const body = await readJson(res);
   if (res.status === 401 || res.status === 403) throw new DejavooError("the Ecom token was refused", res.status);
-  if (!res.ok && !body.iposHPResponse) throw new DejavooError(errorText(body, `status query failed (${res.status})`), res.status);
+  if (!res.ok && !body.iposHPResponse) {
+    // An answer in a shape we don't know still says why, so keep a piece of it.
+    const raw = Object.keys(body).length ? `: ${JSON.stringify(body).slice(0, 100)}` : "";
+    const why = errorText(body, "");
+    throw new DejavooError(`status query failed (${res.status})${why ? `: ${why}` : raw}`, res.status);
+  }
   return readStatus(body);
 }
 
