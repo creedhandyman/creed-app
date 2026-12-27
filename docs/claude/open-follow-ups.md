@@ -102,15 +102,15 @@ Each entry says what shipped, what is NOT done, which SQL is still unrun and wha
   tried on a real receipt photo. Lowe's Pro's export has no item lines
   (orders only); Lowe's prices come from receipts.
 
-- **Dejavoo / iPOSpays card payments BUILT v1 (2026-12-05), not yet run on
-  the sandbox.** A business with Dejavoo ON (Ops → Settings → Payments: TPN,
+- **Dejavoo / iPOSpays card payments BUILT v1 (2026-12-05); sandbox sale
+  works (2026-12-26). Not tried: refund / void, decline, live credentials.** A business with Dejavoo ON (Ops → Settings → Payments: TPN,
   API key, Secret key, Ecom token, Sandbox/Live, Test) gets Hosted Payment
   Page links from the SAME `/api/checkout` (so `/pay` + Collect now QR,
   `/status`, invoice texts all follow); confirmed only by re-querying
   queryPaymentStatus, then the shared `fulfillJobPayment` (ledger key
   `dv_<reference>`); refunds / voids on the job screen via iPOS Transact →
-  `recordJobRefund`. SQL `20261205_dejavoo_payments.sql` run 2026-12-11; still needs
-  Vercel env `PROCESSOR_CREDS_KEY`. FEED (CloudPOS / terminal charges) is
+  `recordJobRefund`. SQL `20261205_dejavoo_payments.sql` run 2026-12-11; Vercel
+  env `PROCESSOR_CREDS_KEY` set 2026-12-26. FEED (CloudPOS / terminal charges) is
   phase 2; Tap to Pay not now. Details, deviations from the plan, open
   questions: `docs/claude/dejavoo-payments.md`.
 

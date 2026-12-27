@@ -1,10 +1,11 @@
 # Dejavoo / iPOSPays card payments: plan + open questions
 
-Status (2026-12-05): BUILT (v1), not yet run against the sandbox. Bernard OK'd
+Status (2026-12-26): BUILT (v1); first sandbox sale paid and recorded (see
+"First sandbox run" below). Refund / void not yet tried. Bernard OK'd
 the scope 2026-12-04: HPP pay links + QR, token + Query Payment Status, Cancel
-Payment Link, iPOS Transact refunds / voids; FEED later. Waiting on: the SQL
-`20261205_dejavoo_payments.sql`, Vercel env `PROCESSOR_CREDS_KEY`, and the
-sandbox credentials entered in Ops → Settings → Payments.
+Payment Link, iPOS Transact refunds / voids; FEED later. SQL run, Vercel env
+`PROCESSOR_CREDS_KEY` set, sandbox credentials saved on the demo business
+"Creed home repairs" (Dejavoo ON there, sandbox).
 Processor: Banc Card of America. Demo merchant: Creed Handyman LLC, CloudPOS on.
 Source docs (local only): `~/Downloads/hosted-payment-ai-context.md`,
 `ipos-transact-ai-context.md`, `feed-integration-*.md` (2026-11-16).
@@ -49,9 +50,21 @@ Changes from the plan below:
   charges yet (owner is alerted with the overpaid amount, as before).
 - Not done: refund button only shows in the complete/invoiced/paid money
   block (a deposit on an earlier job can be refunded once it's there);
-  callback header name unconfirmed (accepts Authorization / authHeader /
-  token); `amount` vs `totalAmount` meaning checked both ways until the
-  sandbox run confirms it.
+  `amount` vs `totalAmount` with a tip is still checked both ways.
+
+## First sandbox run (2026-12-26): what the real API does
+
+- It appends its result to `returnUrl` as `?…` even when the URL already has a
+  query, gluing it onto the last value. Creed's links end in a throwaway
+  `&src=dv`; the return route also strips at `?`.
+- `queryPaymentStatus` answers `{ "status": "Success", "data": { … } }`, not
+  `iposHPResponse`, with every amount in **cents** ("1000" = $10.00).
+- A reference it doesn't know → 400 `Invalid transaction reference id/TPN`
+  (so "Test connection" shows "couldn't tell" on good credentials). A bad
+  Ecom token → 401.
+- The callback (notifyByPOST) reached Creed and passed the secret check.
+- Anything that doesn't read as paid is logged: `[dejavoo] status answer`.
+- Test cards and trigger amounts: docs.ipospays.com/sandbox-test-data.
 
 ## What the docs confirmed
 
