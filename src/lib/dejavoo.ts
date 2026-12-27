@@ -226,9 +226,14 @@ export function dollarsToCents(v: unknown): number {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
-/** Read a queryPaymentStatus body (amounts there are dollars). */
+/** Read a queryPaymentStatus body. What the API really sends (seen 2026-12-26)
+ *  is { status, data } with amounts in CENTS; the iposHPResponse shape in the
+ *  docs is read as dollars. */
 export function readStatus(body: Record<string, unknown>): DejavooStatus {
-  const r = ((body.iposHPResponse || body.iposhpresponse || body) as Record<string, unknown>) || {};
+  const data = body.data as Record<string, unknown> | null | undefined;
+  const wrapped = !!data && typeof data === "object" && "responseCode" in data;
+  const r = ((wrapped ? data : body.iposHPResponse || body.iposhpresponse || body) as Record<string, unknown>) || {};
+  const toCents = wrapped ? (v: unknown) => Math.round(Number(str(v).replace(/,/g, "")) || 0) : dollarsToCents;
   const code = parseInt(str(r.responseCode), 10);
   return {
     responseCode: Number.isFinite(code) ? code : null,
@@ -237,11 +242,11 @@ export function readStatus(body: Record<string, unknown>): DejavooStatus {
     transactionReferenceId: str(r.transactionReferenceId),
     transactionId: str(r.transactionId),
     rrn: str(r.rrn),
-    amountCents: dollarsToCents(r.amount),
-    tipsCents: dollarsToCents(r.tips),
-    feeCents: dollarsToCents(r.customFee),
-    taxCents: dollarsToCents(r.localTax) + dollarsToCents(r.stateTax),
-    totalCents: dollarsToCents(r.totalAmount),
+    amountCents: toCents(r.amount),
+    tipsCents: toCents(r.tips),
+    feeCents: toCents(r.customFee),
+    taxCents: toCents(r.localTax) + toCents(r.stateTax),
+    totalCents: toCents(r.totalAmount),
     cardType: str(r.cardType),
     last4: str(r.cardLast4Digit).replace(/\D/g, "").slice(-4),
   };
@@ -257,7 +262,7 @@ export async function queryStatus(a: {
   const res = await f(u.toString(), { method: "GET", headers: { Authorization: a.ecomToken } });
   const body = await readJson(res);
   if (res.status === 401 || res.status === 403) throw new DejavooError("the Ecom token was refused", res.status);
-  if (!res.ok && !body.iposHPResponse) {
+  if (!res.ok && !body.iposHPResponse && !body.data) {
     // An answer in a shape we don't know still says why, so keep a piece of it.
     const raw = Object.keys(body).length ? `: ${JSON.stringify(body).slice(0, 100)}` : "";
     const why = errorText(body, "");
@@ -332,7 +337,8 @@ export async function transact(a: {
     }),
   });
   const body = await readJson(res);
-  const r = (body.iposhpresponse || body.iposHPResponse) as Record<string, unknown> | undefined;
+  const r = (body.iposhpresponse || body.iposHPResponse || body.data) as Record<string, unknown> | undefined;
+  if (str(r?.responseCode) !== "200") console.log(`[dejavoo] transact answer ${res.status}: ${JSON.stringify(body).slice(0, 700)}`);
   if (!r) throw new DejavooError(errorText(body, `transaction failed (${res.status})`), res.status);
   return {
     approved: str(r.responseCode) === "200",

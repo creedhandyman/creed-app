@@ -188,6 +188,18 @@ test("checkPaid trusts only a 200 for our reference and our amount; tip stays ou
   expect(checkPaid(readStatus({ iposHPResponse: { responseCode: "" } }), exp)).toMatchObject({ ok: false, reason: "pending" });
 });
 
+test("checkPaid reads the answer iPOSpays really sends: { status, data }, amounts in cents", () => {
+  const data = {
+    responseCode: "200", responseMessage: "Success", transactionReferenceId: "CRabc", transactionId: "507500",
+    amount: "10000", tips: "", customFee: "", localTax: "0", stateTax: "0", totalAmount: "10000",
+    rrn: "636101501621", cardType: "VISA", cardLast4Digit: "4242",
+  };
+  const exp = { referenceId: "CRabc", amountCents: 10000 };
+  expect(checkPaid(readStatus({ status: "Success", data }), exp)).toMatchObject({ ok: true, jobCents: 10000, tipCents: 0, last4: "4242" });
+  expect(checkPaid(readStatus({ status: "Success", data: { ...data, tips: "1500", totalAmount: "11500" } }), exp)).toMatchObject({ ok: true, tipCents: 1500 });
+  expect(checkPaid(readStatus({ status: "Success", data: { ...data, amount: "100", totalAmount: "100" } }), exp)).toMatchObject({ ok: false, reason: "mismatch" });
+});
+
 test("credentials round-trip encrypted; a wrong blob reads as null; callback secret checked by hash", () => {
   const enc = encryptCred("ecom-token-xyz");
   expect(enc).not.toContain("ecom-token");
