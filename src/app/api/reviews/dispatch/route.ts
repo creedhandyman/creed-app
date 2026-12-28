@@ -9,13 +9,17 @@ import { loadCustomersWithConsent } from "@/lib/sms-consent-server";
 import { normalizePhone, sendSms, smsConfigured } from "@/lib/sms";
 import { cronAuth } from "@/lib/cron-auth";
 import { claimReviewRequest, failStaleClaims } from "@/lib/review-claim";
+import { reviewCardUrl, reviewMessage, reviewSmsBody } from "@/lib/review-link";
+import { alreadyAskedReason } from "@/lib/review-cooldown-server";
+import { siteOrigin } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Hourly cron — reads any review_requests rows whose scheduled_for has
  * passed and status is still "scheduled", builds the message from the
- * org template (or default), sends via Twilio SMS / Resend email
+ * org template (or default; lib/review-link — it links the review card),
+ * skips anyone asked in the last 6 months, sends via Twilio SMS / Resend email
  * depending on `channel`, then patches the row's status + sent_at /
  * error.
  *
@@ -46,7 +50,6 @@ interface OrgRow {
   id: string;
   name: string | null;
   review_request_message: string | null;
-  google_review_url: string | null;
 }
 
 interface JobRow {
@@ -65,25 +68,6 @@ interface CustomerRow {
   email: string | null;
   /** customers.sms_consent (absent before its migration). */
   sms_consent?: unknown;
-}
-
-function defaultTemplate(): string {
-  return "Hi {customer_name}, thanks for choosing {business_name} for your {job_property} project. If we earned it, we'd love a quick Google review: {review_link}";
-}
-
-function fallbackTemplate(): string {
-  return "Hi {customer_name}, thanks for choosing {business_name} for your {job_property} project. If we earned it, we'd love a quick rating — just reply with a star rating 1-5.";
-}
-
-function renderTemplate(
-  template: string,
-  vars: { customer_name: string; business_name: string; job_property: string; review_link: string },
-): string {
-  return template
-    .replace(/\{customer_name\}/g, vars.customer_name)
-    .replace(/\{business_name\}/g, vars.business_name)
-    .replace(/\{job_property\}/g, vars.job_property)
-    .replace(/\{review_link\}/g, vars.review_link);
 }
 
 function firstName(full: string | null | undefined): string {
@@ -109,7 +93,7 @@ interface DispatchResult {
   id: string;
   job_id: string;
   channel: string;
-  status: "sent" | "failed";
+  status: "sent" | "failed" | "cancelled";
   error?: string;
 }
 
@@ -132,6 +116,16 @@ async function dispatchOne(
     return { id: row.id, job_id: row.job_id, channel: row.channel, status: "failed", error: "Job not found" };
   }
 
+  // One ask per person, not one per work order (lib/review-cooldown).
+  const already = await alreadyAskedReason(supabase, row.org_id, job.rooms, customer, row.customer_id);
+  if (already) {
+    await supabase
+      .from("review_requests")
+      .update({ status: "cancelled", sent_at: null, error: already })
+      .eq("id", row.id);
+    return { id: row.id, job_id: row.job_id, channel: row.channel, status: "cancelled", error: already };
+  }
+
   const businessName = org?.name || "us";
   const jobProperty = job.property || "your home";
   // The RESIDENT (tenant) on file wins over the paying customer — on a
@@ -140,12 +134,8 @@ async function dispatchOne(
   // resident actually experienced the work.
   const resident = residentContact(job.rooms);
   const customerName = firstName(resident.name || customer?.name || job.client);
-  const reviewLink = org?.google_review_url || "";
-  const template = (org?.review_request_message && org.review_request_message.trim().length)
-    ? org.review_request_message
-    : (reviewLink ? defaultTemplate() : fallbackTemplate());
-
-  const body = renderTemplate(template, {
+  const reviewLink = reviewCardUrl(siteOrigin(), row.org_id, row.job_id);
+  const body = reviewMessage(org?.review_request_message, {
     customer_name: customerName,
     business_name: businessName,
     job_property: jobProperty,
@@ -170,7 +160,7 @@ async function dispatchOne(
     } else if (!resident.phone && !autoTextConsent(customer, job.rooms).ok) {
       errors.push(`SMS: ${autoTextConsent(customer, job.rooms).reason || "no text-message consent on record for this customer"}`);
     } else {
-      const r = await sendReviewSms(toPhone, body, await orgSmsSender(supabase, row.org_id));
+      const r = await sendReviewSms(toPhone, reviewSmsBody(body, reviewLink), await orgSmsSender(supabase, row.org_id));
       if (r.ok) sentAny = true; else errors.push(`SMS: ${r.error}`);
     }
   }
@@ -248,7 +238,7 @@ async function handleDispatch(req: NextRequest): Promise<NextResponse> {
 
   const [orgRes, jobRes, custRes] = await Promise.all([
     orgIds.length
-      ? supabase.from("organizations").select("id, name, review_request_message, google_review_url").in("id", orgIds)
+      ? supabase.from("organizations").select("id, name, review_request_message").in("id", orgIds)
       : Promise.resolve({ data: [] as OrgRow[], error: null }),
     jobIds.length
       ? supabase.from("jobs").select("id, property, client, rooms").in("id", jobIds)

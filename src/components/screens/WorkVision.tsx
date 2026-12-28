@@ -639,8 +639,8 @@ export default function WorkVision({ setPage }: { setPage: (p: string) => void }
   // while the work is fresh; same rule as Jobs' Request Review, respects the
   // org's opt-out), else back to the dashboard.
   const finishAfterComplete = (job: Job) => {
-    const { org, reviewRequests } = useStore.getState();
-    if (shouldPromptReview(job, org, reviewRequests)) {
+    const { org, reviewRequests, jobs, customers } = useStore.getState();
+    if (shouldPromptReview(job, org, reviewRequests, { jobs, customers })) {
       setReviewJob({ ...job, status: "complete" });
       // Don't navigate immediately; the modal's onClose will handle that.
       return;

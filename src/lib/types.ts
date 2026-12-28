@@ -129,9 +129,8 @@ export interface Organization {
   /** Custom template. Supports {customer_name}, {business_name},
    *  {job_property}, {review_link}. Falls back to a default if null. */
   review_request_message?: string;
-  /** Public Google review URL the message points the customer at. If
-   *  unset, the template uses a generic "reply with a star rating 1-5"
-   *  fallback. */
+  /** Public Google review URL behind the Google button on the review card
+   *  (/review), which is what the message links to. */
   google_review_url?: string;
   /** Email campaigns (Ops → Campaigns). OFF by default; the owner turns it
    *  on in Business settings → Customer messages. */

@@ -2,6 +2,18 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Review card + one ask per person (2026-12-27)** - the automatic review
+  text / email links the business's review card (`/review?org&job`), never a
+  bare "reply with 1-5 stars" (nothing read those replies). The card puts
+  **Review us on Google** first when `organizations.google_review_url` is saved
+  and keeps the in-app star form; `page.tsx` sets the link preview, whose
+  picture is `app/review/card/route.tsx`; the form is `ReviewForm.tsx`. Link
+  and wording: `lib/review-link.ts` (the link stays last in a text so phones
+  draw the card). **One ask per person per 180 days**, not one per work order:
+  `lib/review-cooldown.ts` (person = the phone / email that would be contacted,
+  resident before customer), used by the cron (row goes `cancelled` with the
+  reason, shown on the job) and by `shouldPromptReview` (no popup / button).
+
 - **Customer pages: failures, resends, phone basics (2026-12-23)** - the pages
   a customer opens from a link (`status`, `portal`, `pay`, `lead`, `book`,
   `review`, `card`, `s`, `site`). Keep: **a failed read is never "not found"**:

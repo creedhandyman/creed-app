@@ -1198,7 +1198,7 @@ ${invoicePhotosHtml}
       case "paid": {
         // Review already queued/sent (or automation off) → the only thing
         // left is filing it away.
-        if (shouldPromptReview(dj, org, reviewRequests)) return { label: t("jobs.requestReview"), icon: "star", onClick: () => setReviewJob(dj) };
+        if (shouldPromptReview(dj, org, reviewRequests, { jobs, customers })) return { label: t("jobs.requestReview"), icon: "star", onClick: () => setReviewJob(dj) };
         return dj.archived ? null : { label: t("jobs.doneArchive"), icon: "package", onClick: () => { void archiveJob(dj); } };
       }
       default:          return null;
@@ -1967,7 +1967,8 @@ ${invoicePhotosHtml}
                 label = `${t("jobs.reviewFailed")}${rr.error ? `: ${rr.error}` : ""}`;
                 color = "var(--color-accent-red)"; icon = "info";
               } else if (rr?.status === "cancelled") {
-                label = t("jobs.reviewCancelled"); color = "#888"; icon = "mail";
+                // A skipped repeat customer carries the reason.
+                label = rr.error || t("jobs.reviewCancelled"); color = "#888"; icon = "mail";
               } else if (!automationOn) {
                 label = t("jobs.reviewOff"); color = "#888"; icon = "info";
               } else { return null; }

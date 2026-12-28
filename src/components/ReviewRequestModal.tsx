@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { db, supabase } from "@/lib/supabase";
 import { residentOnJob } from "@/lib/resident";
+import { reviewCardUrl } from "@/lib/review-link";
 import { t } from "@/lib/i18n";
 import { Icon } from "./Icon";
 import type { Job, Customer } from "@/lib/types";
@@ -43,7 +44,7 @@ export default function ReviewRequestModal({ job, onClose, onSent }: Props) {
     setCustomer(c);
 
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const reviewUrl = `${origin}/review?org=${org?.id || ""}&job=${job.id}`;
+    const reviewUrl = reviewCardUrl(origin, org?.id || "", job.id);
     const orgName = org?.name || "us";
     // Greet the RESIDENT when one is on file (PM jobs) — same preference
     // the automated cron uses (lib/resident.ts).

@@ -98,6 +98,12 @@ describe("shouldPromptReview", () => {
   it("not when the org turned review requests off", () => {
     expect(shouldPromptReview(j, { review_request_enabled: false }, [])).toBe(false);
   });
+  it("not when the same customer was just asked on another job", () => {
+    const jobs = [{ rooms: null, customer_id: "c1", review_requested_at: new Date().toISOString() }];
+    const history = { jobs, customers: [{ id: "c1", phone: "316-555-0100" }] };
+    expect(shouldPromptReview({ ...j, customer_id: "c1" }, null, [], history)).toBe(false);
+    expect(shouldPromptReview({ ...j, customer_id: "c9" }, null, [], history)).toBe(true);
+  });
   it("uses the LATEST review_requests row for the job", () => {
     const rows = [
       { job_id: "j1", status: "sent" as const, created_at: "2026-01-01" },

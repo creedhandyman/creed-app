@@ -22,6 +22,7 @@
  *
  * Tested in src/__tests__/job-transition.test.ts (deps injected).
  */
+import { lastAskedAt, reviewKeys, type AskedJob, type ReviewContact } from "./review-cooldown";
 import { db } from "./supabase";
 import { recordJobOutcome, jobActualHours, jobHasOpenEntries } from "./learning";
 import { isPaidUp } from "./job-send";
@@ -83,14 +84,19 @@ export async function transitionJob(jobId: string, to: Job["status"], ctx: Trans
 
 /** Should the app ask for a review on this job now? No when one is already
  *  queued/sent (the latest review_requests row), was requested by hand
- *  (review_requested_at), or the org turned review requests off. */
+ *  (review_requested_at), the org turned review requests off, or this person
+ *  was asked on another job in the last 6 months (lib/review-cooldown). */
 export function shouldPromptReview(
-  job: Pick<Job, "id" | "review_requested_at">,
+  job: Pick<Job, "id" | "review_requested_at"> & Partial<Pick<Job, "rooms" | "customer_id">>,
   org: Pick<Organization, "review_request_enabled"> | null | undefined,
   reviewRequests: Pick<ReviewRequest, "job_id" | "status" | "created_at">[],
+  history: { jobs: AskedJob[]; customers: (ReviewContact & { id: string })[] } = { jobs: [], customers: [] },
 ): boolean {
   if (job.review_requested_at) return false;
   if (org?.review_request_enabled === false) return false;
+  const customerById = (id: string) => history.customers.find((c) => c.id === id);
+  const person = reviewKeys(job.rooms, job.customer_id, job.customer_id ? customerById(job.customer_id) : null);
+  if (lastAskedAt(person, history.jobs, customerById)) return false;
   const rr = reviewRequests
     .filter((r) => r.job_id === job.id)
     .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))[0];
