@@ -1128,7 +1128,9 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
   };
 
   // Compress image before upload
-  const compressFile = async (file: File, maxSize = 1200): Promise<Blob> => {
+  // Inspection photos are evidence the customer opens full size on the report
+  // link, so keep them sharp: 2560px / 0.88 (about 1 MB), not 1200px / 0.7.
+  const compressFile = async (file: File, maxSize = 2560): Promise<Blob> => {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -1141,7 +1143,7 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
         canvas.width = w;
         canvas.height = h;
         canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
-        canvas.toBlob((blob) => resolve(blob || file), "image/jpeg", 0.7);
+        canvas.toBlob((blob) => resolve(blob || file), "image/jpeg", 0.88);
       };
       img.onerror = () => resolve(file);
       img.src = URL.createObjectURL(file);

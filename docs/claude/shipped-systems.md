@@ -2280,3 +2280,13 @@ Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, wh
 - **Spanish (es)**: Many keys in i18n.ts, partially wired. Anything
   newly added in English should also get an `es` value.
 
+## Inspection report link (2026-12-29)
+
+A saved inspection (job status `inspection`) can be sent to the customer as its own link, NOT the quote link:
+
+- Page `src/app/inspection/page.tsx` (`/inspection?job=<id>&t=<token>`): findings worst-first per area, notes, condition chips, and every photo as a thumbnail that opens full size in a viewer (prev/next, "Open original"; page allows pinch-zoom).
+- Token: `signInspectionToken` in `lib/job-token.ts` (HMAC purpose `inspect:`, so a quote-approval token can't open it and vice versa). Minted by `POST /api/inspection-link` (own org + job has an inspection blob). Read by `GET /api/public/inspection`, which verifies the token and returns ONLY the inspection + org branding (no prices, payments or rest of the job). Unlike `/api/public/job`, the bare job id is not enough.
+- Send button (paper-plane icon) on each row of Saved Inspections in `QuoteForge.tsx`: texts from the owner's own phone when the customer has a number, else share sheet / copy. Client helper `getInspectionLink` in `lib/api.ts`.
+- Photo quality: Inspector + Voice Walk now upload at 2560px / 0.88 (was 1200px / 0.7). Photos taken BEFORE 2026-12-29 are still the small 1200px files; they cannot be recovered.
+- Not done: the link doesn't expire or get revoked (same as the status link); the printed PDF still uses small thumbnails; no "customer opened it" notice.
+

@@ -808,7 +808,9 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
   };
 
   /* ── Photo capture ───────────────────────────────────────────────── */
-  const compressBlob = (blob: Blob, maxSize = 1200): Promise<Blob> =>
+  // Kept sharp (2560px / 0.88): the customer opens these full size on the
+  // inspection report link.
+  const compressBlob = (blob: Blob, maxSize = 2560): Promise<Blob> =>
     new Promise((resolve) => {
       const url = URL.createObjectURL(blob);
       const img = new Image();
@@ -823,7 +825,7 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
         canvas.width = w;
         canvas.height = h;
         canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
-        canvas.toBlob((b) => resolve(b || blob), "image/jpeg", 0.7);
+        canvas.toBlob((b) => resolve(b || blob), "image/jpeg", 0.88);
       };
       img.onerror = () => { URL.revokeObjectURL(url); resolve(blob); };
       img.src = url;

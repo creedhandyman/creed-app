@@ -25,3 +25,17 @@ export function verifyJobToken(jobId: string, token: string | null | undefined):
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
+
+// Inspection-report links use their OWN purpose string, so a quote-approval
+// token can't open an inspection and an inspection link can't approve a quote.
+export function signInspectionToken(jobId: string): string {
+  return crypto.createHmac("sha256", secret()).update(`inspect:${jobId}`).digest("base64url");
+}
+
+export function verifyInspectionToken(jobId: string, token: string | null | undefined): boolean {
+  if (!token) return false;
+  const a = Buffer.from(token);
+  const b = Buffer.from(signInspectionToken(jobId));
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}

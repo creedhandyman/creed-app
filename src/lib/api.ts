@@ -52,3 +52,23 @@ export async function getStatusLink(jobId: string): Promise<string> {
   }
   return base;
 }
+
+/**
+ * Customer-facing inspection-report link (/inspection), signed so only people
+ * who were sent it can open the photos. Unlike the status link there is no
+ * useful untokenized form, so this returns "" when the token can't be minted.
+ */
+export async function getInspectionLink(jobId: string): Promise<string> {
+  try {
+    const res = await apiFetch("/api/inspection-link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.token) return `${window.location.origin}/inspection?job=${jobId}&t=${encodeURIComponent(data.token)}`;
+  } catch {
+    // fall through
+  }
+  return "";
+}

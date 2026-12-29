@@ -1,5 +1,6 @@
 "use client";
-import { apiFetch, getStatusLink } from "@/lib/api";
+import { apiFetch, getStatusLink, getInspectionLink } from "@/lib/api";
+import { smsHref as inspSmsHref } from "@/lib/job-send";
 import CountUp from "@/components/CountUp";
 import { useState, useRef, useEffect, useMemo } from "react";
 import type { CSSProperties } from "react";
@@ -5525,8 +5526,27 @@ function PriorityBadge({ pri }: { pri: "HIGH" | "MED" | "LOW" }) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function SavedInspections({ jobs, onQuote, onEdit, onPrint, onDelete }: { jobs: any[]; onQuote: (data: any, existingId?: string) => void; onEdit: (insp: any) => void; onPrint: (insp: any, data: any, rooms: number, findings: number) => void; onDelete: (id: string) => void }) {
   const [open, setOpen] = useState(false);
+  const customers = useStore((s) => s.customers);
   const inspections = jobs.filter((j) => j.status === "inspection");
   if (!inspections.length) return null;
+
+  // Send the customer a link to the full report (every photo opens full size).
+  // Texts from the owner's own phone when the customer has a number, like the
+  // other hand-sent texts; otherwise share / copy the link.
+  const sendLink = async (insp: { id: string; property?: string; client?: string; customer_id?: string }) => {
+    const { showToast } = useStore.getState();
+    const url = await getInspectionLink(insp.id);
+    if (!url) { showToast("Couldn't make the link. Check your signal and try again.", "error"); return; }
+    const phone = customers.find((c) => c.id === insp.customer_id)?.phone || "";
+    const biz = useStore.getState().org?.name || "us";
+    const text = `Hi${insp.client ? " " + insp.client.split(" ")[0] : ""}, here is the inspection report with photos for ${insp.property || "your property"} from ${biz}: ${url}`;
+    if (phone) { window.location.href = inspSmsHref(phone, text); return; }
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch { /* cancelled: fall back to copy */ }
+    try { await navigator.clipboard.writeText(text); showToast("Link copied. Paste it into a text or email.", "success"); }
+    catch { showToast(url, "info"); }
+  };
 
   return (
     <div style={{ marginTop: 14 }}>
@@ -5589,6 +5609,7 @@ function SavedInspections({ jobs, onQuote, onEdit, onPrint, onDelete }: { jobs: 
                     {t("qf.quoteThis")}
                   </button>
                   <button onClick={() => onEdit(insp)} aria-label="Edit" style={mini}><Icon name="edit" size={14} /></button>
+                  <button onClick={() => sendLink(insp)} aria-label="Send inspection link" title="Send inspection link" style={mini}><Icon name="send" size={14} /></button>
                   <button onClick={() => onPrint(insp, inspData, roomCount, findingsCount)} aria-label="Print" style={mini}><Icon name="print" size={14} /></button>
                   <button onClick={async () => {
                     if (await useStore.getState().showConfirm("Delete Inspection", "Delete this saved inspection?")) {
