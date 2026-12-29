@@ -2305,3 +2305,13 @@ UNTESTED on a real phone when shipped (see open steps below). All lens logic liv
 - Wide view (0.5x button): shown only if a lens reports `zoom.min < 1` (applied with `applyConstraints`), or a separate back lens whose own label says ultra/wide. If the flash lens and the wide lens differ, the button swaps lens (and back to the flash lens for 1x); a refusal hides the button.
 - Known limits: iOS has no web torch or zoom (buttons stay hidden; use the phone-camera button there). Most Android builds label lenses only "camera2 N, facing back", so a separate wide lens is rarely detectable by name; zoom < 1 is the main path.
 
+## Finishing an inspection: save or save and quote (2026-12-29)
+
+UNTESTED on a phone when shipped. The Inspector's last button is now "Finish Inspection"; it opens a sheet in QuoteForge (`finishChoice`):
+
+- **Save and quote** = the old behavior (`handleInspectionComplete`: save the record, then the AI quote). A failed save no longer vanishes: a warning toast says the quote still keeps the findings.
+- **Save inspection** (`finishSaveOnly`) saves with no quote, reloads, goes back to Start with Saved Inspections open. A FAILED save toasts an error and keeps the sheet AND the Inspector on screen to tap again.
+- The resume draft is no longer cleared on finish. Inspector passes `ctl.clearDraft`; QuoteForge calls it only after a save worked (or, for Save and quote, before the editor opens, because unmounting the Inspector writes the draft back).
+- `saveInspectionRecord` is the one place that writes the record and bumps the monthly usage count, once, only when the write landed. "Quote this" on a saved inspection passes its id and saves nothing.
+- The send button on a saved inspection opens `SendSheet` (Text / Email / Copy / Share) with the customer's phone + email, subject "Inspection report: <property>". Its `onSent` is a no-op: it never marks a quote sent or changes a job's status.
+

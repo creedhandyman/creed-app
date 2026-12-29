@@ -1,6 +1,5 @@
 "use client";
 import { apiFetch, getStatusLink, getInspectionLink } from "@/lib/api";
-import { smsHref as inspSmsHref } from "@/lib/job-send";
 import CountUp from "@/components/CountUp";
 import { useState, useRef, useEffect, useMemo } from "react";
 import type { CSSProperties } from "react";
@@ -460,6 +459,11 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   const loadedPhotosRef = useRef<{ url: string; label: string; type: "before" | "after" | "work" }[]>([]);
   const [showRender, setShowRender] = useState(false);
   // Send sheet (Text / Email / Copy / Share) for the saved quote.
+  // Finished inspection waiting for "Save inspection" / "Save and quote".
+  const [finishChoice, setFinishChoice] = useState<{ data: InspectionData; clearDraft?: () => void } | null>(null);
+  const [savingInsp, setSavingInsp] = useState(false);
+  // Bumped after a save-only so Saved Inspections opens itself.
+  const [savedInspTick, setSavedInspTick] = useState(0);
   const [sendSheet, setSendSheet] = useState<{ jobId: string; phone: string; email: string; subject: string; message: string; tierOptions?: SendTierOption[]; tierStart?: string | null } | null>(null);
   // Auto-built "after" render prompt from this quote's line items (visible
   // scope only — paint/floors/fixtures; hidden/plumbing work is skipped).
@@ -1434,6 +1438,79 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     );
   };
 
+  // Writes the inspection as its own saved record (status "inspection") and
+  // bumps the monthly usage counter ONCE, only when the record landed. db.post
+  // toasts its own error and returns null on failure, so callers can react.
+  const saveInspectionRecord = async (data: InspectionData): Promise<boolean> => {
+    const saved = await db.post("jobs", {
+      property: data.property,
+      client: data.client,
+      ...(data.customer_id ? { customer_id: data.customer_id } : {}),
+      ...(data.address_id ? { address_id: data.address_id } : {}),
+      job_date: todayYmd(),
+      rooms: JSON.stringify({
+        inspection: {
+          type: data.inspection_type || "move-out",
+          inspected_by: user.name,
+          inspected_at: new Date().toISOString(),
+          rooms: data.rooms.map((r) => ({
+            name: r.name,
+            sqft: r.sqft,
+            width: r.width,
+            length: r.length,
+            items: r.items.map((it) => ({ name: it.name, condition: it.condition, comment: it.notes, photos: it.photos })),
+          })),
+          property: data.property,
+          client: data.client,
+        },
+      }),
+      total: 0,
+      total_labor: 0,
+      total_mat: 0,
+      total_hrs: 0,
+      status: "inspection",
+      created_by: user.name,
+    });
+    if (saved === null) return false;
+    // Counter failure just means the "X left this month" toast under-counts;
+    // the start gate still runs on every new inspection.
+    if (org?.id) {
+      try {
+        const plan = org.subscription_plan || org.plan || "solo";
+        await incrementUsage(org.id, plan);
+      } catch { /* logged inside the helper */ }
+    }
+    return true;
+  };
+
+  // "Save inspection": save only, nothing quoted, back to Saved Inspections.
+  // A failed save keeps the sheet AND the Inspector (with its draft) on screen
+  // so nothing is lost and the owner can tap Save again.
+  const finishSaveOnly = async () => {
+    const c = finishChoice;
+    if (!c || savingInsp) return;
+    setSavingInsp(true);
+    const ok = await saveInspectionRecord(c.data);
+    setSavingInsp(false);
+    if (!ok) { useStore.getState().showToast(t("qf.inspSaveFailed"), "error"); return; }
+    c.clearDraft?.();
+    setFinishChoice(null);
+    await loadAll();
+    setMode(null);
+    setSavedInspTick((n) => n + 1);
+    useStore.getState().showToast(t("qf.inspSaved"), "success");
+  };
+  // "Save and quote": what finishing did before (save, then the AI quote). The
+  // draft is cleared first on purpose: moving to the editor unmounts the
+  // Inspector, whose unmount would otherwise write the draft back.
+  const finishSaveQuote = () => {
+    const c = finishChoice;
+    if (!c || savingInsp) return;
+    setFinishChoice(null);
+    c.clearDraft?.();
+    void handleInspectionComplete(c.data);
+  };
+
   /* ── Inspection complete handler ── */
   // existingInspectionId: when called from "Quote This" on an already-saved
   // inspection, pass the inspection job's id so we DON'T create a duplicate
@@ -1452,48 +1529,8 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
 
     // Save inspection as standalone record only on first completion. When
     // re-quoting an already-saved inspection, the record already exists.
-    if (!existingInspectionId) {
-      try {
-        await db.post("jobs", {
-          property: data.property,
-          client: data.client,
-          ...(data.customer_id ? { customer_id: data.customer_id } : {}),
-          ...(data.address_id ? { address_id: data.address_id } : {}),
-          job_date: todayYmd(),
-          rooms: JSON.stringify({
-            inspection: {
-              type: data.inspection_type || "move-out",
-              inspected_by: user.name,
-              inspected_at: new Date().toISOString(),
-              rooms: data.rooms.map((r) => ({
-                name: r.name,
-                sqft: r.sqft,
-                width: r.width,
-                length: r.length,
-                items: r.items.map((it) => ({ name: it.name, condition: it.condition, comment: it.notes, photos: it.photos })),
-              })),
-              property: data.property,
-              client: data.client,
-            },
-          }),
-          total: 0,
-          total_labor: 0,
-          total_mat: 0,
-          total_hrs: 0,
-          status: "inspection",
-          created_by: user.name,
-        });
-      } catch { /* non-critical */ }
-      // Bump the monthly usage counter. Non-blocking — the inspection
-      // itself was already saved above. Counter failure just means the
-      // org's "X left this month" toast will under-count; the start-
-      // gate check still runs on every new inspection.
-      if (org?.id) {
-        try {
-          const plan = org.subscription_plan || org.plan || "solo";
-          await incrementUsage(org.id, plan);
-        } catch { /* logged inside the helper */ }
-      }
+    if (!existingInspectionId && !(await saveInspectionRecord(data))) {
+      useStore.getState().showToast(t("qf.inspSaveFailedQuote"), "warning");
     }
 
     // Collect all inspection photos and REPLACE the job gallery — appending
@@ -2619,7 +2656,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           <span style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 8px", borderRadius: 99, whiteSpace: "nowrap", ...cViolet.tag }}>FAST</span>
         </div>
 
-      <SavedInspections jobs={jobs} onQuote={handleInspectionComplete} onEdit={openInspectionEdit} onPrint={printInspection} onDelete={async (id) => { await db.del("jobs", id); loadAll(); }} />
+      <SavedInspections jobs={jobs} openTick={savedInspTick} onQuote={handleInspectionComplete} onEdit={openInspectionEdit} onPrint={printInspection} onDelete={async (id) => { await db.del("jobs", id); loadAll(); }} />
     </div>
     );
   }
@@ -2643,12 +2680,34 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
      ══════════════════════════════════════════ */
   if (mode === "inspect")
     return (
-      <Inspector
-        darkMode={darkMode}
-        onCancel={() => setMode(null)}
-        onComplete={handleInspectionComplete}
-        exitRef={inspectorExitRef}
-      />
+      <>
+        <Inspector
+          darkMode={darkMode}
+          onCancel={() => { setFinishChoice(null); setMode(null); }}
+          onComplete={(data, ctl) => setFinishChoice({ data, clearDraft: ctl?.clearDraft })}
+          exitRef={inspectorExitRef}
+        />
+        {finishChoice && (
+          <div className="sheet-overlay" onClick={() => { if (!savingInsp) setFinishChoice(null); }}>
+            <div className="sheet cd" onClick={(e) => e.stopPropagation()} style={{ margin: 0 }} role="dialog" aria-modal="true" aria-label={t("qf.inspDoneTitle")}>
+              <h3 style={{ fontFamily: "Oswald", fontSize: 18, textTransform: "uppercase", marginBottom: 4 }}>{t("qf.inspDoneTitle")}</h3>
+              <div className="dim" style={{ fontSize: 14, marginBottom: 12 }}>{t("qf.inspDoneSub")}</div>
+              <button className="bb" onClick={finishSaveQuote} disabled={savingInsp}
+                style={{ width: "100%", padding: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, marginBottom: 8 }}>
+                <Icon name="quote" size={16} color="#fff" /> {t("qf.inspSaveQuote")}
+              </button>
+              <button className="bo" onClick={finishSaveOnly} disabled={savingInsp}
+                style={{ width: "100%", padding: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, marginBottom: 8 }}>
+                <Icon name="folder" size={16} /> {savingInsp ? "…" : t("qf.inspSaveOnly")}
+              </button>
+              <button onClick={() => setFinishChoice(null)} disabled={savingInsp}
+                style={{ width: "100%", background: "none", border: "none", color: "var(--color-dim)", padding: 10, fontSize: 14, cursor: "pointer" }}>
+                {t("qf.inspKeepEditing")}
+              </button>
+            </div>
+          </div>
+        )}
+      </>
     );
 
   if (mode === "inspect-edit" && editingInspection)
@@ -5528,28 +5587,36 @@ function PriorityBadge({ pri }: { pri: "HIGH" | "MED" | "LOW" }) {
 // Collapsed into a single toggle so saved inspections don't clutter the Start
 // screen; tap to expand and browse/quote/print/delete each one.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function SavedInspections({ jobs, onQuote, onEdit, onPrint, onDelete }: { jobs: any[]; onQuote: (data: any, existingId?: string) => void; onEdit: (insp: any) => void; onPrint: (insp: any, data: any, rooms: number, findings: number) => void; onDelete: (id: string) => void }) {
+function SavedInspections({ jobs, openTick, onQuote, onEdit, onPrint, onDelete }: { jobs: any[]; openTick?: number; onQuote: (data: any, existingId?: string) => void; onEdit: (insp: any) => void; onPrint: (insp: any, data: any, rooms: number, findings: number) => void; onDelete: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const customers = useStore((s) => s.customers);
+  const [sendInsp, setSendInsp] = useState<{ phone: string; email: string; subject: string; message: string } | null>(null);
+  const [linkBusy, setLinkBusy] = useState("");
+  // Saving an inspection (without quoting) opens this list so it's right there.
+  useEffect(() => { if (openTick) setOpen(true); }, [openTick]);
   const inspections = jobs.filter((j) => j.status === "inspection");
   if (!inspections.length) return null;
 
-  // Send the customer a link to the full report (every photo opens full size).
-  // Texts from the owner's own phone when the customer has a number, like the
-  // other hand-sent texts; otherwise share / copy the link.
+  // Send the customer a link to the full report (every photo opens full size)
+  // through the SAME send menu as the quote's Send (SendSheet): text, email,
+  // copy or share, with their phone and email filled in. Sending an inspection
+  // never marks a quote as sent or changes a job's status: onSent does nothing.
   const sendLink = async (insp: { id: string; property?: string; client?: string; customer_id?: string }) => {
     const { showToast } = useStore.getState();
+    if (linkBusy) return;
+    setLinkBusy(insp.id);
     const url = await getInspectionLink(insp.id);
+    setLinkBusy("");
     if (!url) { showToast("Couldn't make the link. Check your signal and try again.", "error"); return; }
-    const phone = customers.find((c) => c.id === insp.customer_id)?.phone || "";
+    const cust = customers.find((c) => c.id === insp.customer_id);
     const biz = useStore.getState().org?.name || "us";
-    const text = `Hi${insp.client ? " " + insp.client.split(" ")[0] : ""}, here is the inspection report with photos for ${insp.property || "your property"} from ${biz}: ${url}`;
-    if (phone) { window.location.href = inspSmsHref(phone, text); return; }
-    try {
-      if (navigator.share) { await navigator.share({ text }); return; }
-    } catch { /* cancelled: fall back to copy */ }
-    try { await navigator.clipboard.writeText(text); showToast("Link copied. Paste it into a text or email.", "success"); }
-    catch { showToast(url, "info"); }
+    const first = (insp.client || cust?.name || "").trim().split(/\s+/)[0];
+    setSendInsp({
+      phone: cust?.phone || "",
+      email: cust?.email || "",
+      subject: `Inspection report: ${insp.property || "your property"}`,
+      message: `Hi${first ? " " + first : ""}, here is the inspection report with photos for ${insp.property || "your property"} from ${biz}. Tap any photo to see it full size: ${url}`,
+    });
   };
 
   return (
@@ -5613,7 +5680,7 @@ function SavedInspections({ jobs, onQuote, onEdit, onPrint, onDelete }: { jobs: 
                     {t("qf.quoteThis")}
                   </button>
                   <button onClick={() => onEdit(insp)} aria-label="Edit" style={mini}><Icon name="edit" size={14} /></button>
-                  <button onClick={() => sendLink(insp)} aria-label="Send inspection link" title="Send inspection link" style={mini}><Icon name="send" size={14} /></button>
+                  <button onClick={() => sendLink(insp)} aria-label="Send inspection" title="Send inspection" disabled={!!linkBusy} style={{ ...mini, opacity: linkBusy === insp.id ? 0.5 : 1 }}><Icon name="send" size={14} /></button>
                   <button onClick={() => onPrint(insp, inspData, roomCount, findingsCount)} aria-label="Print" style={mini}><Icon name="print" size={14} /></button>
                   <button onClick={async () => {
                     if (await useStore.getState().showConfirm("Delete Inspection", "Delete this saved inspection?")) {
@@ -5625,6 +5692,17 @@ function SavedInspections({ jobs, onQuote, onEdit, onPrint, onDelete }: { jobs: 
             );
           })}
         </div>
+      )}
+      {sendInsp && (
+        <SendSheet
+          title={t("send.inspectionTitle")}
+          phone={sendInsp.phone}
+          email={sendInsp.email}
+          subject={sendInsp.subject}
+          message={sendInsp.message}
+          onClose={() => setSendInsp(null)}
+          onSent={() => { /* an inspection link is not a quote: nothing is marked sent */ }}
+        />
       )}
     </div>
   );

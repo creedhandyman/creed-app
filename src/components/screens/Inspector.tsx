@@ -635,7 +635,9 @@ export interface InspectionData {
 }
 
 interface Props {
-  onComplete: (data: InspectionData) => void;
+  /** `ctl.clearDraft` empties the resume slot. The caller calls it only once the
+   *  inspection is safely saved, so a failed save leaves nothing lost. */
+  onComplete: (data: InspectionData, ctl?: { clearDraft: () => void }) => void;
   onCancel: () => void;
   /** QuoteForge's phone-back calls this when the room list is showing — the
    *  same "leave the walkthrough" as the ← button (keeps findings for Resume). */
@@ -1229,11 +1231,10 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
   );
 
   const handleGenerate = () => {
-    // Don't clearSaved in edit mode — there's nothing in localStorage to
-    // clear (we never wrote there) and we don't want a stale fresh-
-    // inspection resume slot to get nuked just because someone edited
-    // a saved inspection.
-    if (!isEditing) clearSaved();
+    // The resume slot is NOT cleared here any more: the caller clears it via
+    // ctl.clearDraft once the inspection has saved (a failed save used to lose
+    // the draft). Edit mode has no slot to clear (we never wrote there), so
+    // editing a saved inspection can't nuke a fresh inspection's resume slot.
     onComplete({
       rooms: roomData,
       property,
@@ -1241,7 +1242,7 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
       customer_id: customerId,
       address_id: addressId,
       inspection_type: inspectionType,
-    });
+    }, { clearDraft: () => { if (!isEditing) clearSaved(); } });
   };
 
   /* ═══════════════════════════════════
@@ -2246,11 +2247,11 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
             ? `Analyzing ${pendingVoiceCount} room${pendingVoiceCount === 1 ? "" : "s"}…`
             : isEditing
             ? `💾 Save Changes (${findingsCount} finding${findingsCount === 1 ? "" : "s"})`
-            : `🤖 Generate Quote (${findingsCount} findings)`}
+            : `✅ Finish Inspection (${findingsCount} findings)`}
         </button>
         {!isEditing && !isDocType && findingsCount === 0 && (
           <p className="dim" style={{ fontSize: 15, textAlign: "center", marginTop: 6 }}>
-            Mark at least one item as Fair, Poor, or Damaged to generate a quote
+            Mark at least one item as Fair, Poor, or Damaged to finish the inspection
           </p>
         )}
       </div>
