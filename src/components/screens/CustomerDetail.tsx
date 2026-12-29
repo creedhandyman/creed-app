@@ -26,6 +26,7 @@ import TextsCard from "../TextsCard";
 import CustomerMarketingCard from "../CustomerMarketingCard";
 import TextConsentCard from "../TextConsentCard";
 import MaterialSpecCard from "../MaterialSpecCard";
+import CustomerRatesCard from "../CustomerRatesCard";
 import { usd } from "@/lib/money";
 
 interface Props {
@@ -507,6 +508,9 @@ export default function CustomerDetail({ customerId, onBack, embedded, onOpenJob
 
       {/* Automatic texts — may Creed's number text this customer (consent on file) */}
       <TextConsentCard customer={customer} jobs={allRelated} />
+
+      {/* Their rates: what this customer is charged when it differs from the business rates (owner/manager) */}
+      <CustomerRatesCard key={customer.id} customer={customer} />
 
       {/* Material spec: this client's required products, used first when quoting (owner/manager) */}
       <MaterialSpecCard customer={customer} />

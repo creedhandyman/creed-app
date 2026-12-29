@@ -66,7 +66,7 @@ import { jobSummary, summaryLine, summaryEditDelta, invoiceWorkLine } from "@/li
 import { tierPriceLine, sendTierChoices, sentTierValue, visibleTiers, type SendTierKey } from "@/lib/tiers";
 import { sendRowPatch, jobMoney } from "@/lib/quote-totals";
 import { patchBlob, removePhoto } from "@/lib/job-write-client";
-import { readDiscount, readSentTier, flatPricingFor } from "@/lib/quote-blob";
+import { readDiscount, readSentTier, flatPricingFor, readPricedRates } from "@/lib/quote-blob";
 import SendSheet, { tierSendOptions, type SendRecipient, type SendTierOption } from "../SendSheet";
 import { cardsOnline, stripeExtras } from "@/lib/card-processor";
 import DejavooPayments from "../DejavooPayments";
@@ -1014,7 +1014,9 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
     const discParsed = readDiscount(readBlob(j.rooms).discount);
     // Flat-price quote: the invoice shows one price, never hours / labor split.
     const flatInv = flatPricingFor(readBlob(j.rooms), org);
-    const tripFee = org?.trip_fee || 0;
+    // The fee the quote was priced with (a customer's own, or an older
+    // business rate); quotes saved before it was kept use today's.
+    const tripFee = readPricedRates(readBlob(j.rooms))?.tripFee ?? (org?.trip_fee || 0);
     const preBase = subtotal + tripFee;
     const discountAmount = discParsed
       ? (discParsed.type === "percent"

@@ -94,7 +94,7 @@ export function readPricedRates(
   blob: RoomsBlob | null | undefined,
   legacy?: { totalLabor: unknown; minHrs: number; defaultRate: number; tradeRates: Record<string, number> | null },
 ): PricedRates | null {
-  const v = blob?.pricedRates as { rate?: unknown; trades?: unknown; tripFee?: unknown; markupPct?: unknown; taxPct?: unknown } | null | undefined;
+  const v = blob?.pricedRates as { rate?: unknown; trades?: unknown; tripFee?: unknown; markupPct?: unknown; taxPct?: unknown; minHrs?: unknown } | null | undefined;
   if (v && isNum(v.rate) && v.rate > 0) {
     let trades: Record<string, number> | null = null;
     if (v.trades && typeof v.trades === "object" && !Array.isArray(v.trades)) {
@@ -107,6 +107,7 @@ export function readPricedRates(
     if (fee(v.tripFee) !== undefined) out.tripFee = fee(v.tripFee);
     if (fee(v.markupPct) !== undefined) out.markupPct = fee(v.markupPct);
     if (fee(v.taxPct) !== undefined) out.taxPct = fee(v.taxPct);
+    if (fee(v.minHrs) !== undefined) out.minHrs = fee(v.minHrs);
     return out;
   }
   if (!legacy || readLaborRate(blob?.laborRate)) return null;

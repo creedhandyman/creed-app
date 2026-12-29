@@ -5,6 +5,7 @@ import { readLaborRate } from "@/lib/quote-blob";
 import { verifyDraftPdf } from "@/lib/agent/draft-link";
 import { jobQuotePdfHtml } from "@/lib/quote-pdf";
 import { draftTotals } from "@/lib/lead-draft";
+import { loadCustomerPricing, orgForCustomer } from "@/lib/customer-pricing";
 import { shouldOfferTiers } from "@/lib/tiers";
 import type { Job, Room } from "@/lib/types";
 
@@ -37,6 +38,10 @@ export async function GET(req: NextRequest) {
   const { data: extra } = await sb.from("organizations").select("tiered_quotes_default, flat_pricing").eq("id", job.org_id).maybeSingle();
   const o = { ...(org || {}), ...(extra || {}) } as Record<string, unknown>;
 
+  // A draft also takes the rates set on the customer's record; a saved quote
+  // already carries the ones it was priced with.
+  const priceOrg = saved ? o : orgForCustomer(o, await loadCustomerPricing(sb, job.org_id, job.customer_id));
+
   // A saved quote prints as itself; a draft prints the way the editor would
   // open it (the business's option default, the AI's day estimate).
   const view: Job = saved
@@ -50,11 +55,11 @@ export async function GET(req: NextRequest) {
           estDays: draft?.estDays ?? null,
         }),
         ...(() => {
-          const t = draftTotals(rooms, o, job.property || "", readLaborRate((blob as Record<string, unknown>).laborRate));
+          const t = draftTotals(rooms, priceOrg, job.property || "", readLaborRate((blob as Record<string, unknown>).laborRate));
           return { total: t.total, total_labor: t.labor, total_mat: t.materials, total_hrs: t.hours };
         })(),
       };
-  let html = jobQuotePdfHtml(view, o as Parameters<typeof jobQuotePdfHtml>[1]);
+  let html = jobQuotePdfHtml(view, priceOrg as Parameters<typeof jobQuotePdfHtml>[1]);
   if (!saved) {
     html = html.replace(
       "<body>",

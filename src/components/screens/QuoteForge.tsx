@@ -37,11 +37,12 @@ import { tradeConfig, resolvePrimaryTrade, primaryTradeToRateCategory } from "@/
 import { exportQuotePdf } from "@/lib/export-pdf";
 import { quoteApprovalFromJob } from "@/lib/approval";
 import { resolveTaxMode, type TaxMode } from "@/lib/tax";
-import { priceCascade, rateForRoom, billedMaterial, pricingInputs, parseTradeRates, type PricedRates } from "@/lib/pricing";
+import { priceCascade, rateForRoom, billedMaterial, pricingInputs, type PricedRates } from "@/lib/pricing";
 import { aiClarifyQuestions } from "@/lib/quote-questions-client";
 import { applyAnswers, readAssumptions, type QuoteQuestion } from "@/lib/quote-questions";
 import { readQuoteSettings, readEstDays, readSentTier, readPricedRates, readTierRooms, readFlatPricing, savedMaterialTax } from "@/lib/quote-blob";
 import { customerRateFromHistory, normClient } from "@/lib/customer-rate";
+import { customerPricingFrom, orgForCustomer } from "@/lib/customer-pricing";
 import { buildQuoteSave, dominantTrade } from "@/lib/quote-save";
 import { materialTaxFor, zipTaxMap } from "@/lib/material-tax";
 import Inspector from "./Inspector";
@@ -1161,14 +1162,29 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   // Every price-driving org setting (+ the per-quote overrides) resolves in ONE
   // place — lib/pricing.ts pricingInputs — shared with the printed quote and
   // the AI lead draft, so they can't drift from this preview.
-  const priceIn = pricingInputs(org, { laborRate, minLaborHours, taxMode, priced: pricedRates });
-  // A saved quote priced at rates that are no longer the org's: offer today's.
-  const todayRate = org?.default_rate || 55;
+  // Rates set on this customer's record (lib/customer-pricing.ts) price an
+  // UNPRICED quote (new, or a lead's first build). A saved quote keeps the
+  // rates it was priced with and never picks them up on its own.
+  const customerRates = useStore((s) => s.customerRates);
+  const custPricing = useMemo(() => customerPricingFrom(customerRates, customerId), [customerRates, customerId]);
+  const todayOrg = org ? orgForCustomer(org, custPricing) : org;
+  const unpricedQuote = !editingId || jobs.find((j) => j.id === editingId)?.status === "lead";
+  const quoteOrg = unpricedQuote ? todayOrg : org;
+  const priceIn = pricingInputs(quoteOrg, { laborRate, minLaborHours, taxMode, priced: pricedRates });
+  // A saved quote priced at rates that are no longer today's (the business's,
+  // with this customer's own on top): offer today's.
+  const todayIn = pricingInputs(todayOrg);
+  const todayRate = todayIn.defaultRate;
   const ratesChanged = !!pricedRates && (pricedRates.rate !== todayRate
-    || JSON.stringify(pricedRates.trades ?? null) !== JSON.stringify(parseTradeRates(org?.trade_rates))
-    || (pricedRates.tripFee !== undefined && pricedRates.tripFee !== (org?.trip_fee || 0))
-    || (pricedRates.markupPct !== undefined && pricedRates.markupPct !== (org?.markup_pct || 0))
-    || (pricedRates.taxPct !== undefined && pricedRates.taxPct !== (org?.tax_pct || 0)));
+    || JSON.stringify(pricedRates.trades ?? null) !== JSON.stringify(todayIn.tradeRates)
+    || (pricedRates.tripFee !== undefined && pricedRates.tripFee !== todayIn.tripFee)
+    || (pricedRates.markupPct !== undefined && pricedRates.markupPct !== todayIn.markupPct)
+    || (pricedRates.taxPct !== undefined && pricedRates.taxPct !== todayIn.taxPct)
+    || (minLaborHours === null && pricedRates.minHrs !== undefined && pricedRates.minHrs !== todayIn.minHrs));
+  const useTodayRates = () => setPricedRates({
+    rate: todayIn.defaultRate, trades: todayIn.tradeRates, tripFee: todayIn.tripFee,
+    markupPct: todayIn.markupPct, taxPct: todayIn.taxPct, minHrs: todayIn.minHrs,
+  });
   const { defaultRate, taxPct, tripFee, markupPct } = priceIn;
   const effectiveMinHrs = priceIn.minHrs;
   const effectiveTaxMode: TaxMode = priceIn.taxMode;
@@ -1187,21 +1203,49 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
   // A customer's usual rate (lib/customer-rate.ts): an UNPRICED quote (new, or
   // a lead's first build / AI draft) for a customer whose recent quotes keep a
   // hand-set rate (Keyrenter / GRID at $55) starts at that rate. Once per
-  // customer, never over a rate the owner typed, never on a saved quote.
-  const autoRateKeyRef = useRef<string | null>(null);
+  // customer, never over a rate the owner typed, never on a saved quote, and
+  // not when a labor rate is set on the customer's record (that one wins).
+  const autoRateRef = useRef<{ key: string; quote: string | null; rate: number } | null>(null);
   const [autoRate, setAutoRate] = useState<number | null>(null);
-  const unpricedQuote = !editingId || jobs.find((j) => j.id === editingId)?.status === "lead";
+  const custLaborRate = custPricing?.laborRate ?? null;
   useEffect(() => {
     if (!unpricedQuote) return;
     const key = customerId || normClient(client);
-    if (!key || autoRateKeyRef.current === key) return;
+    const last = autoRateRef.current;
+    if (last && (last.key !== key || last.quote !== editingId || custLaborRate !== null)) {
+      // A guessed rate doesn't follow to another customer.
+      autoRateRef.current = null;
+      setAutoRate(null);
+      if (last.quote === editingId && laborRate === last.rate) { setLaborRate(null); return; }
+    }
+    if (!key || custLaborRate !== null || autoRateRef.current) return;
     const hit = customerRateFromHistory(jobs, { customerId, client, excludeJobId: editingId }, org?.default_rate || 55);
     if (!hit) return;
-    autoRateKeyRef.current = key;
+    // rate 0 = the owner had typed their own, so nothing of ours to take back.
+    autoRateRef.current = { key, quote: editingId, rate: laborRate ? 0 : hit.rate };
     if (laborRate) return;
     setLaborRate(hit.rate);
     setAutoRate(hit.rate);
-  }, [unpricedQuote, customerId, client, jobs, editingId, org?.default_rate, laborRate]);
+  }, [unpricedQuote, customerId, client, jobs, editingId, org?.default_rate, laborRate, custLaborRate]);
+
+  // "This customer's rates are in use": only the ones actually pricing the
+  // quote on screen (a per-quote rate / minimum beats the customer's).
+  const custInUse = custPricing && (unpricedQuote || (!!pricedRates && !ratesChanged)) ? [
+    custPricing.laborRate !== null && !laborRate ? t("custRates.listLabor").replace("{v}", () => usd(priceIn.defaultRate)) : "",
+    custPricing.tripFee !== null ? t("custRates.listTrip").replace("{v}", () => usd(priceIn.tripFee)) : "",
+    custPricing.minLaborHours !== null && minLaborHours === null ? t("custRates.listMin").replace("{v}", String(priceIn.minHrs)) : "",
+    custPricing.markupPct !== null ? t("custRates.listMarkup").replace("{v}", String(priceIn.markupPct)) : "",
+  ].filter(Boolean) : [];
+  const customerRatesNote = custInUse.length ? (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 6, marginTop: 8, fontSize: 14, lineHeight: 1.4, color: "var(--color-primary)" }}>
+      <span style={{ display: "inline-flex", marginTop: 2 }}><Icon name="money" size={14} /></span>
+      <span>
+        {t("qf.customerRates")
+          .replace("{name}", () => useStore.getState().customers.find((c) => c.id === customerId)?.name || client || t("custRates.thisCustomer"))
+          .replace("{list}", () => custInUse.join(" · "))}
+      </span>
+    </div>
+  ) : null;
 
   // Ask the AI for Complete / Premium add-on lines on an all-must-fix quote.
   // Adds go on top of whatever is on screen when the answer lands (the owner
@@ -1355,7 +1399,11 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       };
       let licensedTradesInsp: string[] = [];
       try { licensedTradesInsp = org?.licensed_trades ? JSON.parse(org.licensed_trades) : []; } catch { /* */ }
-      const result = await aiParseInspection(input, rate, licensedTradesInsp, setParseStatus, { spec: specItems, customerName: client || data.client });
+      // The customer was picked in the walkthrough: price with THEIR rate
+      // (this handler's `rate` was read before they were set).
+      const inspOrg = org ? orgForCustomer(org, customerPricingFrom(useStore.getState().customerRates, data.customer_id)) : org;
+      const inspRate = pricingInputs(inspOrg, { laborRate }).rate;
+      const result = await aiParseInspection(input, inspRate, licensedTradesInsp, setParseStatus, { spec: specItems, customerName: client || data.client });
       if (result && result.rooms.length > 0) {
         setParseStatus("Building quote...");
         // Already validated (caps + floors) and labor-calibrated inside the
@@ -2116,7 +2164,7 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
       steps: syncedSteps,
       guideSteps: guide.steps,
       guideState: { customTools, customShop, checkedTools, checkedShop, removedGuideShop },
-      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates, tripFee, markupPct, taxPct }, assumptions, jobFacts },
+      settings: { discount, laborRate, minLaborHours, taxMode, materialTaxPct, materialTaxZip: jobZip, tieredQuote, tierNames, crewSize, estDays: aiEstDays, flatPricing, pricedRates: { rate: defaultRate, trades: priceIn.tradeRates, tripFee, markupPct, taxPct, minHrs: pricingInputs(quoteOrg, { priced: pricedRates }).minHrs }, assumptions, jobFacts },
       pricing: { gt, tl, tm, th, tierTotals, tierBreakdown, headlineKey, hasSplit },
       inspection: inspectionData,
       prev: prevJob ? { blob: jobBlob(prevJob), status: prevJob.status } : null,
@@ -2648,6 +2696,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
             addressId={addressId}
             setAddressId={setAddressId}
           />
+          {customerRatesNote}
         </div>
 
         {/* Voice Walk — camera + mic together, same green as Full Inspection */}
@@ -2941,6 +2990,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
               addressId={addressId}
               setAddressId={setAddressId}
             />
+            {customerRatesNote}
           </div>
           {parsing ? (
             <AiLoadingDisplay status={parseStatus} />
@@ -2990,6 +3040,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
             addressId={addressId}
             setAddressId={setAddressId}
           />
+          {customerRatesNote}
         </div>}
         <AddItemForm
           nr={nr} setNr={setNr} na={na} setNa={setNa} nd={nd} setNd={setNd}
@@ -3101,6 +3152,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           setAddressId={setAddressId}
           compact
         />
+        {customerRatesNote}
       </div>}
       {!templateEdit && contactSource.trim() && (() => {
         const saved = editingId ? jobs.find((j) => j.id === editingId) : null;
@@ -3303,7 +3355,7 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
           {!laborRate && ratesChanged && (
             <span style={{ fontSize: 12, color: "#888", display: "inline-flex", alignItems: "center", gap: 6 }}>
               {t("qf.pricedAt").replace("{rate}", usd(defaultRate))}
-              <button className="bo" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => setPricedRates(null)}>
+              <button className="bo" style={{ fontSize: 12, padding: "2px 8px" }} onClick={useTodayRates}>
                 {t("qf.useTodayRate").replace("{rate}", usd(todayRate))}
               </button>
             </span>

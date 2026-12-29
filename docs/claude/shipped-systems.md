@@ -2,6 +2,21 @@
 
 Moved out of CLAUDE.md to keep it short. One entry per feature: how it works, where the code lives, and the rules to keep.
 
+- **Rates per customer (2026-12-28)** - customer page → **Their rates**
+  (owner/manager; `components/CustomerRatesCard.tsx`): labor $/hr, trip fee,
+  minimum hours, materials markup %. Sales tax is not per customer. Table
+  `customer_rates` (org reads, owner/manager writes), in the store as
+  `customerRates`. **One rule, `lib/customer-pricing.ts`**: a blank field = the
+  business rate; `orgForCustomer(org, rates)` is the org as it prices for that
+  customer, so `pricingInputs` / `draftTotals` are unchanged. A customer labor
+  rate replaces the default AND every trade rate. Keep: it applies **only to
+  unpriced quotes** (new, or a lead's first build) - QuoteForge, the lead draft,
+  and the agent API's draft + draft PDF. Saved quotes keep `pricedRates` (now
+  including `minHrs`); "Use today's prices" on one takes the customer's rates.
+  A rate set here beats the guess from past quotes (`lib/customer-rate.ts`).
+  Matched by `customer_id` only, never by a typed name. Ask Grizz prices no
+  quotes, so it needs nothing.
+
 - **Review card + one ask per person (2026-12-27)** - the automatic review
   text / email links the business's review card (`/review?org&job`), never a
   bare "reply with 1-5 stars" (nothing read those replies). The card puts

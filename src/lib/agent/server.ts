@@ -18,6 +18,7 @@ import { readLaborRate } from "../quote-blob";
 import { orgToday } from "../booking-server";
 import { dispatchNotifications, resolveRecipients } from "../notify-server";
 import { DRAFTS_PER_DAY, draftLeadQuote, draftSummary, draftTotals } from "../lead-draft";
+import { loadCustomerPricing, orgForCustomer } from "../customer-pricing";
 import { addDays, localNow, readBookingSettings } from "../booking";
 import { loadBusyVisits } from "../booking-server";
 import type { Room } from "../types";
@@ -530,7 +531,7 @@ export function draftInFlight(stamp: unknown, now = Date.now()): boolean {
 const draftQuote: Handler = async (ctx, a) => {
   if (!isUuid(a.job_id)) return fail(400, "job_id must be a job id");
   const sb = ctx.supabase;
-  const { data: job } = await sb.from("jobs").select("id, status, rooms, property, client, source")
+  const { data: job } = await sb.from("jobs").select("id, status, rooms, property, client, source, customer_id")
     .eq("id", a.job_id).eq("org_id", ctx.orgId).maybeSingle();
   if (!job) return fail(404, "no such job in this business");
   const blob = tryReadBlob(job.rooms) || {};
@@ -603,7 +604,11 @@ const draftQuote: Handler = async (ctx, a) => {
   const { data: org } = await sb.from("organizations").select(ORG_PRICING).eq("id", ctx.orgId).maybeSingle();
   // Optional columns, read on their own so a missing one can't break the draft.
   const { data: extra } = await sb.from("organizations").select("tiered_quotes_default, flat_pricing").eq("id", ctx.orgId).maybeSingle();
-  const o = { ...(org || {}), ...(extra || {}) } as Parameters<typeof draftSummary>[1] & { flat_pricing?: boolean };
+  // With the rates set on this customer's record, if any.
+  const o = orgForCustomer(
+    { ...(org || {}), ...(extra || {}) } as Parameters<typeof draftSummary>[1] & { flat_pricing?: boolean },
+    await loadCustomerPricing(sb, ctx.orgId, job.customer_id),
+  );
   // The draft's per-quote rate (the customer's usual one), re-read: the AI
   // draft above may have just written it.
   const { data: fresh } = await sb.from("jobs").select("rooms").eq("id", job.id).maybeSingle();

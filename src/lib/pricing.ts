@@ -51,6 +51,10 @@ export interface PricedRates {
   tripFee?: number;
   markupPct?: number;
   taxPct?: number;
+  /** The default minimum hours when it was saved (saves since 2026-12-28, so
+   *  a customer's own minimum stays on their quote); a per-quote override
+   *  still beats it. Absent = the org's current value. */
+  minHrs?: number;
 }
 
 /** Per-quote decisions that beat the org's settings (all optional / nullable). */
@@ -105,7 +109,7 @@ export function pricingInputs(
 ): PricingInputs {
   const priced = o.priced && o.priced.rate > 0 ? o.priced : null;
   const defaultRate = priced ? priced.rate : org?.default_rate || 55;
-  const orgMin = org?.min_labor_hours;
+  const orgMin = priced?.minHrs ?? org?.min_labor_hours;
   return {
     defaultRate,
     rate: o.laborRate && o.laborRate > 0 ? o.laborRate : defaultRate,

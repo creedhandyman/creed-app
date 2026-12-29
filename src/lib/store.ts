@@ -13,6 +13,7 @@ import { applyNotePending, clearNotes, flushNotes, notePendingCount, onNotesChan
 import { isNetworkError } from "./net-error";
 import { flushWoQueue, applyWoPending, woPendingCount, clearWoQueue } from "./wo-queue";
 import { jobSerial } from "./job-serial";
+import { listCustomerRates, writeCustomerRates, type CustomerPricing, type CustomerRatesRow } from "./customer-pricing";
 import type {
   Organization,
   Profile,
@@ -166,6 +167,12 @@ interface AppState {
   membershipPlans: MembershipPlan[];
   customerMemberships: CustomerMembership[];
   equipment: Equipment[];
+  /** Rates set on individual customers (lib/customer-pricing.ts). Everyone who
+   *  quotes reads them; only owners/managers write. */
+  customerRates: CustomerRatesRow[];
+  /** Save one customer's rates (all blank = back to the business rates).
+   *  false = not saved (a toast says why). */
+  saveCustomerRates: (customerId: string, rates: CustomerPricing) => Promise<boolean>;
   /** Flip Mode projects (owner/manager only — RLS returns none to crew). */
   flipProjects: FlipProject[];
   /** Live crew locations (owner/manager only — one row per tech, sent while
@@ -268,7 +275,7 @@ const EMPTY_COLLECTIONS = {
   customers: [], addresses: [], profiles: [], pendingMembers: [], jobs: [], timeEntries: [],
   reviews: [], referrals: [], schedule: [], payHistory: [], receipts: [],
   questPayouts: [], timeOffRequests: [], recurringJobs: [], reviewRequests: [],
-  membershipPlans: [], customerMemberships: [], equipment: [], flipProjects: [], crewLocations: [], notifications: [],
+  membershipPlans: [], customerMemberships: [], equipment: [], customerRates: [], flipProjects: [], crewLocations: [], notifications: [],
 };
 
 /** Placeholder user for a signed-in account that has no profile row yet.
@@ -503,6 +510,7 @@ export const useStore = create<AppState>((set, get) => ({
   membershipPlans: [],
   customerMemberships: [],
   equipment: [],
+  customerRates: [],
   flipProjects: [],
   crewLocations: [],
   notifications: [],
@@ -628,6 +636,9 @@ export const useStore = create<AppState>((set, get) => ({
     const crewLocP: Promise<CrewLocation[] | null> = orgFilter && (role === "owner" || role === "manager")
       ? settle(db.get<CrewLocation>("crew_locations", orgFilter, { strict: true }))
       : Promise.resolve([]);
+    // Per-customer rates: same treatment (a missing customer_rates table keeps
+    // the prior list and never blocks sync).
+    const ratesP = orgId ? listCustomerRates(supabase, orgId) : Promise.resolve([]);
     const results = await Promise.all([
       settle(db.get<Customer>("customers", orgFilter, { strict: true })),
       settle(db.get<Address>("addresses", orgFilter, { strict: true })),
@@ -694,6 +705,8 @@ export const useStore = create<AppState>((set, get) => ({
     const membershipPlansF = membershipPlans ?? cur.membershipPlans;
     const customerMembershipsF = customerMemberships ?? cur.customerMemberships;
     const equipmentF = equipment ?? cur.equipment;
+    const customerRates = await ratesP;
+    const customerRatesF = customerRates ?? cur.customerRates;
     const flipProjects = await flipP;
     const flipProjectsF = flipProjects ?? cur.flipProjects;
     const crewLocations = await crewLocP;
@@ -717,6 +730,7 @@ export const useStore = create<AppState>((set, get) => ({
       timeEntries: applyPending("time_entries", timeEntriesF),
       reviews: reviewsF, referrals: referralsF, schedule: scheduleF, payHistory: payHistoryF, receipts: receiptsF, questPayouts: questPayoutsF, timeOffRequests: timeOffRequestsF, recurringJobs: recurringJobsF, reviewRequests: reviewRequestsF,
       membershipPlans: membershipPlansF, customerMemberships: customerMembershipsF, equipment: equipmentF,
+      customerRates: customerRatesF,
       flipProjects: flipProjectsF,
       // Not in the offline snapshot: other people's positions aren't kept on
       // the device, and an old "live" dot is worse than none.
@@ -744,7 +758,7 @@ export const useStore = create<AppState>((set, get) => ({
       void saveSnapshot(userId, orgId, {
         customers: customersF, addresses: addressesF, profiles: profilesF, jobs: jobsF, timeEntries: timeEntriesF,
         reviews: reviewsF, referrals: referralsF, schedule: scheduleF, payHistory: payHistoryF, receipts: receiptsF, questPayouts: questPayoutsF, timeOffRequests: timeOffRequestsF, recurringJobs: recurringJobsF, reviewRequests: reviewRequestsF,
-        membershipPlans: membershipPlansF, customerMemberships: customerMembershipsF, equipment: equipmentF, flipProjects: flipProjectsF, notifications: notificationsF,
+        membershipPlans: membershipPlansF, customerMemberships: customerMembershipsF, equipment: equipmentF, customerRates: customerRatesF, flipProjects: flipProjectsF, notifications: notificationsF,
       });
     }
     // Also refresh org data (picks up Stripe changes, site updates, etc.).
@@ -893,12 +907,25 @@ export const useStore = create<AppState>((set, get) => ({
     return null;
   },
 
+  saveCustomerRates: async (customerId, rates) => {
+    const orgId = get().user?.org_id;
+    if (!orgId) return false;
+    const r = await writeCustomerRates(supabase, orgId, customerId, rates, get().user?.id);
+    if (!r.ok) {
+      get().showToast(t("custRates.saveFailed").replace("{error}", r.error), "error");
+      return false;
+    }
+    set({ customerRates: [...get().customerRates.filter((x) => x.customer_id !== customerId), ...(r.row ? [r.row] : [])] });
+    return true;
+  },
+
   deleteCustomer: async (id) => {
     await db.del("customers", id);
     set({
       customers: get().customers.filter((c) => c.id !== id),
       // Address rows cascade-delete in Postgres; mirror that locally.
       addresses: get().addresses.filter((a) => a.customer_id !== id),
+      customerRates: get().customerRates.filter((r) => r.customer_id !== id),
     });
     return true;
   },

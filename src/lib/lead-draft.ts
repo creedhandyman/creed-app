@@ -21,6 +21,7 @@ import { dispatchNotifications } from "./notify-server";
 import { tryReadBlob } from "./job-blob";
 import { TIER_KEYS, TIER_NAME, itemInTier, shouldOfferTiers, visibleTiers, type TierKey } from "./tiers";
 import { customerRateFromHistory, normClient, type RateHistoryJob } from "./customer-rate";
+import { loadCustomerPricing, orgForCustomer } from "./customer-pricing";
 import { usd } from "@/lib/money";
 
 /** Most AI drafts per business per day — a public form can't run up the bill.
@@ -199,11 +200,16 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   // The customer's material spec, when the lead is tied to a customer that
   // has one (service role: filtered by org + customer explicitly).
   const spec = await loadSpecForCustomer(supabase, orgId, (first as { customer_id?: string | null }).customer_id);
-  // The customer's usual hand-set rate (Keyrenter / GRID at $55) from their
-  // recent quotes: the draft is priced at it, like the editor does.
   const f = first as { customer_id?: string | null; client?: string | null };
-  const usualRate = await customerUsualRate(supabase, orgId, jobId, f.customer_id, lead.client || f.client, org.default_rate || 55);
-  const result = await aiParsePdf(text, images, usualRate || org.default_rate || 55, licensedTrades, extractZip(lead.property), undefined, {
+  // Rates set on the customer's record price the draft, like the editor does.
+  const custPricing = await loadCustomerPricing(supabase, orgId, f.customer_id);
+  const priceOrg = orgForCustomer(org, custPricing);
+  // No labor rate on their record: the usual hand-set one (Keyrenter / GRID at
+  // $55) from their recent quotes, if there is one.
+  const usualRate = custPricing?.laborRate
+    ? null
+    : await customerUsualRate(supabase, orgId, jobId, f.customer_id, lead.client || f.client, org.default_rate || 55);
+  const result = await aiParsePdf(text, images, usualRate || priceOrg.default_rate || 55, licensedTrades, extractZip(lead.property), undefined, {
     getCorrections: async () => {
       // Newest first, like the app's own read — the calibration and the
       // grounding both treat the first row seen as the latest word.
@@ -239,7 +245,7 @@ export async function draftLeadQuote(supabase: SupabaseClient, lead: {
   }, { spec, customerName: lead.client });
   if (!result?.rooms?.length) return { ok: false, reason: "AI returned nothing" };
   const rooms = validateQuote(result.rooms, { skipCaps: true });
-  const totals = draftTotals(rooms, org, lead.property, usualRate);
+  const totals = draftTotals(rooms, priceOrg, lead.property, usualRate);
   const total = totals.total;
 
   // Write onto the lead — only while it's still an untouched lead (the owner
