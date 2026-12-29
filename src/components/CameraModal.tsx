@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { useStore } from "@/lib/store";
-import { trackHasTorch, findTorchDeviceId } from "@/lib/torch";
+import { trackHasTorch, videoHint, describeLens, switchToFlashLens, swapToLens, setTrackZoom } from "@/lib/torch";
 
 export interface CameraModalProps {
   open: boolean;
@@ -37,7 +37,7 @@ export interface CameraModalProps {
   allowLibrary?: boolean;
   /** Header label, e.g. "Receipt" or "Quick Quote photo". */
   title?: string;
-  /** Longest-edge cap for the saved JPEG. Default 1600. */
+  /** Longest-edge cap for the saved JPEG. Default 1600 (inspection and job photos ask for 2560). */
   maxSize?: number;
   /** JPEG quality 0–1. Default 0.8. */
   quality?: number;
@@ -65,6 +65,12 @@ export function CameraModal({
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [busy, setBusy] = useState(false); // mid-capture (encoding)
   const [shotCount, setShotCount] = useState(0);
+  // Wide view (0.5x): shown only when this phone really offers it (zoom below
+  // 1, or a separate lens named as wide). `lens` remembers which lens is the
+  // normal one (flash lens when found) and which is the wide one.
+  const [wideAvail, setWideAvail] = useState(false);
+  const [wideOn, setWideOn] = useState(false);
+  const lens = useRef<{ current: string; normal: string; wide: string; wideMin: number | null }>({ current: "", normal: "", wide: "", wideMin: null });
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -73,64 +79,62 @@ export function CameraModal({
     setReady(false);
     setTorchOn(false);
     setTorchAvailable(false);
+    setWideAvail(false);
+    setWideOn(false);
   }, []);
 
-  // A caller that keeps more than the default 1600px (receipts) needs a
-  // sharper stream too: without a size hint phones hand back 640x480, too soft
-  // to read a receipt's small print. `ideal` never fails on a lesser camera.
-  const sharp = maxSize > 1600 ? { width: { ideal: 3840 }, height: { ideal: 2160 } } : {};
+  // Always ask for a sharp stream: with no size hint phones hand back 640x480
+  // and every photo is soft. `ideal` never fails on a lesser camera.
+  const sharp = videoHint(maxSize);
+
+  const show = useCallback(async (stream: MediaStream) => {
+    streamRef.current = stream;
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream;
+      videoRef.current.muted = true;
+      await videoRef.current.play().catch(() => {});
+    }
+  }, []);
 
   const startStream = useCallback(async (mode: Facing) => {
     setError(null);
     setReady(false);
+    setWideAvail(false);
+    setWideOn(false);
     // Tear down any prior stream first (e.g. when flipping cameras).
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      let stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: mode }, ...sharp },
         audio: false,
       });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.muted = true;
-        await videoRef.current.play().catch(() => {});
-      }
-      const hasTorch = trackHasTorch(stream.getVideoTracks()[0]);
-      setTorchAvailable(hasTorch);
+      await show(stream);
+      let info = describeLens(stream);
+      let wide = info.wideMin && info.id ? { id: info.id, min: info.wideMin as number | null } : null;
+      setTorchAvailable(info.torch);
       setReady(true);
 
-      // If this rear lens can't drive the flash, hunt for a sibling rear lens
-      // that can and swap to it in place (the preview is already live). Galaxy
-      // phones expose the torch on only one of their rear lenses, which is
-      // usually NOT the one facingMode auto-selects. Guarded by stream identity
-      // so a flip/close mid-probe doesn't clobber the active camera.
-      if (mode === "environment" && !hasTorch) {
-        const torchId = await findTorchDeviceId();
-        if (torchId && streamRef.current === stream) {
-          try {
-            const better = await navigator.mediaDevices.getUserMedia({
-              video: { deviceId: { exact: torchId }, ...sharp },
-              audio: false,
-            });
-            if (streamRef.current === stream) {
-              streamRef.current = better;
-              if (videoRef.current) {
-                videoRef.current.srcObject = better;
-                videoRef.current.muted = true;
-                await videoRef.current.play().catch(() => {});
-              }
-              stream.getTracks().forEach((t) => t.stop());
-              setTorchAvailable(true);
-            } else {
-              better.getTracks().forEach((t) => t.stop());
-            }
-          } catch {
-            /* keep the current lens */
-          }
+      // This rear lens can't drive the flash. Galaxy-type phones put the torch
+      // on only one rear lens, usually not the one facingMode picks, and refuse
+      // a second open camera, so switchToFlashLens lets go of this one BEFORE
+      // it looks at the others (and gets a camera back if none has a flash).
+      if (mode === "environment" && !info.torch) {
+        setReady(false);
+        const started = stream;
+        const r = await switchToFlashLens(started, sharp);
+        if ((streamRef.current as MediaStream | null) !== started) {
+          // Closed / flipped mid-search: drop whatever the search opened.
+          r.video?.getTracks().forEach((t) => t.stop());
+          return;
         }
+        if (r.video) { stream = r.video; await show(stream); info = describeLens(stream); setTorchAvailable(r.torch); }
+        else if (!started.getVideoTracks().some((t) => t.readyState === "live")) throw new Error("camera lost");
+        wide = info.wideMin && info.id ? { id: info.id, min: info.wideMin } : r.wide;
+        setReady(true);
       }
+      lens.current = { current: info.id, normal: info.id, wide: wide?.id || "", wideMin: wide?.min ?? null };
+      setWideAvail(mode === "environment" && !!wide?.id);
     } catch (err) {
       console.warn("Camera unavailable:", err);
       setError(
@@ -141,6 +145,40 @@ export function CameraModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maxSize]);
+
+  // Wide view on/off: zoom below 1 on the same lens, or swap to the wide lens
+  // (and back to the flash lens for 1x).
+  const toggleWide = useCallback(async () => {
+    const L = lens.current;
+    const on = !wideOn;
+    const target = on ? L.wide : L.normal;
+    let stream = streamRef.current;
+    if (!stream || !target) return;
+    try {
+      if (target !== L.current) {
+        setReady(false);
+        const r = await swapToLens(stream, target, L.current, sharp);
+        if (!r.video) throw new Error("camera lost");
+        stream = r.video;
+        await show(stream);
+        setReady(true);
+        if (!r.ok) throw new Error("wide lens refused");
+        L.current = target;
+      }
+      const track = stream.getVideoTracks()[0];
+      if (L.wideMin && !(await setTrackZoom(track, on ? L.wideMin : 1)) && on) throw new Error("zoom refused");
+      setWideOn(on);
+      setTorchAvailable(trackHasTorch(track));
+      setTorchOn(false);
+    } catch (e) {
+      console.warn("Wide view failed:", e);
+      setWideAvail(false);
+      setWideOn(false);
+      setReady(!!streamRef.current);
+      useStore.getState().showToast("Wide view isn't available on this camera", "info");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wideOn, maxSize]);
 
   // Open / close lifecycle. We key only off `open` so the stream isn't torn
   // down and rebuilt on unrelated re-renders; `facing` restarts go through
@@ -312,6 +350,25 @@ export function CameraModal({
           <Icon name="close" size={20} color="#fff" />
         </button>
         <div style={{ fontFamily: "Oswald", fontSize: 17, letterSpacing: ".04em" }}>{title}</div>
+        <div style={{ display: "flex", gap: 8, width: 38 + (wideAvail ? 46 : 0), justifyContent: "flex-end" }}>
+        {wideAvail && (
+          <button
+            onClick={toggleWide}
+            aria-label={wideOn ? "Normal view" : "Wide view"}
+            title={wideOn ? "Wide view on" : "Wide view off"}
+            style={{
+              ...circleBtn,
+              width: 38,
+              height: 38,
+              fontFamily: "Oswald",
+              fontSize: 13,
+              color: wideOn ? "#1a1a1a" : "#fff",
+              background: wideOn ? "rgba(255,204,0,0.95)" : "rgba(255,255,255,0.12)",
+            }}
+          >
+            0.5×
+          </button>
+        )}
         {torchAvailable ? (
           <button
             onClick={toggleTorch}
@@ -328,6 +385,7 @@ export function CameraModal({
         ) : (
           <div style={{ width: 38 }} />
         )}
+        </div>
       </div>
 
       {/* Preview / error */}

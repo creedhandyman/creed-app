@@ -7,7 +7,10 @@ import { voiceRecorder } from "@/lib/voice-recorder";
 import { useStore } from "@/lib/store";
 import { ROOM_PRESETS } from "./screens/Inspector";
 import { Icon } from "./Icon";
-import { trackHasTorch, findTorchDeviceId } from "@/lib/torch";
+import { trackHasTorch, videoHint, describeLens, switchToFlashLens, swapToLens, setTrackZoom } from "@/lib/torch";
+
+// Ask the phone for a sharp preview (2560px wide) so photos aren't 640x480.
+const VW_HINT = videoHint(2560);
 
 /* ── Web Speech API typing — narrow declarations so we don't pull in the
    full DOM lib type for every browser variant. ──────────────────────── */
@@ -347,6 +350,12 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
   const [uploading, setUploading] = useState(0);
   const [torchAvailable, setTorchAvailable] = useState(true);
   const [torchOn, setTorchOn] = useState(false);
+  // Wide view (0.5x), shown only when the phone really offers it, and
+  // "switching lens" while the flash / wide lens is being opened.
+  const [wideAvail, setWideAvail] = useState(false);
+  const [wideOn, setWideOn] = useState(false);
+  const [lensBusy, setLensBusy] = useState(false);
+  const lensRef = useRef<{ current: string; normal: string; wide: string; wideMin: number | null }>({ current: "", normal: "", wide: "", wideMin: null });
 
   // Live-elapsed clock for the recording display
   const [nowTick, setNowTick] = useState(0);
@@ -442,6 +451,11 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
      a stream we can use for both the camera <video> AND for
      MediaRecorder via the audio track. Web Speech then runs
      independently using the system mic. */
+  // A new video-only stream + the live stream's audio tracks, so swapping the
+  // lens never touches the audio the recorder is reading.
+  const withAudio = (video: MediaStream, from: MediaStream | null) =>
+    new MediaStream([...video.getVideoTracks(), ...(from?.getAudioTracks() || [])]);
+
   const startCameraAndRecorder = useCallback(async () => {
     setCameraError(null);
     // Drop any stale pointer until THIS recorder's chunk array exists, so the
@@ -450,7 +464,7 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
     liveChunksRef.current = [];
     try {
       let stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: { facingMode: { ideal: "environment" }, ...VW_HINT },
         audio: true,
       });
       streamRef.current = stream;
@@ -461,40 +475,11 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
         await videoRef.current.play().catch(() => {});
       }
       setCameraOn(true);
-      // Torch lives on only one rear lens on multi-lens phones, usually not the
-      // one facingMode picks. If ours can't drive the flash, hunt for a lens
-      // that can and re-open it WITH audio (so the recorder below binds to the
-      // final stream). Done before the MediaRecorder block on purpose; guarded
-      // by stream identity so a Stop mid-probe doesn't clobber anything.
-      let hasTorch = trackHasTorch(stream.getVideoTracks()[0]);
-      if (!hasTorch) {
-        const torchId = await findTorchDeviceId();
-        if (torchId && streamRef.current === stream) {
-          try {
-            const better = await navigator.mediaDevices.getUserMedia({
-              video: { deviceId: { exact: torchId } },
-              audio: true,
-            });
-            if (streamRef.current === stream) {
-              stream.getTracks().forEach((t) => t.stop());
-              stream = better;
-              streamRef.current = stream;
-              if (videoRef.current) {
-                videoRef.current.srcObject = stream;
-                videoRef.current.muted = true;
-                await videoRef.current.play().catch(() => {});
-              }
-              hasTorch = true;
-            } else {
-              better.getTracks().forEach((t) => t.stop());
-            }
-          } catch {
-            /* keep the original stream */
-          }
-        }
-      }
-      setTorchAvailable(hasTorch);
+      let info = describeLens(stream);
+      setTorchAvailable(info.torch);
       setTorchOn(false);
+      setWideAvail(false);
+      setWideOn(false);
 
       // Start MediaRecorder on JUST the audio track from the same stream.
       if (typeof MediaRecorder !== "undefined" && stream.getAudioTracks().length > 0) {
@@ -541,6 +526,41 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
           console.warn("MediaRecorder start failed:", err);
         }
       }
+
+      // The recorder is already running on this stream's AUDIO track, so
+      // nothing below can delay or cut the narration: lens work only ever
+      // touches the VIDEO track and splices the new one in beside the same audio.
+      let wide = info.wideMin && info.id ? { id: info.id, min: info.wideMin as number | null } : null;
+      if (!info.torch) {
+        // This rear lens can't drive the flash. Phones put the torch on one
+        // lens and refuse a second open camera, so release this one FIRST,
+        // look at the others, and get a camera back if none has a flash.
+        setLensBusy(true);
+        const r = await switchToFlashLens(stream, VW_HINT);
+        if (streamRef.current !== stream) {
+          r.video?.getTracks().forEach((t) => t.stop()); // stopped mid-search
+          return;
+        }
+        if (r.video) {
+          stream = withAudio(r.video, stream);
+          streamRef.current = stream;
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            videoRef.current.muted = true;
+            await videoRef.current.play().catch(() => {});
+          }
+          info = describeLens(stream);
+          setTorchAvailable(r.torch);
+        } else if (!stream.getVideoTracks().some((t) => t.readyState === "live")) {
+          setCameraError("Camera unavailable. Narration is still recording; use the file picker for photos.");
+          setCameraOn(false);
+          setTorchAvailable(false);
+        }
+        wide = info.wideMin && info.id ? { id: info.id, min: info.wideMin } : r.wide;
+        setLensBusy(false);
+      }
+      lensRef.current = { current: info.id, normal: info.id, wide: wide?.id || "", wideMin: wide?.min ?? null };
+      setWideAvail(!!wide?.id && streamRef.current === stream);
     } catch (err) {
       console.warn("getUserMedia(audio+video) failed:", err);
       setCameraError(
@@ -550,6 +570,7 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
       );
       setCameraOn(false);
       setTorchAvailable(false);
+      setLensBusy(false);
     }
   }, []);
 
@@ -567,6 +588,9 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
     setCameraOn(false);
     setTorchAvailable(true);
     setTorchOn(false);
+    setWideAvail(false);
+    setWideOn(false);
+    setLensBusy(false);
   }, []);
 
   /** Stop the recorder and wait for its onstop to fold chunks into
@@ -612,6 +636,44 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
       useStore.getState().showToast(`Flash not available on this camera${name}`, "info");
     }
   }, [torchOn]);
+
+  // Wide view on/off: zoom below 1 on the same lens, or swap to the wide lens
+  // (and back to the flash lens for 1x). Only the video track changes; the
+  // recording keeps running on the same audio.
+  const toggleWide = useCallback(async () => {
+    const L = lensRef.current;
+    const on = !wideOn;
+    const target = on ? L.wide : L.normal;
+    let stream = streamRef.current;
+    if (!stream || !target) return;
+    setLensBusy(true);
+    try {
+      if (target !== L.current) {
+        const r = await swapToLens(stream, target, L.current, VW_HINT);
+        if (!r.video) throw new Error("camera lost");
+        stream = withAudio(r.video, stream);
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.muted = true;
+          await videoRef.current.play().catch(() => {});
+        }
+        if (!r.ok) throw new Error("wide lens refused");
+        L.current = target;
+      }
+      const track = stream.getVideoTracks()[0];
+      if (L.wideMin && !(await setTrackZoom(track, on ? L.wideMin : 1)) && on) throw new Error("zoom refused");
+      setWideOn(on);
+      setTorchAvailable(trackHasTorch(track));
+      setTorchOn(false);
+    } catch (e) {
+      console.warn("Wide view failed:", e);
+      setWideAvail(false);
+      setWideOn(false);
+      useStore.getState().showToast("Wide view isn't available on this camera", "info");
+    }
+    setLensBusy(false);
+  }, [wideOn]);
 
   /* ── Pause/resume bookkeeping for the current room recording ─────── */
   const beginSegment = useCallback(() => {
@@ -1108,6 +1170,11 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
                 display: cameraOn ? "block" : "none",
               }}
             />
+            {lensBusy && (
+              <div style={{ position: "absolute", color: "#ddd", fontSize: 14, background: "rgba(0,0,0,0.6)", padding: "6px 12px", borderRadius: 10 }}>
+                Switching lens… still recording
+              </div>
+            )}
             {!cameraOn && (
               <div style={{ color: "#bbb", fontSize: 14, padding: 16, textAlign: "center" }}>
                 {cameraError || "Starting camera…"}
@@ -1152,6 +1219,28 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
                     <span style={{ background: "rgba(0,0,0,0.5)", color: "#fff", fontSize: 13, fontFamily: "Oswald", padding: "3px 8px", borderRadius: 12 }}>
                       {checkedSet.size}/{items.length}
                     </span>
+                  )}
+                  {cameraOn && wideAvail && (
+                    <button
+                      onClick={toggleWide}
+                      disabled={lensBusy}
+                      aria-label={wideOn ? "Normal view" : "Wide view"}
+                      title={wideOn ? "Wide view on" : "Wide view off"}
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: "50%",
+                        border: "none",
+                        background: wideOn ? "rgba(255,204,0,0.95)" : "rgba(0,0,0,0.55)",
+                        color: wideOn ? "#1a1a1a" : "#fff",
+                        fontFamily: "Oswald",
+                        fontSize: 12,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      0.5×
+                    </button>
                   )}
                   {cameraOn && torchAvailable && (
                     <button
@@ -1254,7 +1343,7 @@ export default function VoiceWalk({ property, client: _client, rooms, onComplete
             </button>
             <button
               onClick={snapFromVideo}
-              disabled={!cameraOn || uploading > 0}
+              disabled={!cameraOn || uploading > 0 || lensBusy}
               aria-label="Snap photo"
               style={{
                 justifySelf: "center",

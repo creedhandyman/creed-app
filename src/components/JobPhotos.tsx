@@ -6,7 +6,7 @@
  * and the X to remove it (owner / manager — the parent passes onRemove).
  * Used on the job's detail card and on its Receipts & photos screen.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { readBlob } from "@/lib/job-blob";
 import { t } from "@/lib/i18n";
 import { uploadJobPhotos, type JobPhotoTag } from "@/lib/job-photo-upload";
@@ -37,6 +37,7 @@ export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Pr
   const [tag, setTag] = useState<JobPhotoTag>(() =>
     defaultPhotoTag(photos, Array.isArray(blob.workOrder) ? (blob.workOrder as { done?: boolean }[]) : [], status) ?? "after");
   const [cam, setCam] = useState(false);
+  const nativeCam = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
 
   const upload = async (files: File[]) => {
@@ -67,6 +68,9 @@ export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Pr
         <div style={{ display: "flex", gap: 7, marginBottom: photos.length + waiting.length ? 10 : 0 }}>
           <button type="button" className="bb" style={btn} onClick={() => setCam(true)}>
             <Icon name="camera" size={15} /> {t("jobs.takePhoto")}
+          </button>
+          <button type="button" className="bo" style={btn} onClick={() => nativeCam.current?.click()} title={t("common.phoneCameraHint")}>
+            <Icon name="smartphone" size={15} /> {t("common.phoneCamera")}
           </button>
           <button type="button" className="bo" style={btn} onClick={pickFromLibrary}>
             <Icon name="upload" size={15} /> {t("common.upload")}
@@ -108,7 +112,10 @@ export default function JobPhotos({ jobId, rooms, status, onRemove, onView }: Pr
           </div>
         )}
       </div>
-      <CameraModal open={cam} onClose={() => setCam(false)} onCapture={(fs) => void upload(fs)} multiple title={camTitle} />
+      <CameraModal open={cam} onClose={() => setCam(false)} onCapture={(fs) => void upload(fs)} multiple title={camTitle} maxSize={2560} quality={0.85} />
+      {/* The phone's own camera app: full quality, real flash, wide lens. */}
+      <input ref={nativeCam} type="file" accept="image/*" capture="environment" style={{ display: "none" }}
+        onChange={(e) => { const fs = Array.from(e.target.files || []); e.target.value = ""; if (fs.length) void upload(fs); }} />
     </div>
   );
 }

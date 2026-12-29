@@ -2293,3 +2293,15 @@ A saved inspection (job status `inspection`) can be sent to the customer as its 
 ## Voice Walk photos: one home each (2026-12-29)
 
 `lib/voicewalk-photos.ts` owns where Voice Walk photos land. The AI (`processVoiceWalkRoom`, parser.ts) now answers with photo NUMBERS, never URLs; code maps them (bad numbers ignored). Each photo shows once, under the worse-condition item; a Fair/Poor/Damaged item that would have none keeps one shared photo. Photos the AI didn't place go under an "Other photos" item (condition S) so none is lost. The Inspector re-record merge runs `assignPhotosOnce` over the room, and the quote gallery (QuoteForge `handleInspectionComplete`) skips repeated urls (older saved inspections still list repeats; nothing in the database was changed).
+
+## Camera: sharp photos, working flash, wide view (2026-12-29)
+
+UNTESTED on a real phone when shipped (see open steps below). All lens logic lives in `lib/torch.ts`; `CameraModal` and `VoiceWalk` call it, don't re-inline it.
+
+- Sharp: every in-app camera stream now asks for a size (`videoHint`, `ideal`, so a weak camera still works). Before, only receipts did, so inspection + job photos were 640x480. Inspector and job photos keep 2560px (`maxSize` 2560 on CameraModal; `uploadJobPhotos` only shrinks files over 1.5 MB, to 2560px / 0.85).
+- Phone camera button (smartphone icon): Inspector item rows and the Jobs photo panel have a `capture="environment"` file input that opens the phone's own camera app (full quality, real flash, its own 0.5x).
+- Flash: `switchToFlashLens` STOPS the live video track before probing the other rear lenses (phones refuse two open cameras; the old probe ran while the preview was live and its error was swallowed), and reopens a camera if none has a torch. The lens that worked is remembered in localStorage `c_torch_cam` and tried first.
+- Voice Walk: audio is never touched. The recorder starts right after the first `getUserMedia` (it no longer waits for the lens hunt); lens swaps open VIDEO-ONLY streams and splice them next to the same audio tracks (`withAudio`).
+- Wide view (0.5x button): shown only if a lens reports `zoom.min < 1` (applied with `applyConstraints`), or a separate back lens whose own label says ultra/wide. If the flash lens and the wide lens differ, the button swaps lens (and back to the flash lens for 1x); a refusal hides the button.
+- Known limits: iOS has no web torch or zoom (buttons stay hidden; use the phone-camera button there). Most Android builds label lenses only "camera2 N, facing back", so a separate wide lens is rarely detectable by name; zoom < 1 is the main path.
+

@@ -1583,6 +1583,19 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
           onCapture={handleCapturedFiles}
           multiple
           title="Inspection photo"
+          maxSize={2560}
+          quality={0.88}
+        />
+        {/* The phone's own camera app: full resolution, its real flash and
+            wide (0.5x) lens. One shot per tap; handlePhotoSelect compresses
+            and uploads it like any other photo. */}
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          style={{ display: "none" }}
+          onChange={handlePhotoSelect}
         />
         <input
           ref={fileRef}
@@ -1907,6 +1920,28 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
                   }}
                 >
                   <Icon name="camera" size={16} />
+                </button>
+                <button
+                  onClick={() => {
+                    // Same synchronous stamp as the camera button.
+                    photoTargetRef.current = { room: currentRoomIdx, item: itemIdx };
+                    cameraRef.current?.click();
+                  }}
+                  disabled={uploadCount > 0}
+                  title={tr("common.phoneCameraHint")}
+                  aria-label={tr("common.phoneCamera")}
+                  style={{
+                    background: "none",
+                    padding: "2px 4px",
+                    color: "#888",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 2,
+                    fontSize: 11,
+                    fontFamily: "Oswald",
+                  }}
+                >
+                  <Icon name="smartphone" size={16} />
                 </button>
                 <button
                   onClick={() => {
