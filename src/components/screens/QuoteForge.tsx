@@ -1501,9 +1501,13 @@ export default function QuoteForge({ setPage, editJobId, clearEditJob }: Props) 
     // session) doubled the gallery. Any in-progress photos from a previous
     // unrelated quote shouldn't bleed in.
     const inspectionPhotos: { url: string; label: string; type: "before" | "after" | "work" }[] = [];
+    // Each photo once, even if older saved inspections list it under several items.
+    const seenPhoto = new Set<string>();
     (data.rooms || []).forEach((room) => {
       (room.items || []).forEach((item) => {
         (item.photos || []).forEach((url) => {
+          if (seenPhoto.has(url)) return;
+          seenPhoto.add(url);
           inspectionPhotos.push({ url, label: `${room.name} — ${item.name}`, type: "before" });
         });
       });

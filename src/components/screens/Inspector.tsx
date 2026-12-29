@@ -10,6 +10,7 @@ import AiNote from "../AiNote";
 import CameraModal from "../CameraModal";
 import VoiceWalk, { type VoiceWalkResult, type VoiceWalkRoomStatus } from "../VoiceWalk";
 import { aiParseVoiceWalkRoom } from "@/lib/parser";
+import { assignPhotosOnce } from "@/lib/voicewalk-photos";
 import { spokenDims } from "@/lib/voice-measure";
 import { tradeConfig, resolvePrimaryTrade } from "@/lib/trades";
 import VoiceWalkTip from "../VoiceWalkTip";
@@ -1046,7 +1047,9 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
             };
           });
           const extra = items.filter((it) => !existingNames.has(it.name.toLowerCase()));
-          return { ...r, items: [...merged, ...extra] };
+          // A second take of the room must not bring repeats back: one home
+          // per photo across the whole room (lib/voicewalk-photos.ts).
+          return { ...r, items: assignPhotosOnce([...merged, ...extra]) };
         }));
       } else {
         useStore.getState().showToast(`AI couldn't categorize "${roomName}" — checklist scaffold kept.`, "warning");

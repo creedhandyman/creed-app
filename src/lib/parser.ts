@@ -1,4 +1,5 @@
 import type { Room, RoomItem, Material, InspectionRoom } from "./types";
+import { placeRoomPhotos } from "./voicewalk-photos";
 import { db, supabase } from "./supabase";
 import { apiFetch } from "./api";
 import { readByIds } from "./big-reads";
@@ -2767,7 +2768,8 @@ type VoiceWalkItem = {
   name?: string;
   condition?: string;
   notes?: string;
-  photos?: string[];
+  /** Photo NUMBERS from the captions (1, 2, ...), never URLs. */
+  photos?: unknown[];
 };
 
 /**
@@ -2878,7 +2880,7 @@ async function processVoiceWalkRoom(
     }
     content.push({
       type: "text",
-      text: `Photo ${i + 1} — captured at +${fmtTime(p.tsRelativeMs)} — ${p.url}`,
+      text: `Photo ${i + 1} — captured at +${fmtTime(p.tsRelativeMs)}`,
     });
   });
 
@@ -2894,7 +2896,7 @@ For each produced item:
   - "P" — Poor. Needs attention: "broken", "doesn't work", "missing", "loose", "leaking", "torn", "cracked".
   - "D" — Damaged. Urgent / safety / major: "shattered", "rotted", "exposed wires", "fell off", "hazard", "water damage".
 - "notes": A clean, professional 1–2 sentence finding suitable for an inspection report. NOT the full transcript verbatim — extract just what's relevant to this item, fix grammar, expand abbreviations, drop filler ("um", "okay so", "this thing is"). Preserve specific details (sizes, locations, quantities, colors) when stated.
-- "photos": array of photo URLs that show this item. Match by what's visible in the photo and by what was being said around the time the photo was captured (the photo captions tell you when). A photo can belong to multiple items if appropriate; an item can have zero photos if it was only spoken about.
+- "photos": array of photo NUMBERS (the N in "Photo N", e.g. [1, 4]) that show this item. Match by what's visible in the photo and by what was being said around the time the photo was captured (the photo captions tell you when). Give each photo to ONE item only: the single item it shows best. Never repeat a photo number across items. Use only numbers that exist. An item can have zero photos if it was only spoken about.
 
 RULES:
 - DO NOT fabricate. If a checklist item wasn't mentioned and isn't visibly damaged in any photo, OMIT it — do not invent a default "S" entry. (We assume omitted items are satisfactory.)
@@ -2906,7 +2908,7 @@ Output ONLY valid JSON of this shape:
 
 {
   "items": [
-    { "name": "Flooring", "condition": "F", "notes": "Carpet is heavily soiled and shows multiple stains; needs deep cleaning.", "photos": ["https://..."] }
+    { "name": "Flooring", "condition": "F", "notes": "Carpet is heavily soiled and shows multiple stains; needs deep cleaning.", "photos": [1, 4] }
   ]
 }`;
 
@@ -2948,14 +2950,19 @@ Output ONLY valid JSON of this shape:
   if (!jsonMatch) return [];
   try {
     const parsed = JSON.parse(jsonMatch[0]) as { items?: VoiceWalkItem[] };
-    return (parsed.items || []).map((it) => ({
-      name: it.name || "Item",
-      condition: typeof it.condition === "string" && /^[SFPD]$/i.test(it.condition)
-        ? it.condition.toUpperCase()
-        : "F",
-      notes: it.notes || "",
-      photos: Array.isArray(it.photos) ? it.photos.filter((p): p is string => typeof p === "string") : [],
-    }));
+    // Photo numbers -> the real URLs, one home per photo, none lost
+    // (lib/voicewalk-photos.ts).
+    return placeRoomPhotos(
+      (parsed.items || []).map((it) => ({
+        name: it.name || "Item",
+        condition: typeof it.condition === "string" && /^[SFPD]$/i.test(it.condition)
+          ? it.condition.toUpperCase()
+          : "F",
+        notes: it.notes || "",
+        photoNumbers: it.photos,
+      })),
+      photos.map((p) => p.url),
+    );
   } catch (e) {
     console.error("VoiceWalkRoom JSON parse failed:", e);
     return [];

@@ -2290,3 +2290,6 @@ A saved inspection (job status `inspection`) can be sent to the customer as its 
 - Photo quality: Inspector + Voice Walk now upload at 2560px / 0.88 (was 1200px / 0.7). Photos taken BEFORE 2026-12-29 are still the small 1200px files; they cannot be recovered.
 - Not done: the link doesn't expire or get revoked (same as the status link); the printed PDF still uses small thumbnails; no "customer opened it" notice.
 
+## Voice Walk photos: one home each (2026-12-29)
+
+`lib/voicewalk-photos.ts` owns where Voice Walk photos land. The AI (`processVoiceWalkRoom`, parser.ts) now answers with photo NUMBERS, never URLs; code maps them (bad numbers ignored). Each photo shows once, under the worse-condition item; a Fair/Poor/Damaged item that would have none keeps one shared photo. Photos the AI didn't place go under an "Other photos" item (condition S) so none is lost. The Inspector re-record merge runs `assignPhotosOnce` over the room, and the quote gallery (QuoteForge `handleInspectionComplete`) skips repeated urls (older saved inspections still list repeats; nothing in the database was changed).
