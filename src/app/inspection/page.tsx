@@ -96,6 +96,8 @@ function InspectionContent() {
     photoTotal += it.photos?.length || 0;
   }));
 
+  // Zero findings and no notes anywhere: a clean report, say so plainly.
+  const clean = rooms.length > 0 && counts.D + counts.P + counts.F === 0 && !rooms.some((r) => (r.items || []).some(needsWork));
   const photoRow = (it: Item, area: string) => {
     const urls = (it.photos || []).filter((u) => typeof u === "string" && /^https?:\/\//.test(u));
     if (!urls.length) return null;
@@ -151,6 +153,11 @@ function InspectionContent() {
               </div>
             ))}
           </div>
+          {clean && (
+            <div style={{ marginTop: 12, padding: "10px 12px", borderRadius: 10, background: "rgba(0,204,102,.12)", border: "1px solid rgba(0,204,102,.4)", color: "#3ee08f", fontSize: 16, fontWeight: 700 }}>
+              ✅ All items passed. Nothing needs work.
+            </div>
+          )}
           {photoTotal > 0 && <div className="sub" style={{ marginTop: 10 }}>📷 {photoTotal} photo{photoTotal === 1 ? "" : "s"}. Tap any photo to see it full size.</div>}
         </div>
 

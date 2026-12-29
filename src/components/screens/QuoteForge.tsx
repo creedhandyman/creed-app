@@ -2,6 +2,7 @@
 import { apiFetch, getStatusLink, getInspectionLink } from "@/lib/api";
 import CountUp from "@/components/CountUp";
 import { useState, useRef, useEffect, useMemo } from "react";
+import { hasQuotableWork } from "@/lib/inspection-findings";
 import type { CSSProperties } from "react";
 import RenderModal from "../RenderModal";
 import Coachmark from "../Coachmark";
@@ -2692,11 +2693,15 @@ ${areasHtml || '<div class="dim" style="text-align:center;padding:18px">No areas
             <div className="sheet cd" onClick={(e) => e.stopPropagation()} style={{ margin: 0 }} role="dialog" aria-modal="true" aria-label={t("qf.inspDoneTitle")}>
               <h3 style={{ fontFamily: "Oswald", fontSize: 18, textTransform: "uppercase", marginBottom: 4 }}>{t("qf.inspDoneTitle")}</h3>
               <div className="dim" style={{ fontSize: 14, marginBottom: 12 }}>{t("qf.inspDoneSub")}</div>
-              <button className="bb" onClick={finishSaveQuote} disabled={savingInsp}
-                style={{ width: "100%", padding: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, marginBottom: 8 }}>
-                <Icon name="quote" size={16} color="#fff" /> {t("qf.inspSaveQuote")}
-              </button>
-              <button className="bo" onClick={finishSaveOnly} disabled={savingInsp}
+              {hasQuotableWork(finishChoice.data.rooms) ? (
+                <button className="bb" onClick={finishSaveQuote} disabled={savingInsp}
+                  style={{ width: "100%", padding: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, marginBottom: 8 }}>
+                  <Icon name="quote" size={16} color="#fff" /> {t("qf.inspSaveQuote")}
+                </button>
+              ) : (
+                <div className="dim" style={{ fontSize: 14, marginBottom: 10 }}>{t("qf.inspNothingToQuote")}</div>
+              )}
+              <button className={hasQuotableWork(finishChoice.data.rooms) ? "bo" : "bb"} onClick={finishSaveOnly} disabled={savingInsp}
                 style={{ width: "100%", padding: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, marginBottom: 8 }}>
                 <Icon name="folder" size={16} /> {savingInsp ? "…" : t("qf.inspSaveOnly")}
               </button>
@@ -5648,9 +5653,10 @@ function SavedInspections({ jobs, openTick, onQuote, onEdit, onPrint, onDelete }
               <div key={insp.id} className="cd mb" style={{ padding: "11px 12px" }}>
                 <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 15 }}>{insp.property || "Untitled"}</div>
                 <div className="dim" style={{ fontSize: 12, margin: "2px 0 8px" }}>
-                  {insp.client || "No client"} · {insp.job_date} · {roomCount} areas · {findingsCount} findings
+                  {insp.client || "No client"} · {insp.job_date} · {roomCount} areas · {findingsCount > 0 ? `${findingsCount} findings` : t("qf.inspAllPassed")}
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                  {hasQuotableWork(inspection?.rooms) ? (
                   <button onClick={() => {
                     if (!inspection) return;
                     // Normalize the saved-inspection shape (which uses
@@ -5679,6 +5685,7 @@ function SavedInspections({ jobs, openTick, onQuote, onEdit, onPrint, onDelete }
                   }} style={{ fontSize: 12.5, fontWeight: 600, color: "#1a1305", background: "#f5b400", border: "none", borderRadius: 8, padding: "6px 12px", cursor: "pointer", marginRight: "auto" }}>
                     {t("qf.quoteThis")}
                   </button>
+                  ) : <span style={{ marginRight: "auto" }} />}
                   <button onClick={() => onEdit(insp)} aria-label="Edit" style={mini}><Icon name="edit" size={14} /></button>
                   <button onClick={() => sendLink(insp)} aria-label="Send inspection" title="Send inspection" disabled={!!linkBusy} style={{ ...mini, opacity: linkBusy === insp.id ? 0.5 : 1 }}><Icon name="send" size={14} /></button>
                   <button onClick={() => onPrint(insp, inspData, roomCount, findingsCount)} aria-label="Print" style={mini}><Icon name="print" size={14} /></button>

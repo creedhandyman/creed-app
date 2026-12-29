@@ -1220,15 +1220,18 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
     (s, r) => s + r.items.filter((it) => it.condition !== "S").length,
     0
   );
-  // Move-in and Initial Walkthrough are DOCUMENTATION walks — a clean
-  // property with zero findings is a legitimate (great!) outcome, so
-  // they may complete without any Fair/Poor/DMG item. The repair-scoped
-  // types still require at least one finding to generate a quote from.
-  const isDocType = inspectionType === "move-in" || inspectionType === "initial";
+  // A clean walk (nothing Fair / Poor / Damaged) is a real result for ANY
+  // inspection type: it can be finished and saved, then opened and sent. The
+  // rating defaults to OK, so "nothing marked" could also mean "never looked":
+  // finishing with zero findings needs the owner to say everything passed.
+  const needsAllClear = !isEditing && findingsCount === 0;
   const photosCount = roomData.reduce(
     (s, r) => s + r.items.reduce((ss, it) => ss + it.photos.length, 0),
     0
   );
+
+  const [allClear, setAllClear] = useState(false);
+  const finishBlocked = pendingVoiceCount > 0 || (needsAllClear && !allClear);
 
   const handleGenerate = () => {
     // The resume slot is NOT cleared here any more: the caller clears it via
@@ -2234,13 +2237,13 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
         <button
           className="bb"
           onClick={handleGenerate}
-          disabled={pendingVoiceCount > 0 || (!isEditing && !isDocType && findingsCount === 0)}
+          disabled={finishBlocked}
           style={{
             width: "100%",
             padding: 14,
             fontSize: 18,
-            background: pendingVoiceCount > 0 || (!isEditing && !isDocType && findingsCount === 0) ? "#333" : "var(--color-primary)",
-            opacity: pendingVoiceCount > 0 || (!isEditing && !isDocType && findingsCount === 0) ? 0.5 : 1,
+            background: finishBlocked ? "#333" : "var(--color-primary)",
+            opacity: finishBlocked ? 0.5 : 1,
           }}
         >
           {pendingVoiceCount > 0
@@ -2249,10 +2252,11 @@ export default function Inspector({ onComplete, onCancel, darkMode, editing, exi
             ? `💾 Save Changes (${findingsCount} finding${findingsCount === 1 ? "" : "s"})`
             : `✅ Finish Inspection (${findingsCount} findings)`}
         </button>
-        {!isEditing && !isDocType && findingsCount === 0 && (
-          <p className="dim" style={{ fontSize: 15, textAlign: "center", marginTop: 6 }}>
-            Mark at least one item as Fair, Poor, or Damaged to finish the inspection
-          </p>
+        {needsAllClear && (
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 9, marginTop: 10, fontSize: 15, cursor: "pointer" }}>
+            <input type="checkbox" checked={allClear} onChange={(e) => setAllClear(e.target.checked)} style={{ marginTop: 2, width: 22, height: 22, flexShrink: 0 }} />
+            <span>{tr("insp.allClear")}</span>
+          </label>
         )}
       </div>
     </div>

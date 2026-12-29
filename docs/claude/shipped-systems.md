@@ -2315,3 +2315,11 @@ UNTESTED on a phone when shipped. The Inspector's last button is now "Finish Ins
 - `saveInspectionRecord` is the one place that writes the record and bumps the monthly usage count, once, only when the write landed. "Quote this" on a saved inspection passes its id and saves nothing.
 - The send button on a saved inspection opens `SendSheet` (Text / Email / Copy / Share) with the customer's phone + email, subject "Inspection report: <property>". Its `onSent` is a no-op: it never marks a quote sent or changes a job's status.
 
+## Clean inspections (nothing found) can be saved (2026-12-29)
+
+UNTESTED on a phone when shipped. Any inspection type can finish with zero Fair/Poor/Damaged items (before, only move-in and initial could).
+
+- Because every item defaults to OK, finishing with zero findings needs a tick: "Nothing needed work. I checked every area and everything is OK." (`needsAllClear` / `allClear` in Inspector). Edit mode (Save Changes) has no such gate.
+- `lib/inspection-findings.ts` (`hasQuotableWork`, `findingsIn`): an item below OK, or an OK item with a note, is quotable. When nothing is, the finish sheet drops Save and quote (with a line saying why; Save inspection becomes the main button) and Saved Inspections hides Quote this.
+- A clean saved row reads "all items OK"; the share page (/inspection) shows a green "All items passed" banner; the printed report already said "No work needed".
+
