@@ -2,13 +2,13 @@
 
 Moved out of CLAUDE.md to keep it short. Newest first. Each entry says whether it has been run in prod.
 
-- Rates per customer (2026-12-28, **NOT run**, needs Bernard's yes):
+- Rates per customer (2026-12-28, **run in prod 2026-12-29** on Bernard's yes,
+  migration `customer_rates`; access rules rehearsed in a rolled-back block):
   `supabase/migrations/20261228_customer_rates.sql` (safe to re-run). New table
   `customer_rates` (one row per customer: labor_rate, trip_fee,
   min_labor_hours, markup_pct; NULL = business rate), deleted with its
   customer. RLS ON: the business's members read, only owner/manager write,
-  and only for their own customers. Until it runs the "Their rates" card says
-  it isn't set up and quotes price exactly as before.
+  and only for their own customers.
 
 - Business texting numbers (2026-12-06, **NOT run**, needs Bernard's yes):
   `supabase/migrations/20261206_org_texting_numbers.sql` (safe to re-run).
