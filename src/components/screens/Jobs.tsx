@@ -398,7 +398,7 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
   // Record a payment taken outside Stripe (cash/check/…). `ref` is minted
   // when the sheet opens → the server's idempotency key for this payment.
   // confirmOver: an amount above the balance was tapped once — the next tap saves.
-  const [recordPay, setRecordPay] = useState<{ jobId: string; amount: string; method: "cash" | "check" | "card" | "other"; ref: string; busy?: boolean; confirmOver?: boolean; markPaid?: boolean } | null>(null);
+  const [recordPay, setRecordPay] = useState<{ jobId: string; amount: string; method: "cash" | "check" | "card" | "other"; ref: string; busy?: boolean; confirmOver?: boolean; markPaid?: boolean; deposit?: boolean } | null>(null);
   // Status → Paid while money is still owed: ask how before writing anything
   // (record the payment, or just mark it). Cancel leaves the status alone.
   const [paidChoice, setPaidChoice] = useState<{ jobId: string; due: number } | null>(null);
@@ -900,6 +900,11 @@ export default function Jobs({ setPage, onEditJob, onScheduleJob, initialDetailJ
   const openRecordPay = (job: Job, markPaid = false) => {
     const { due } = balanceOf(job);
     setRecordPay({ jobId: job.id, amount: due > 0 ? due.toFixed(2) : "", method: "cash", ref: crypto.randomUUID(), markPaid });
+  };
+  // Deposit before the work is done: same sheet and same save, but the amount
+  // starts empty so a deposit can't be saved as the whole balance by mistake.
+  const openRecordDeposit = (job: Job) => {
+    setRecordPay({ jobId: job.id, amount: "", method: "cash", ref: crypto.randomUUID(), deposit: true });
   };
   const saveRecordPay = async () => {
     if (!recordPay || recordPay.busy) return;
@@ -1793,6 +1798,13 @@ ${invoicePhotosHtml}
               );
             })()}
             <ChangeOrders job={dj} isAdmin={isAdmin} userName={user.name || ""} onSend={(co) => void sendChangeOrderMsg(dj, co)} />
+            {/* Money taken before the work is done. Owner/manager only, like
+                Record payment, which takes over once the job is complete. */}
+            {isAdmin && (dj.status === "accepted" || dj.status === "scheduled" || dj.status === "active") && balanceOf(dj).due > 0 && (
+              <button className="bg" onClick={() => openRecordDeposit(dj)} style={{ width: "100%", marginTop: 10, fontSize: 14, padding: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                <Icon name="money" size={14} /> {t("jobs.recordDeposit")}
+              </button>
+            )}
             {(dj.status === "complete" || dj.status === "invoiced" || dj.status === "paid") && (() => {
               const { due: balanceDue } = balanceOf(dj);
               const btn = { fontSize: 14, padding: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 } as const;
@@ -2780,7 +2792,7 @@ ${invoicePhotosHtml}
         return (
           <div onClick={() => !recordPay.busy && setRecordPay(null)} className="sheet-overlay">
             <div onClick={(e) => e.stopPropagation()} className="cd sheet" style={{ maxWidth: 420, paddingTop: 20 }}>
-              <h3 style={{ fontFamily: "Oswald", fontSize: 19, textTransform: "uppercase", marginBottom: 4 }}>{t("jobs.recordPayment")}</h3>
+              <h3 style={{ fontFamily: "Oswald", fontSize: 19, textTransform: "uppercase", marginBottom: 4 }}>{t(recordPay.deposit ? "jobs.recordDeposit" : "jobs.recordPayment")}</h3>
               <div className="dim" style={{ fontSize: 13, marginBottom: 12 }}>
                 {rj?.property}{paid > 0 ? ` · ${t("jobs.alreadyPaid")} ${usd(paid)}` : ""} · {t("jobs.balanceDue")} {usd(due)}
               </div>
